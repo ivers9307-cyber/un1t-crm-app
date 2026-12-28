@@ -5,12 +5,14 @@
 // revert-on-failure. After a save it refreshes the auth context so the
 // gate change takes effect across the app (tiles/tabs re-derive).
 import { useState } from 'react'
-import { View, Text, ScrollView, Switch, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Switch, ActivityIndicator } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { Stack } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { api } from '../../lib/api'
 import { WEB_PERMISSIONS, MOBILE_PERMISSIONS, isFeatureGatedByLocation } from 'shared/permissions'
 import BackHeaderLeft from '../../components/BackHeaderLeft'
+import { colors } from '../../lib/colors'
 
 // Notification keys are personal prefs, never location-gated — so the
 // gateable set is web + mobile permissions minus notify keys.
@@ -23,7 +25,7 @@ const isOn = (features, key) => (features?.[key]) !== false
 function Section({ title, items, features, onToggle, busyKey }) {
   return (
     <View className="mb-5">
-      <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">{title}</Text>
+      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">{title}</Text>
       <View className="rounded-2xl border border-un1t-border bg-white overflow-hidden">
         {items.map((p, i) => (
           <View key={p.key} className={`flex-row items-center justify-between px-4 py-3 ${i < items.length - 1 ? 'border-b border-un1t-border' : ''}`}>
@@ -34,9 +36,9 @@ function Section({ title, items, features, onToggle, busyKey }) {
               <Switch
                 value={isOn(features, p.key)}
                 onValueChange={() => onToggle(p.key)}
-                trackColor={{ false: '#E2E5E9', true: '#111827' }}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor="#E2E5E9"
+                trackColor={{ false: colors.menuText, true: colors.accent }}
+                thumbColor={colors.bg}
+                ios_backgroundColor={colors.border}
               />
             )}
           </View>
@@ -80,17 +82,17 @@ export default function LocationFeaturesScreen() {
       {!isMaster ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Feature toggles are master-only.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Feature toggles are master-only.</Text>
         </View>
       ) : (
         <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
           <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-4">
-            <Text className="text-xs text-un1t-subtle">
+            <Text className="text-[13px] text-un1t-subtle">
               Toggling off hides a feature for <Text className="text-un1t-text font-semibold">everyone</Text> at {activeLocation?.name || 'this studio'}.
             </Text>
           </View>

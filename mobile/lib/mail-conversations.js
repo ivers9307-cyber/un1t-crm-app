@@ -39,6 +39,7 @@
 import { isArchived, needsReply, isSpam } from 'shared/mail-vocabulary'
 import { splitQuotedText } from 'shared/mail-quote'
 import { readableText } from 'shared/mail-entities'
+import { colors } from './colors.js'
 
 // ── Status ───────────────────────────────────────────────────────────
 //
@@ -61,10 +62,10 @@ export function mailStatusChip(row) {
   // stampless legacy `solved` reads live, as the server stamps it.
   const archived = isArchived(row)
   if (archived) {
-    return { label: 'Archived', cls: 'bg-slate-500/10', text: 'text-slate-700' }
+    return { label: 'Archived', cls: 'bg-tone-neutral', text: 'text-un1t-subtle' }
   }
   if (needsReply(row)) {
-    return { label: 'Needs reply', cls: 'bg-amber-500/10', text: 'text-amber-700' }
+    return { label: 'Needs reply', cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' }
   }
   return null
 }
@@ -565,10 +566,10 @@ export function conversationDeliveryMeta(message) {
       headline: 'Not delivered — the member never got this reply',
       advice: BOUNCE_ADVICE[message.delivery_bounce_type] || BOUNCE_ADVICE.transient,
       detail,
-      cls: 'bg-red-500/10 border-red-500/60',
-      text: 'text-red-700',
+      cls: 'bg-tone-rose border-tone-rose',
+      text: 'text-tone-rose-ink',
       icon: 'mail-unread-outline',
-      iconColor: '#B91C1C',
+      iconColor: colors.danger,
     }
   }
 
@@ -580,10 +581,10 @@ export function conversationDeliveryMeta(message) {
       headline: 'Marked as spam by the recipient',
       advice: 'It reached them, but they reported it. Further email to this address is likely to be filtered — reach them another way.',
       detail,
-      cls: 'bg-amber-500/10 border-amber-500/60',
-      text: 'text-amber-700',
+      cls: 'bg-tone-apricot border-tone-apricot',
+      text: 'text-tone-apricot-ink',
       icon: 'warning-outline',
-      iconColor: '#B45309',
+      iconColor: colors.tone.apricot.ink,
     }
   }
 

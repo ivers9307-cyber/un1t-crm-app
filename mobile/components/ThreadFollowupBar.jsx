@@ -10,12 +10,14 @@
 // route) and `onChanged()` (refetch the thread).
 
 import { useRef, useState } from 'react'
-import { View, Text, TextInput, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { Button, Modal } from './ui'
 import { snoozePresets, SNOOZE_NOTE_MAX } from 'shared/inbox-snooze'
 import { snoozeUntilLabel } from 'shared/inbox-row-text'
 import { snoozeStripMode, handledByLine, snoozeBody, snoozeOutcome } from '../lib/inbox-followup'
+import { colors } from '../lib/colors'
 
 export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChanged }) {
   const [open, setOpen] = useState(false)
@@ -60,7 +62,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
   return (
     <View className="bg-un1t-bg border-b border-un1t-border px-4 py-2">
       <View className="flex-row items-center">
-        <Text className="text-xs text-un1t-subtle flex-1" testID="handled-by-line">{handledByLine(conv, channel)}</Text>
+        <Text className="text-[13px] text-un1t-subtle flex-1" testID="handled-by-line">{handledByLine(conv, channel)}</Text>
         {mode !== 'snoozed' && !conv.resolved_at && (
           <Pressable
             onPress={() => { setError(null); setOpen(true) }}
@@ -69,44 +71,44 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
             hitSlop={8}
             className="flex-row items-center"
           >
-            <Ionicons name="time-outline" size={14} color="#2563EB" />
-            <Text className="text-xs text-blue-600 font-semibold ml-1">Snooze</Text>
+            <Ionicons name="time-outline" size={14} color={colors.accent} />
+            <Text className="text-[13px] text-un1t-accent-hover font-semibold ml-1">Snooze</Text>
           </Pressable>
         )}
       </View>
 
       {mode === 'snoozed' && (
         <View className="flex-row items-center mt-1">
-          <Ionicons name="time-outline" size={13} color="#64748B" />
-          <Text className="text-xs text-un1t-subtle flex-1 ml-1.5">
+          <Ionicons name="time-outline" size={13} color={colors.subtle} />
+          <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5">
             {`Snoozed until ${snoozeUntilLabel(conv.snoozed_until, zone)}${noteText}`}
           </Text>
           <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Unsnooze" hitSlop={8}>
-            {busy ? <ActivityIndicator size="small" /> : <Text className="text-xs text-blue-600 font-semibold">Unsnooze</Text>}
+            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[13px] text-un1t-accent-hover font-semibold">Unsnooze</Text>}
           </Pressable>
         </View>
       )}
 
       {mode === 'ended' && (
         <View className="flex-row items-center mt-1">
-          <Ionicons name="alarm-outline" size={13} color="#B45309" />
-          <Text className="text-xs text-amber-700 flex-1 ml-1.5">{`Snooze ended${noteText}`}</Text>
+          <Ionicons name="alarm-outline" size={13} color={colors.tone.apricot.ink} />
+          <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5">{`Snooze ended${noteText}`}</Text>
           <Pressable onPress={() => send(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8}>
-            {busy ? <ActivityIndicator size="small" /> : <Text className="text-xs text-blue-600 font-semibold">Dismiss</Text>}
+            {busy ? <ActivityIndicator size="small" /> : <Text className="text-[13px] text-un1t-accent-hover font-semibold">Dismiss</Text>}
           </Pressable>
         </View>
       )}
 
-      {!open && error && <Text className="text-xs text-red-600 mt-1">{error}</Text>}
+      {!open && error && <Text className="text-[13px] text-un1t-danger mt-1">{error}</Text>}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Snooze this conversation">
-        <Text className="text-xs text-un1t-subtle mb-1">Note (optional)</Text>
+        <Text className="text-[13px] text-un1t-subtle mb-1">Note (optional)</Text>
         <TextInput
           value={note}
           onChangeText={setNote}
           maxLength={SNOOZE_NOTE_MAX}
           placeholder="e.g. waiting on the quote"
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={colors.subtle}
           className="bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2 text-sm text-un1t-text mb-3"
         />
         {presets.map(p => (
@@ -119,7 +121,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
             className="mb-2"
           />
         ))}
-        {error && <Text className="text-xs text-red-600 mt-1">{error}</Text>}
+        {error && <Text className="text-[13px] text-un1t-danger mt-1">{error}</Text>}
       </Modal>
     </View>
   )

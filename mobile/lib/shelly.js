@@ -14,6 +14,7 @@
 import {
   addDaysISO, formatInZone, instantToZonedParts, nextLocalMidnightMs, resolveZone, strictDayStrIn, timeLabelIn,
 } from 'shared/zoned-time'
+import { colors } from './colors.js'
 
 // ── Freshness thresholds ────────────────────────────────────────────────────
 // Re-typed from src/lib/shelly/device-health.js (HEALTH_FRESH_MS /
@@ -38,16 +39,16 @@ export const PLUG_STALE_MS = 15 * 60_000
 // render it in. The dot is a hex because it is a `style` backgroundColor on a
 // plain <View>, not a class.
 export const PLUG_TONE_TEXT = Object.freeze({
-  green: 'text-emerald-700',
-  amber: 'text-amber-700',
-  red: 'text-red-700',
+  green: 'text-tone-mint-ink',
+  amber: 'text-tone-apricot-ink',
+  red: 'text-tone-rose-ink',
   grey: 'text-un1t-subtle',
 })
 export const PLUG_TONE_DOT = Object.freeze({
-  green: '#10B981',
-  amber: '#F59E0B',
-  red: '#DC2626',
-  grey: '#94A3B8',
+  green: colors.accent,
+  amber: colors.tone.apricot.ink,
+  red: colors.danger,
+  grey: colors.menuText, // pale: the dark greys read as the green dot
 })
 
 const GREY = (label, reason) => ({ tone: 'grey', label, reason })

@@ -12,11 +12,13 @@
 // decision lives in lib/calendar-feed.js.
 
 import { useCallback, useState } from 'react'
-import { View, Text, Pressable, Alert, Linking, Platform, Share, ActivityIndicator } from 'react-native'
+import { View, Pressable, Alert, Linking, Platform, Share, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { getMyCalendarFeed, createMyCalendarFeed, turnOffMyCalendarFeed } from '../../lib/calendar-feed-api'
 import { feedRowModel, subscribeChoices, CHOOSE_PROMPT, REPLACE_PROMPT, TURN_OFF_PROMPT } from '../../lib/calendar-feed'
+import { colors } from '../../lib/colors'
 
 export default function CalendarSubscribeRow() {
   const [status, setStatus] = useState(null)
@@ -134,12 +136,12 @@ export default function CalendarSubscribeRow() {
       accessibilityLabel={model.title}
       className="mt-6 flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 active:opacity-70"
     >
-      <Ionicons name="calendar-outline" size={20} color="#111827" />
+      <Ionicons name="calendar-outline" size={20} color={colors.text} />
       <View className="flex-1 ml-3">
         <Text className="text-sm font-semibold text-un1t-text">{model.title}</Text>
-        <Text className="text-xs text-un1t-subtle mt-0.5">{model.subtitle}</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-0.5">{model.subtitle}</Text>
       </View>
-      {busy ? <ActivityIndicator /> : <Ionicons name="chevron-forward" size={18} color="#94A3B8" />}
+      {busy ? <ActivityIndicator /> : <Ionicons name="chevron-forward" size={18} color={colors.subtle} />}
     </Pressable>
   )
 }

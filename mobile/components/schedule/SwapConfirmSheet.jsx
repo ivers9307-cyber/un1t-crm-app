@@ -9,10 +9,12 @@
 // normalises the reason with swapReasonForPost before POSTing it.
 import { useState, useEffect } from 'react'
 import {
-  View, Text, Pressable, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform,
+  View, Pressable, Modal, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { SWAP_REASON_MAX } from '../../lib/swap-cards'
+import { colors } from '../../lib/colors'
 
 export default function SwapConfirmSheet({ visible, copy, sending, onConfirm, onClose }) {
   const [reason, setReason] = useState('')
@@ -35,32 +37,32 @@ export default function SwapConfirmSheet({ visible, copy, sending, onConfirm, on
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-lg font-bold text-un1t-text">{copy.title}</Text>
             <Pressable onPress={onClose} disabled={sending} hitSlop={10}>
-              <Ionicons name="close" size={22} color="#94A3B8" />
+              <Ionicons name="close" size={22} color={colors.subtle} />
             </Pressable>
           </View>
 
           <Text className="text-sm text-un1t-text mb-4">{copy.message}</Text>
 
-          <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1.5">Reason (optional)</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">Reason (optional)</Text>
           <TextInput
             value={reason}
             onChangeText={setReason}
             placeholder="e.g. physio appointment"
-            placeholderTextColor="#64748B"
+            placeholderTextColor={colors.subtle}
             maxLength={SWAP_REASON_MAX}
             multiline
             editable={!sending}
             className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
             style={{ minHeight: 72, textAlignVertical: 'top' }}
           />
-          <Text className="text-[11px] text-un1t-subtle mt-1 mb-4">{copy.reasonHint}</Text>
+          <Text className="text-[13px] text-un1t-subtle mt-1 mb-4">{copy.reasonHint}</Text>
 
           <Pressable
             onPress={() => onConfirm(reason)}
             disabled={sending}
-            className="bg-un1t-text active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
+            className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl items-center flex-row justify-center"
           >
-            {sending ? <ActivityIndicator color="#FFFFFF" /> : null}
+            {sending ? <ActivityIndicator color={colors.bg} /> : null}
             <Text className="text-base font-semibold text-un1t-bg ml-2">{sending ? 'Sending…' : copy.cta}</Text>
           </Pressable>
           <Pressable

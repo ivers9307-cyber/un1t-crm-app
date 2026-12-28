@@ -4,14 +4,13 @@
 // — Tasks lives under More, not as a primary tab.
 
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function TasksLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
-        headerTintColor: '#111827',
+        ...staffStackOptions,
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Your tasks' }} />

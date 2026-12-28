@@ -7,8 +7,9 @@
 //   Week mode — the original two-week (This week / Next week) panels.
 
 import {
-  View, Text, ActivityIndicator, Pressable, Alert, Platform,
+  View, ActivityIndicator, Pressable, Alert, Platform,
 } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
@@ -62,6 +63,7 @@ import DueInspectionsCard from './DueInspectionsCard'
 // the web Today feed). Self-contained: renders nothing when the
 // viewer has no queue permissions or nothing is pending.
 import NeedsAttentionCard from './NeedsAttentionCard'
+import { colors } from '../../lib/colors'
 
 // MOBILESCHED.2 — override → the block's own time → template, the same
 // resolution shiftDurationHours uses beside it. Was override → template, so a
@@ -125,10 +127,10 @@ function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftPress
   return (
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3 overflow-hidden">
       <View className="px-4 pt-3 pb-2 flex-row items-baseline justify-between">
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+        <Text className="text-[13px] font-semibold text-un1t-subtle">
           {title}
         </Text>
-        <Text className="text-xs text-un1t-muted">{rangeLabelFor(startIso, endIso)}</Text>
+        <Text className="text-[13px] text-un1t-muted">{rangeLabelFor(startIso, endIso)}</Text>
       </View>
       {days.map((day, idx) => {
         const isLast = idx === days.length - 1
@@ -140,7 +142,7 @@ function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftPress
             }`}
           >
             <View className="w-14">
-              <Text className={`text-[10px] font-semibold uppercase tracking-wider ${
+              <Text className={`text-[13px] font-semibold ${
                 day.isToday ? 'text-un1t-text'
                 : day.isPast ? 'text-un1t-muted'
                 : 'text-un1t-subtle'
@@ -165,36 +167,38 @@ function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftPress
                     onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
                     className={`${i > 0 ? 'mt-1' : ''} active:opacity-60`}
                   >
-                    <View className="flex-row items-center justify-between">
-                      <Text className={`text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
+                    <View className="flex-row items-center">
+                      <Text className={`flex-1 text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
                         {s.shift_templates?.name || 'Shift'}
                       </Text>
-                      <View className="flex-row items-center">
+                      {onShiftPress && !day.isPast && s.status !== 'swapped' && (
+                        <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
+                      )}
+                    </View>
+                    {(s.start_time_override || s.end_time_override || s.status === 'swapped' || hasOpenSwap(s)) ? (
+                      <View className="flex-row flex-wrap gap-1 my-0.5">
                         {/* ROSTER-FIX.3 (D3) — a coach can no longer adjust their own
                             hours, so they must still be able to SEE that a manager
                             adjusted them. */}
                         {(s.start_time_override || s.end_time_override) && (
-                          <View className="ml-2 px-1.5 py-0.5 rounded bg-amber-400">
-                            <Text className="text-[9px] uppercase text-amber-950 font-semibold">Adjusted</Text>
+                          <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
+                            <Text className="text-[13px] text-tone-apricot-ink font-semibold">Adjusted</Text>
                           </View>
                         )}
                         {s.status === 'swapped' && (
-                          <View className="ml-2 px-1.5 py-0.5 rounded bg-blue-500/20">
-                            <Text className="text-[9px] uppercase text-blue-700 font-semibold">Swapped</Text>
+                          <View className="px-1.5 py-0.5 rounded bg-un1t-selected">
+                            <Text className="text-[13px] text-un1t-accent-hover font-semibold">Swapped</Text>
                           </View>
                         )}
                         {hasOpenSwap(s) && (
-                          <View className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20">
-                            <Text className="text-[9px] uppercase text-amber-700 font-semibold">{SWAP_PENDING_LABEL}</Text>
+                          <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
+                            <Text className="text-[13px] text-tone-apricot-ink font-semibold">{SWAP_PENDING_LABEL}</Text>
                           </View>
                         )}
-                        {onShiftPress && !day.isPast && s.status !== 'swapped' && (
-                          <Ionicons name="ellipsis-horizontal" size={14} color="#94A3B8" style={{ marginLeft: 4 }} />
-                        )}
                       </View>
-                    </View>
+                    ) : null}
                     <View className="flex-row items-center flex-wrap">
-                      <Text className={`text-xs ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
+                      <Text className={`text-[13px] ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
                         {shiftTime(s)} · {shiftDurationHours(s)}h
                       </Text>
                       {showLocation && s.locations?.name && (() => {
@@ -204,7 +208,7 @@ function WeekPanel({ title, startIso, endIso, shifts, showLocation, onShiftPress
                         const c = pickLocationColor(s.locations.id || s.location_id)
                         return (
                           <View className={`ml-1.5 px-1.5 py-0.5 rounded ${c.bg} ${day.isPast ? 'opacity-60' : ''}`}>
-                            <Text className={`text-[9px] uppercase tracking-wider ${c.text}`}>
+                            <Text className={`text-[13px] ${c.text}`}>
                               {s.locations.name}
                             </Text>
                           </View>
@@ -285,11 +289,11 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
           <View key={wIdx} className="bg-un1t-surface border border-un1t-border rounded-2xl mb-3 overflow-hidden">
             {/* Week header */}
             <View className="px-4 pt-3 pb-2 flex-row items-baseline justify-between">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+              <Text className="text-[13px] font-semibold text-un1t-subtle">
                 {weekHeader}
               </Text>
               {!isThisWeek && (
-                <Text className="text-xs text-un1t-muted">
+                <Text className="text-[13px] text-un1t-muted">
                   {shiftCount} shift{shiftCount === 1 ? '' : 's'}
                 </Text>
               )}
@@ -308,7 +312,7 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
                 >
                   {/* Left: weekday short + date number */}
                   <View className="w-14">
-                    <Text className={`text-[10px] font-semibold uppercase tracking-wider ${
+                    <Text className={`text-[13px] font-semibold ${
                       day.isToday ? 'text-un1t-text'
                       : day.isPast ? 'text-un1t-muted'
                       : 'text-un1t-subtle'
@@ -330,41 +334,43 @@ function MonthAgenda({ matrix, showLocation, onShiftPress }) {
                         onPress={onShiftPress ? () => onShiftPress(s, day) : undefined}
                         className={`${sIdx > 0 ? 'mt-1' : ''} active:opacity-60`}
                       >
-                        <View className="flex-row items-center justify-between">
-                          <Text className={`text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
+                        <View className="flex-row items-center">
+                          <Text className={`flex-1 text-sm font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={1}>
                             {s.shift_templates?.name || 'Shift'}
                           </Text>
-                          <View className="flex-row items-center">
+                          {onShiftPress && !day.isPast && s.status !== 'swapped' && (
+                            <Ionicons name="ellipsis-horizontal" size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
+                          )}
+                        </View>
+                        {(s.start_time_override || s.end_time_override || s.status === 'swapped' || hasOpenSwap(s)) ? (
+                          <View className="flex-row flex-wrap gap-1 my-0.5">
                             {/* ROSTER-FIX.3 (D3) — manager-set hours stay visible to the coach. */}
                             {(s.start_time_override || s.end_time_override) && (
-                              <View className="ml-2 px-1.5 py-0.5 rounded bg-amber-400">
-                                <Text className="text-[9px] uppercase text-amber-950 font-semibold">Adjusted</Text>
+                              <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
+                                <Text className="text-[13px] text-tone-apricot-ink font-semibold">Adjusted</Text>
                               </View>
                             )}
                             {s.status === 'swapped' && (
-                              <View className="ml-2 px-1.5 py-0.5 rounded bg-blue-500/20">
-                                <Text className="text-[9px] uppercase text-blue-700 font-semibold">Swapped</Text>
+                              <View className="px-1.5 py-0.5 rounded bg-un1t-selected">
+                                <Text className="text-[13px] text-un1t-accent-hover font-semibold">Swapped</Text>
                               </View>
                             )}
                             {hasOpenSwap(s) && (
-                              <View className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20">
-                                <Text className="text-[9px] uppercase text-amber-700 font-semibold">{SWAP_PENDING_LABEL}</Text>
+                              <View className="px-1.5 py-0.5 rounded bg-tone-apricot">
+                                <Text className="text-[13px] text-tone-apricot-ink font-semibold">{SWAP_PENDING_LABEL}</Text>
                               </View>
                             )}
-                            {onShiftPress && !day.isPast && s.status !== 'swapped' && (
-                              <Ionicons name="ellipsis-horizontal" size={14} color="#94A3B8" style={{ marginLeft: 4 }} />
-                            )}
                           </View>
-                        </View>
+                        ) : null}
                         <View className="flex-row items-center flex-wrap">
-                          <Text className={`text-xs ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
+                          <Text className={`text-[13px] ${day.isPast ? 'text-un1t-muted' : 'text-un1t-subtle'}`}>
                             {shiftTime(s)} · {shiftDurationHours(s)}h
                           </Text>
                           {showLocation && s.locations?.name && (() => {
                             const c = pickLocationColor(s.locations.id || s.location_id)
                             return (
                               <View className={`ml-1.5 px-1.5 py-0.5 rounded ${c.bg} ${day.isPast ? 'opacity-60' : ''}`}>
-                                <Text className={`text-[9px] uppercase tracking-wider ${c.text}`}>
+                                <Text className={`text-[13px] ${c.text}`}>
                                   {s.locations.name}
                                 </Text>
                               </View>
@@ -400,7 +406,7 @@ function RosterToggle({ value, onChange }) {
             onPress={() => onChange(opt.value)}
             className={`px-3 py-1 rounded-md ${active ? 'bg-un1t-surface shadow-sm' : ''}`}
           >
-            <Text className={`text-xs font-semibold ${active ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
+            <Text className={`text-[13px] font-semibold ${active ? 'text-un1t-text' : 'text-un1t-subtle'}`}>
               {opt.label}
             </Text>
           </Pressable>
@@ -553,19 +559,19 @@ export default function PersonalDashboard({ refreshKey }) {
   }
   if (error) {
     return (
-      <View className="bg-red-500/10 border border-red-500/30 rounded-2xl p-5">
+      <View className="bg-tone-rose border border-tone-rose rounded-2xl p-5">
         <View className="flex-row items-start">
-          <Ionicons name="alert-circle" size={18} color="#DC2626" />
+          <Ionicons name="alert-circle" size={18} color={colors.danger} />
           <View className="flex-1 ml-2">
-            <Text className="text-sm font-semibold text-red-700">Couldn't load Today</Text>
-            <Text className="text-xs text-red-700 mt-1">{error}</Text>
+            <Text className="text-sm font-semibold text-tone-rose-ink">Couldn't load Today</Text>
+            <Text className="text-[13px] text-tone-rose-ink mt-1">{error}</Text>
           </View>
         </View>
         <Pressable
           onPress={() => { setLoading(true); load().finally(() => setLoading(false)) }}
-          className="mt-3 bg-red-600 active:opacity-80 px-3 py-2 rounded-md self-start"
+          className="mt-3 bg-un1t-danger active:opacity-80 px-3 py-2 rounded-md self-start"
         >
-          <Text className="text-xs font-semibold text-white">Try again</Text>
+          <Text className="text-[13px] font-semibold text-white">Try again</Text>
         </Pressable>
       </View>
     )
@@ -828,10 +834,10 @@ export default function PersonalDashboard({ refreshKey }) {
         accessibilityLabel={requestEntry.a11y}
         className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3.5 mb-3 active:opacity-70"
       >
-        <Ionicons name={requestEntry.rowIcon} size={18} color="#64748B" />
+        <Ionicons name={requestEntry.rowIcon} size={18} color={colors.subtle} />
         <Text className="text-sm font-medium text-un1t-text ml-2.5">{requestEntry.label}</Text>
         <View className="flex-1" />
-        <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
       </Pressable>
 
       {/* Roster — Week|Month toggle (Month default).
@@ -881,30 +887,32 @@ export default function PersonalDashboard({ refreshKey }) {
                   className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
                 >
                   <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="swap-horizontal" size={16} color="#111827" />
+                    <Ionicons name="swap-horizontal" size={16} color={colors.text} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
                       {`${name} wants you to take ${tpl}`}
                     </Text>
                     {when ? (
-                      <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{when}</Text>
+                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{when}</Text>
                     ) : null}
                     {s.reason ? (
-                      <Text className="text-xs text-un1t-subtle italic" numberOfLines={2}>{`Reason: ${s.reason}`}</Text>
+                      <Text className="text-[13px] text-un1t-subtle italic" numberOfLines={2}>{`Reason: ${s.reason}`}</Text>
+                    ) : null}
+                    {awaiting ? (
+                      <View className="self-start mt-1 px-2 py-0.5 rounded-full bg-tone-apricot">
+                        <Text className="text-[13px] font-semibold text-tone-apricot-ink">Awaiting manager</Text>
+                      </View>
                     ) : null}
                   </View>
                   {awaiting ? (
-                    <View className="flex-row items-center">
-                      <View className="ml-2 px-2 py-0.5 rounded-full bg-amber-500/20 mr-2">
-                        <Text className="text-[10px] font-semibold text-amber-700">Awaiting manager</Text>
-                      </View>
+                    <View className="flex-row items-center ml-2">
                       <Pressable
                         disabled={!!swapBusy}
                         onPress={() => mutateSwap(s.id, 'pending', 'withdraw')}
                         className="px-2.5 py-1 rounded-lg bg-un1t-border/60 active:opacity-70"
                       >
-                        <Text className="text-xs font-semibold text-un1t-text">
+                        <Text className="text-[13px] font-semibold text-un1t-text">
                           {swapBusy === `${s.id}:withdraw` ? '…' : 'Withdraw'}
                         </Text>
                       </Pressable>
@@ -914,18 +922,18 @@ export default function PersonalDashboard({ refreshKey }) {
                       <Pressable
                         disabled={!!swapBusy}
                         onPress={() => mutateSwap(s.id, 'awaiting_approval', 'accept')}
-                        className="px-2.5 py-1 rounded-lg bg-un1t-text active:opacity-70 mr-2"
+                        className="px-2.5 py-1 rounded-lg bg-un1t-accent active:opacity-70 mr-2"
                       >
-                        <Text className="text-xs font-semibold text-un1t-bg">
+                        <Text className="text-[13px] font-semibold text-un1t-bg">
                           {swapBusy === `${s.id}:accept` ? '…' : 'Accept'}
                         </Text>
                       </Pressable>
                       <Pressable
                         disabled={!!swapBusy}
                         onPress={() => mutateSwap(s.id, 'rejected', 'decline')}
-                        className="px-2.5 py-1 rounded-lg bg-red-500/10 active:opacity-70"
+                        className="px-2.5 py-1 rounded-lg bg-tone-rose active:opacity-70"
                       >
-                        <Text className="text-xs font-semibold text-red-700">
+                        <Text className="text-[13px] font-semibold text-tone-rose-ink">
                           {swapBusy === `${s.id}:decline` ? '…' : 'Decline'}
                         </Text>
                       </Pressable>
@@ -949,20 +957,20 @@ export default function PersonalDashboard({ refreshKey }) {
               return (
                 <View key={o.id} className={`flex-row items-center px-4 py-3 ${i < upForGrabs.length - 1 ? 'border-b border-un1t-border' : ''}`}>
                   <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="megaphone-outline" size={16} color="#111827" />
+                    <Ionicons name="megaphone-outline" size={16} color={colors.text} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>{title}</Text>
-                    {when ? <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{when}</Text> : null}
+                    {when ? <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{when}</Text> : null}
                   </View>
                   <Pressable
                     disabled={!!swapBusy}
                     onPress={() => claimOfferPress(o)}
                     accessibilityRole="button"
                     accessibilityLabel={`Claim ${title}, ${when}`}
-                    className="px-2.5 py-1 rounded-lg bg-un1t-text active:opacity-70"
+                    className="px-2.5 py-1 rounded-lg bg-un1t-accent active:opacity-70"
                   >
-                    <Text className="text-xs font-semibold text-un1t-bg">{swapBusy === `${o.id}:claim-offer` ? '…' : 'Claim'}</Text>
+                    <Text className="text-[13px] font-semibold text-un1t-bg">{swapBusy === `${o.id}:claim-offer` ? '…' : 'Claim'}</Text>
                   </Pressable>
                 </View>
               )
@@ -988,22 +996,22 @@ export default function PersonalDashboard({ refreshKey }) {
                   className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
                 >
                   <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="file-tray-outline" size={16} color="#111827" />
+                    <Ionicons name="file-tray-outline" size={16} color={colors.text} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
                       {`${name} · ${tpl}`}
                     </Text>
                     {when ? (
-                      <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{when}</Text>
+                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{when}</Text>
                     ) : null}
                   </View>
                   <Pressable
                     disabled={!!swapBusy}
                     onPress={() => mutateSwap(s.id, 'awaiting_approval', 'claim')}
-                    className="px-2.5 py-1 rounded-lg bg-un1t-text active:opacity-70"
+                    className="px-2.5 py-1 rounded-lg bg-un1t-accent active:opacity-70"
                   >
-                    <Text className="text-xs font-semibold text-un1t-bg">
+                    <Text className="text-[13px] font-semibold text-un1t-bg">
                       {swapBusy === `${s.id}:claim` ? '…' : 'Claim'}
                     </Text>
                   </Pressable>
@@ -1031,16 +1039,16 @@ export default function PersonalDashboard({ refreshKey }) {
                   className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
                 >
                   <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                    <Ionicons name="people-outline" size={16} color="#111827" />
+                    <Ionicons name="people-outline" size={16} color={colors.text} />
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>{c.name}</Text>
                     {span ? (
-                      <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{span}</Text>
+                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{span}</Text>
                     ) : null}
                   </View>
                   <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-border/60">
-                    <Text className="text-[10px] font-semibold text-un1t-subtle">
+                    <Text className="text-[13px] font-semibold text-un1t-subtle">
                       {c.count} shift{c.count === 1 ? '' : 's'}
                     </Text>
                   </View>
@@ -1099,14 +1107,14 @@ export default function PersonalDashboard({ refreshKey }) {
                 className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
               >
                 <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                  <Ionicons name="swap-horizontal" size={16} color="#111827" />
+                  <Ionicons name="swap-horizontal" size={16} color={colors.text} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>Swap posted</Text>
-                  <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{subtitle}</Text>
+                  <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{subtitle}</Text>
                 </View>
-                <View className={`ml-2 px-2 py-0.5 rounded-full mr-2 ${awaiting ? 'bg-amber-500/20' : 'bg-un1t-border/60'}`}>
-                  <Text className={`text-[10px] font-semibold ${awaiting ? 'text-amber-700' : 'text-un1t-subtle'}`}>
+                <View className={`ml-2 px-2 py-0.5 rounded-full mr-2 ${awaiting ? 'bg-tone-apricot' : 'bg-un1t-border/60'}`}>
+                  <Text className={`text-[13px] font-semibold ${awaiting ? 'text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
                     {awaiting ? 'Awaiting manager' : 'Pending'}
                   </Text>
                 </View>
@@ -1125,9 +1133,9 @@ export default function PersonalDashboard({ refreshKey }) {
                       },
                     ])
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-red-500/10 active:opacity-70"
+                  className="px-2.5 py-1 rounded-lg bg-tone-rose active:opacity-70"
                 >
-                  <Text className="text-xs font-semibold text-red-700">Cancel</Text>
+                  <Text className="text-[13px] font-semibold text-tone-rose-ink">Cancel</Text>
                 </Pressable>
               </View>
             )
@@ -1146,18 +1154,18 @@ export default function PersonalDashboard({ refreshKey }) {
                 className={`flex-row items-center px-4 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}
               >
                 <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-                  <Ionicons name="calendar-outline" size={16} color="#111827" />
+                  <Ionicons name="calendar-outline" size={16} color={colors.text} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-sm font-medium text-un1t-text" numberOfLines={1}>
                     {t.type} · awaiting decision
                   </Text>
-                  <Text className="text-xs text-un1t-subtle" numberOfLines={1}>
+                  <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
                     {t.start_date === t.end_date ? t.start_date : `${t.start_date} – ${t.end_date}`}
                   </Text>
                 </View>
                 <View className="ml-2 px-2 py-0.5 rounded-full bg-un1t-border/60 mr-2">
-                  <Text className="text-[10px] font-semibold text-un1t-subtle">Pending</Text>
+                  <Text className="text-[13px] font-semibold text-un1t-subtle">Pending</Text>
                 </View>
                 <Pressable
                   onPress={() => {
@@ -1180,9 +1188,9 @@ export default function PersonalDashboard({ refreshKey }) {
                       },
                     ])
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-red-500/10 active:opacity-70"
+                  className="px-2.5 py-1 rounded-lg bg-tone-rose active:opacity-70"
                 >
-                  <Text className="text-xs font-semibold text-red-700">Cancel</Text>
+                  <Text className="text-[13px] font-semibold text-tone-rose-ink">Cancel</Text>
                 </Pressable>
               </View>
             )

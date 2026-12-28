@@ -6,17 +6,16 @@
 // entry there to override it. The thread screen sets a title, a back button
 // and a resolve action via <Stack.Screen options>, and none of them rendered:
 // the thread drew from pixel zero, so its "You're handling this" banner sat
-// under the status bar and the Dynamic Island. useHeaderHeight() also
-// returned 0, which put the keyboard offset out by a header's height.
+// under the status bar and the Dynamic Island.
 
 import { Stack } from 'expo-router'
+import { staffChatOptions } from '../../../components/StaffStackHeader'
 
 export default function InstagramLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffChatOptions,
         headerBackTitle: 'Inbox',
       }}
     />

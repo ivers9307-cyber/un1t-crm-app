@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { Stack, useRouter } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { resolveLayoutForUser } from '../../lib/mobile-layout'
 import { saveBarLayout } from '../../lib/layout-api'
 import { MOBILE_NAV_FEATURES } from 'shared/mobile-nav'
 import BackHeaderLeft from '../../components/BackHeaderLeft'
+import { colors } from '../../lib/colors'
 
 const LABEL = Object.fromEntries(MOBILE_NAV_FEATURES.map(f => [f.key, f.label]))
 
@@ -44,7 +46,7 @@ export default function CustomiseBar() {
         </Text>
         {[0, 1, 2].map(i => (
           <View key={i} className="mb-4">
-            <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-1.5">Slot {i + 1}</Text>
+            <Text className="text-[13px] text-un1t-subtle mb-1.5">Slot {i + 1}</Text>
             <View className="flex-row flex-wrap gap-2">
               <SlotChip label="— empty —" active={!slots[i]} onPress={() => setSlot(i, '')} />
               {allowed.map(key => (
@@ -56,8 +58,8 @@ export default function CustomiseBar() {
       </ScrollView>
       <View className="p-4 border-t border-un1t-border">
         <Pressable onPress={save} disabled={saving || allowed.length === 0}
-          className="bg-un1t-text rounded-xl py-3.5 items-center active:opacity-80 disabled:opacity-50">
-          {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text className="text-un1t-bg font-semibold">Save layout</Text>}
+          className="bg-un1t-accent rounded-xl py-3.5 items-center active:opacity-80 disabled:opacity-50">
+          {saving ? <ActivityIndicator color={colors.bg} /> : <Text className="text-un1t-bg font-semibold">Save layout</Text>}
         </Pressable>
       </View>
     </View>
@@ -67,7 +69,7 @@ export default function CustomiseBar() {
 function SlotChip({ label, active, onPress }) {
   return (
     <Pressable onPress={onPress}
-      className={`px-3 py-2 rounded-full border ${active ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'}`}>
+      className={`px-3 py-2 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}>
       <Text className={`text-sm ${active ? 'text-un1t-bg font-semibold' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )

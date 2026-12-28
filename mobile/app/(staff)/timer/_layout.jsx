@@ -5,14 +5,13 @@
 
 import { Stack } from 'expo-router'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function TimerLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
-        headerTintColor: '#111827',
+        ...staffStackOptions,
       }}
     >
       {/* Pushed from the Studio hub (a different navigator) → iOS shows no

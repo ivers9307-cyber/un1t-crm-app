@@ -8,7 +8,8 @@
 // contact screen shows this card only when the drawer bundle's per-contact
 // `permissions.kudos` flag is true (ROLEUI.1b), the same decision.
 import { useState } from 'react'
-import { View, Text, TextInput, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { Button } from './ui'
 import { colors } from '../lib/colors'
 import { sendContactKudos } from '../lib/contacts-api'
@@ -46,11 +47,11 @@ export default function SendKudosCard({ contactId }) {
 
   return (
     <View className="mt-5">
-      <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2" accessibilityRole="header">
+      <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2" accessibilityRole="header">
         Send kudos
       </Text>
       <View className="bg-white border border-un1t-border rounded-2xl p-4">
-        <Text className="text-xs text-un1t-subtle mb-2">
+        <Text className="text-[13px] text-un1t-subtle mb-2">
           A short note of encouragement your member sees in their app.
         </Text>
         <TextInput
@@ -82,13 +83,13 @@ export default function SendKudosCard({ contactId }) {
               )
             })}
           </View>
-          <Text className="text-xs text-un1t-subtle">{message.length}/{MAX}</Text>
+          <Text className="text-[13px] text-un1t-subtle">{message.length}/{MAX}</Text>
         </View>
         <View className="mt-3">
           <Button label="Send kudos" size="sm" onPress={submit} loading={busy} disabled={!canSend} />
         </View>
-        {sent && !error && <Text className="text-xs text-green-700 mt-2">Kudos sent.</Text>}
-        {!!error && <Text className="text-xs text-red-700 mt-2">{error}</Text>}
+        {sent && !error && <Text className="text-[13px] text-tone-mint-ink mt-2">Kudos sent.</Text>}
+        {!!error && <Text className="text-[13px] text-tone-rose-ink mt-2">{error}</Text>}
       </View>
     </View>
   )

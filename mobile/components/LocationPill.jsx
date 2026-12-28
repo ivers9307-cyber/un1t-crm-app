@@ -29,10 +29,12 @@
 //
 // The Alert itself is promptLocationPick (HOME-LOC.8b) — shared with Home's
 // remote "Studio controls" row, which carries the Android 3-button caveat.
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { canPickLocation } from '../lib/control-location'
 import { promptLocationPick } from '../lib/pick-location-alert'
+import { colors } from '../lib/colors'
 
 export default function LocationPill({ location, source, pickable = [], onPick, className, detecting = false }) {
   // `detecting` outranks `source`: during the loading window the resolver
@@ -49,11 +51,11 @@ export default function LocationPill({ location, source, pickable = [], onPick, 
 
   // Full literal class strings per branch, never interpolated fragments —
   // NativeWind's compiler only sees classes that appear whole in the source.
-  const fg = detecting ? '#334155' : detected ? '#047857' : '#B45309'
+  const fg = detecting ? colors.text : detected ? colors.accent : colors.tone.apricot.ink
   const chipClassName = detecting
-    ? 'bg-slate-500/20 border-slate-600/30'
-    : detected ? 'bg-emerald-500/20 border-emerald-600/30' : 'bg-amber-500/20 border-amber-600/30'
-  const textClassName = detecting ? 'text-slate-700' : detected ? 'text-emerald-700' : 'text-amber-700'
+    ? 'bg-tone-neutral border-un1t-border'
+    : detected ? 'bg-tone-mint border-tone-mint' : 'bg-tone-apricot border-tone-apricot'
+  const textClassName = detecting ? 'text-un1t-subtle' : detected ? 'text-tone-mint-ink' : 'text-tone-apricot-ink'
   const iconName = detecting ? 'locate-outline' : detected ? 'navigate' : 'hand-left-outline'
   const stateLabel = detecting ? 'detecting…' : detected ? 'detected' : 'manual'
   const layoutClassName = className || 'self-start mb-4'
@@ -69,7 +71,7 @@ export default function LocationPill({ location, source, pickable = [], onPick, 
     >
       <View className={`flex-row items-center rounded-full px-3 py-1.5 border ${chipClassName}`}>
         <Ionicons name={iconName} size={12} color={fg} />
-        <Text className={`text-xs font-semibold ml-1.5 ${textClassName}`}>
+        <Text className={`text-[13px] font-semibold ml-1.5 ${textClassName}`}>
           {displayName} · {stateLabel}
         </Text>
         {canPick ? <Ionicons name="chevron-down" size={12} color={fg} style={{ marginLeft: 4 }} /> : null}

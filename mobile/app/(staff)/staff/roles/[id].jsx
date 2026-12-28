@@ -7,7 +7,8 @@
 // (and revokes door access); an added studio is appended at role
 // defaults. The owner boundary holds in the builder AND the server.
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable, Alert } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable, Alert } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../../lib/auth-context'
 import { sdk } from '../../../../lib/sdk'
@@ -166,7 +167,7 @@ export default function StaffRoles() {
       {!canEdit ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             Editing assignments requires owner or master access.
           </Text>
         </View>
@@ -177,8 +178,8 @@ export default function StaffRoles() {
       ) : (
         <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
 
@@ -197,22 +198,22 @@ export default function StaffRoles() {
                 return (
                   <View key={pl.location_id} className="mb-5">
                     <View className="flex-row items-center justify-between px-1 mb-2">
-                      <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+                      <Text className="text-[13px] font-semibold text-un1t-subtle">
                         {locationName}
                       </Text>
                       {isRemoved ? (
                         <Pressable onPress={() => setRemoved(prev => ({ ...prev, [pl.location_id]: false }))} accessibilityRole="button">
-                          <Text className="text-xs font-semibold text-un1t-accent">Undo</Text>
+                          <Text className="text-[13px] font-semibold text-un1t-accent">Undo</Text>
                         </Pressable>
                       ) : (
                         <Pressable onPress={() => setRemoved(prev => ({ ...prev, [pl.location_id]: true }))} accessibilityRole="button">
-                          <Text className="text-xs font-semibold text-red-600">Remove</Text>
+                          <Text className="text-[13px] font-semibold text-un1t-danger">Remove</Text>
                         </Pressable>
                       )}
                     </View>
                     {isRemoved ? (
-                      <View className="rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2">
-                        <Text className="text-xs text-red-600">Will be removed on save — door access revoked.</Text>
+                      <View className="rounded-xl border border-tone-rose bg-tone-rose px-3 py-2">
+                        <Text className="text-[13px] text-un1t-danger">Will be removed on save — door access revoked.</Text>
                       </View>
                     ) : (
                       <RolePills value={currentRole} onChange={(role) => setRoleEdits(prev => ({ ...prev, [pl.location_id]: role }))} />
@@ -224,11 +225,11 @@ export default function StaffRoles() {
               {added.map((a) => (
                 <View key={`add-${a.location_id}`} className="mb-5">
                   <View className="flex-row items-center justify-between px-1 mb-2">
-                    <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
-                      {a.name} <Text className="text-emerald-600">· New</Text>
+                    <Text className="text-[13px] font-semibold text-un1t-subtle">
+                      {a.name} <Text className="text-un1t-accent">· New</Text>
                     </Text>
                     <Pressable onPress={() => cancelAdd(a.location_id)} accessibilityRole="button">
-                      <Text className="text-xs font-semibold text-un1t-subtle">Cancel</Text>
+                      <Text className="text-[13px] font-semibold text-un1t-subtle">Cancel</Text>
                     </Pressable>
                   </View>
                   <RolePills value={a.role} onChange={(role) => setAddedRole(a.location_id, role)} />
@@ -239,7 +240,7 @@ export default function StaffRoles() {
 
           {addableLocations.length > 0 && (
             <View className="mb-5">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">
+              <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">
                 Add to another studio
               </Text>
               <View className="flex-row flex-wrap gap-2">
@@ -258,7 +259,7 @@ export default function StaffRoles() {
           )}
 
           {!isMaster && (
-            <Text className="text-xs text-un1t-subtle px-1 mt-1 mb-4">
+            <Text className="text-[13px] text-un1t-subtle px-1 mt-1 mb-4">
               Other studios are managed by their owners.
             </Text>
           )}

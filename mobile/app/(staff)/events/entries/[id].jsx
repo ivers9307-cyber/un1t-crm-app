@@ -11,7 +11,8 @@
 // a worded answer (lib/event-entries.js), and is followed by a fresh read of
 // the list from the server: nothing on screen is changed by hand.
 import { useState, useCallback, useMemo, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, TextInput } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text, TextInput } from '../../../../components/ui/Text'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'
@@ -23,6 +24,7 @@ import {
   canManageEntries, buildEntriesView, listLoadError, entryActions, entryName,
   cancelConfirm, cancelOutcome, moveChoices, moveConfirm, moveNotifyLabel, moveOutcome, OTHER_DATES_NOTE,
 } from '../../../../lib/event-entries'
+import { colors } from '../../../../lib/colors'
 
 export default function MobileEventEntries() {
   const { id } = useLocalSearchParams()
@@ -159,13 +161,13 @@ export default function MobileEventEntries() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Entries are only shown where events are enabled for you.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Entries are only shown where events are enabled for you.</Text>
         </View>
       ) : selected ? (
         <ScrollView contentContainerClassName="px-4 py-4 pb-12" keyboardShouldPersistTaps="handled">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
-            <Ionicons name="chevron-back" size={18} color="#2563EB" />
-            <Text className="text-sm text-blue-600 ml-1">All entries</Text>
+            <Ionicons name="chevron-back" size={18} color={colors.accent} />
+            <Text className="text-sm text-un1t-accent-hover ml-1">All entries</Text>
           </Pressable>
 
           {step === 'actions' ? (
@@ -180,14 +182,14 @@ export default function MobileEventEntries() {
               {actions?.why ? <Text className="text-sm text-un1t-text mt-3">{actions.why}</Text> : null}
               {actions?.move ? (
                 <Pressable onPress={startMove} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border active:opacity-60">
-                  <Ionicons name="swap-horizontal-outline" size={18} color="#111827" />
+                  <Ionicons name="swap-horizontal-outline" size={18} color={colors.text} />
                   <Text className="text-base font-semibold text-un1t-text ml-2">Move to another time</Text>
                 </Pressable>
               ) : null}
               {actions?.cancel ? (
-                <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-xl items-center justify-center flex-row border border-red-500/40 active:opacity-60">
-                  <Ionicons name="close-circle-outline" size={18} color="#b91c1c" />
-                  <Text className="text-base font-semibold text-red-700 ml-2">Cancel entry</Text>
+                <Pressable onPress={() => setStep('cancel')} accessibilityRole="button" className="mt-2 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border bg-un1t-bg active:opacity-60">
+                  <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
+                  <Text className="text-base font-semibold text-un1t-danger ml-2">Cancel entry</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -201,7 +203,7 @@ export default function MobileEventEntries() {
             <View className="bg-white border border-un1t-border rounded-2xl p-4">
               <Text className="text-base font-semibold text-un1t-text" accessibilityRole="header">Move {selected.name} to which time?</Text>
               {!choices ? (
-                <View className="py-6 items-center"><ActivityIndicator color="#94A3B8" /></View>
+                <View className="py-6 items-center"><ActivityIndicator color={colors.subtle} /></View>
               ) : choices.state !== 'ok' ? (
                 <Text className="text-sm text-un1t-text mt-3">{choices.note}</Text>
               ) : (
@@ -220,7 +222,7 @@ export default function MobileEventEntries() {
                       <Text className="text-sm text-un1t-subtle ml-2">{t.hint}</Text>
                     </Pressable>
                   ))}
-                  <Text className="text-xs text-un1t-subtle mt-3">{OTHER_DATES_NOTE}</Text>
+                  <Text className="text-[13px] text-un1t-subtle mt-3">{OTHER_DATES_NOTE}</Text>
                 </View>
               )}
               <Pressable onPress={() => setStep('actions')} accessibilityRole="button" className="mt-3 min-h-[48px] rounded-xl items-center justify-center border border-un1t-border active:opacity-60">
@@ -243,8 +245,8 @@ export default function MobileEventEntries() {
                 accessibilityState={{ checked: notify, disabled: busy }}
                 className="flex-row items-center min-h-[48px] mt-3 active:opacity-60"
               >
-                <View className={`w-6 h-6 rounded-md items-center justify-center ${notify ? 'bg-blue-600' : 'border border-un1t-border'}`}>
-                  {notify ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+                <View className={`w-6 h-6 rounded-md items-center justify-center ${notify ? 'bg-un1t-accent' : 'border border-un1t-border'}`}>
+                  {notify ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}
                 </View>
                 <Text className="text-sm text-un1t-text ml-3 flex-1">{moveNotifyLabel(choices?.leadFirstName)}</Text>
               </Pressable>
@@ -258,7 +260,7 @@ export default function MobileEventEntries() {
               value={query}
               onChangeText={setQuery}
               placeholder="Find by name, email or team"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               accessibilityLabel="Find an entry"
               autoCapitalize="none"
               autoCorrect={false}
@@ -271,12 +273,12 @@ export default function MobileEventEntries() {
           <ScrollView
             contentContainerClassName="px-4 py-3 pb-10"
             keyboardShouldPersistTaps="handled"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error ? (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-700 text-sm">{error}</Text>
-                {entries ? <Text className="text-red-700 text-xs mt-1">This list may be out of date. Pull down to try again.</Text> : null}
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-tone-rose-ink text-sm">{error}</Text>
+                {entries ? <Text className="text-tone-rose-ink text-[13px] mt-1">This list may be out of date. Pull down to try again.</Text> : null}
               </View>
             ) : null}
 
@@ -284,15 +286,15 @@ export default function MobileEventEntries() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : !entries ? null : view.rows.length === 0 ? (
               <View className="items-center px-6 py-16">
-                <Ionicons name="people-outline" size={28} color="#94A3B8" />
+                <Ionicons name="people-outline" size={28} color={colors.subtle} />
                 <Text className="text-sm text-un1t-subtle text-center mt-2">{searching ? 'No entry on this event matches.' : 'No entries yet.'}</Text>
               </View>
             ) : (
               <View>
-                <Text className="text-xs text-un1t-subtle mb-2">
+                <Text className="text-[13px] text-un1t-subtle mb-2">
                   {searching ? `${view.rows.length} of ${view.total} entries` : `${view.total} ${view.total === 1 ? 'entry' : 'entries'}`}
                 </Text>
-                {view.capNote ? <Text className="text-xs text-un1t-text mb-2">{view.capNote}</Text> : null}
+                {view.capNote ? <Text className="text-[13px] text-un1t-text mb-2">{view.capNote}</Text> : null}
                 {view.rows.map((row) => (
                   <Pressable
                     key={row.id}
@@ -303,10 +305,10 @@ export default function MobileEventEntries() {
                   >
                     <View className="flex-1 min-w-0">
                       <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>{row.name}</Text>
-                      <Text className="text-xs text-un1t-subtle" numberOfLines={1}>{row.sub}</Text>
+                      <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>{row.sub}</Text>
                     </View>
                     <Chip label={row.chip.label} tone={row.chip.tone} />
-                    <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                    <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
                   </Pressable>
                 ))}
               </View>

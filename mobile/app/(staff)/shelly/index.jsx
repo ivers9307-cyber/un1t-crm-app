@@ -61,7 +61,8 @@
 // web CRM, like every other schedule.
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
@@ -81,6 +82,7 @@ import {
 } from '../../../lib/shelly'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
 import LocationPill from '../../../components/LocationPill'
+import { colors } from '../../../lib/colors'
 
 const POLL_MS = 30_000
 // Long enough to read a queued sentence, short enough that it is gone before
@@ -94,25 +96,25 @@ function NoticeCard({ icon, tone, children }) {
   return (
     <View
       className={`rounded-2xl p-3 flex-row items-start mb-3 ${
-        isError ? 'bg-red-500/10 border border-red-500/30' : 'bg-un1t-surface border border-un1t-border'
+        isError ? 'bg-tone-rose border border-tone-rose' : 'bg-un1t-surface border border-un1t-border'
       }`}
     >
-      <Ionicons name={icon} size={14} color={isError ? '#DC2626' : '#94A3B8'} style={{ marginTop: 2 }} />
-      <Text className={`text-xs ml-2 flex-1 ${isError ? 'text-red-700' : 'text-un1t-subtle'}`}>{children}</Text>
+      <Ionicons name={icon} size={14} color={isError ? colors.danger : colors.subtle} style={{ marginTop: 2 }} />
+      <Text className={`text-[13px] ml-2 flex-1 ${isError ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>{children}</Text>
     </View>
   )
 }
 
 // Switch colours (a style, not a class: the track is a plain <View>). Green
-// on, grey off, amber mixed (some of a group on), slate for a group whose
+// on, pale grey off, amber mixed (some of a group on), pale for a group whose
 // every member is offline, and a pale track with a centred knob for a plug
 // whose relay is UNKNOWN (rule 1: neither side is claimed).
 const TRACK = Object.freeze({
-  on: '#10B981',
-  off: '#CBD5E1',
-  mixed: '#F59E0B',
-  offline: '#94A3B8',
-  unknown: '#E2E8F0',
+  on: colors.accent,
+  off: colors.menuText,
+  mixed: colors.tone.apricot.ink,
+  offline: colors.border,
+  unknown: colors.border,
 })
 
 // A copy of `set` with `id` added or removed (state sets are never mutated).
@@ -124,9 +126,9 @@ function withId(set, id, on) {
 }
 
 const NOTE_CLASS = Object.freeze({
-  ok: 'text-emerald-700',
-  warn: 'text-amber-700',
-  error: 'text-red-700',
+  ok: 'text-tone-mint-ink',
+  warn: 'text-tone-apricot-ink',
+  error: 'text-tone-rose-ink',
 })
 
 // One switch, used for a group and (small) for each device. `checked` is
@@ -140,7 +142,7 @@ function ToggleSwitch({ tone, checked, disabled, busy, small, onPress, accessibi
   const off = disabled || busy
   return (
     <View className="flex-row items-center">
-      {busy && <ActivityIndicator color="#94A3B8" style={{ marginRight: 8 }} />}
+      {busy && <ActivityIndicator color={colors.subtle} style={{ marginRight: 8 }} />}
       <Pressable
         onPress={onPress}
         disabled={off}
@@ -157,8 +159,8 @@ function ToggleSwitch({ tone, checked, disabled, busy, small, onPress, accessibi
           <View
             style={{
               position: 'absolute', top: 3, left, width: knob, height: knob, borderRadius: knob / 2,
-              backgroundColor: '#FFFFFF',
-              shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
+              backgroundColor: colors.bg,
+              shadowColor: colors.text, shadowOpacity: 0.15, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
               elevation: 1,
             }}
           />
@@ -183,7 +185,7 @@ function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
         <View className="w-2 h-2 rounded-full mr-2" style={{ backgroundColor: PLUG_TONE_DOT[health.tone] }} />
         <View className="flex-1 pr-3">
           <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>{plugDisplayName(device)}</Text>
-          <Text className="text-xs text-un1t-subtle mt-0.5" numberOfLines={1}>
+          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
             {meta.state}
             {/* The freshness verdict only when it is not the healthy green —
                 "Online" on every row is noise; "Last seen 9 min ago" is not. */}
@@ -193,11 +195,11 @@ function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
           </Text>
         </View>
         {meta.offline ? (
-          <View className="rounded-full px-2 py-0.5 mr-3 bg-slate-500/10">
-            <Text className="text-[11px] font-semibold text-slate-700">Offline</Text>
+          <View className="rounded-full px-2 py-0.5 mr-3 bg-tone-neutral">
+            <Text className="text-[13px] font-semibold text-un1t-subtle">Offline</Text>
           </View>
         ) : meta.power ? (
-          <Text className="text-xs text-un1t-subtle mr-3">{meta.power}</Text>
+          <Text className="text-[13px] text-un1t-subtle mr-3">{meta.power}</Text>
         ) : null}
         <ToggleSwitch
           small
@@ -213,12 +215,12 @@ function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
       </View>
       {/* An offline plug is still settable — say so rather than looking broken. */}
       {!controlsOff && health.reason === 'offline' && !note && (
-        <Text className="text-xs text-un1t-subtle mt-1.5 ml-4">
+        <Text className="text-[13px] text-un1t-subtle mt-1.5 ml-4">
           Offline — your choice is queued and applied when the plug is back.
         </Text>
       )}
       {note && (
-        <Text className={`text-xs mt-1.5 ml-4 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
+        <Text className={`text-[13px] mt-1.5 ml-4 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
       )}
     </View>
   )
@@ -240,13 +242,13 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <Ionicons name={groupIconName(group.icon)} size={18} color="#111827" />
+          <Ionicons name={groupIconName(group.icon)} size={18} color={colors.text} />
         </View>
         <View className="flex-1 pr-3">
           <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{group.name}</Text>
-          <Text className="text-xs text-un1t-subtle mt-0.5" numberOfLines={2}>{reason}</Text>
+          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{reason}</Text>
           {sw.countText && (
-            <Text className={`text-xs font-semibold mt-0.5 ${sw.tone === 'mixed' ? 'text-amber-700' : 'text-un1t-subtle'}`}>
+            <Text className={`text-[13px] font-semibold mt-0.5 ${sw.tone === 'mixed' ? 'text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
               {sw.countText}
             </Text>
           )}
@@ -271,11 +273,11 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
           className="self-start mt-2 active:opacity-70"
           style={{ opacity: busy || connected === false ? 0.4 : 1 }}
         >
-          <Text className="text-xs font-semibold text-blue-700">Back to schedule</Text>
+          <Text className="text-[13px] font-semibold text-un1t-accent-hover">Back to schedule</Text>
         </Pressable>
       )}
       {note && (
-        <Text className={`text-xs mt-2 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
+        <Text className={`text-[13px] mt-2 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
       )}
       {members.length > 0 && (
         <Pressable
@@ -286,8 +288,8 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
           accessibilityLabel={`${memberToggleLabel(members.length, expanded)}, ${group.name}`}
           className="self-start flex-row items-center mt-2 active:opacity-70"
         >
-          <Text className="text-xs font-semibold text-un1t-subtle">{memberToggleLabel(members.length, expanded)}</Text>
-          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color="#64748B" style={{ marginLeft: 4 }} />
+          <Text className="text-[13px] font-semibold text-un1t-subtle">{memberToggleLabel(members.length, expanded)}</Text>
+          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
         </Pressable>
       )}
       {expanded && members.length > 0 && (
@@ -304,7 +306,7 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
 function DeviceListCard({ title, devices, rowProps }) {
   return (
     <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 pt-3 pb-1">
-      <Text className="text-xs font-semibold text-un1t-subtle uppercase tracking-wide">{title}</Text>
+      <Text className="text-[13px] font-semibold text-un1t-subtle ">{title}</Text>
       <View className="mt-1">
         {devices.map((d, i) => (
           <DeviceRow key={d.id} device={d} first={i === 0} {...rowProps(d)} />
@@ -649,7 +651,7 @@ export default function ShellyScreen() {
           Device control isn&apos;t enabled for your role at this location.
         </Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )
@@ -662,7 +664,7 @@ export default function ShellyScreen() {
       <ScrollView
         className="flex-1 bg-un1t-bg"
         contentContainerStyle={{ padding: 16 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
       >
         {/* The pill stays even here — a studio whose first read failed is
             still a studio the operator may want to swap away from. */}
@@ -681,7 +683,7 @@ export default function ShellyScreen() {
   if (devices === null) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
@@ -713,7 +715,7 @@ export default function ShellyScreen() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
     >
       <LocationPill
         location={controlLocation}
@@ -726,9 +728,9 @@ export default function ShellyScreen() {
         <Text className="text-sm text-un1t-subtle -mt-2 mb-3">{headerLine}</Text>
       ) : null}
       {banner && (
-        <View className="rounded-2xl p-3 flex-row items-start mb-3 bg-amber-500/10 border border-amber-500/30">
-          <Ionicons name="warning-outline" size={14} color="#B45309" style={{ marginTop: 2 }} />
-          <Text className="text-xs ml-2 flex-1 text-amber-700">{banner}</Text>
+        <View className="rounded-2xl p-3 flex-row items-start mb-3 bg-tone-apricot border border-tone-apricot">
+          <Ionicons name="warning-outline" size={14} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
+          <Text className="text-[13px] ml-2 flex-1 text-tone-apricot-ink">{banner}</Text>
         </View>
       )}
       {notConnected && (
@@ -788,10 +790,10 @@ export default function ShellyScreen() {
       {/* Subordinate on purpose: the rows above are the last good reading and
           still worth looking at. */}
       {retrying && (
-        <Text className="text-xs text-un1t-subtle mt-3">Couldn&apos;t refresh just now — retrying.</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-3">Couldn&apos;t refresh just now — retrying.</Text>
       )}
 
-      <Text className="text-xs text-un1t-subtle mt-4">{WEB_HINT}</Text>
+      <Text className="text-[13px] text-un1t-subtle mt-4">{WEB_HINT}</Text>
     </ScrollView>
   )
 }

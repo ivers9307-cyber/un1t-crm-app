@@ -3,7 +3,9 @@
 // currently re-implement. Renders a centered spinner while `loading`, an
 // error message for `error`, an empty-state for `empty`, else the
 // children (optionally scrollable with pull-to-refresh).
-import { View, Text, ActivityIndicator, ScrollView, RefreshControl } from 'react-native'
+import { View, ActivityIndicator, ScrollView, RefreshControl } from 'react-native'
+import { Text } from './Text'
+import { colors } from '../../lib/colors'
 
 /**
  * @param {object} props
@@ -30,21 +32,21 @@ export default function Screen({
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-un1t-bg" accessibilityRole="progressbar" accessibilityLabel="Loading">
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
   if (error) {
     return (
       <View className="flex-1 items-center justify-center bg-un1t-bg px-6">
-        <Text className="text-un1t-subtle text-center" accessibilityRole="alert">{error}</Text>
+        <Text className="text-[15px] text-un1t-subtle text-center" accessibilityRole="alert">{error}</Text>
       </View>
     )
   }
   if (empty) {
     return (
       <View className="flex-1 items-center justify-center bg-un1t-bg px-6">
-        <Text className="text-un1t-subtle text-center">{emptyText}</Text>
+        <Text className="text-[15px] text-un1t-subtle text-center">{emptyText}</Text>
       </View>
     )
   }
@@ -55,7 +57,7 @@ export default function Screen({
     <ScrollView
       className={`flex-1 bg-un1t-bg ${className}`.trim()}
       contentContainerClassName={contentClassName}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} /> : undefined}
     >
       {children}
     </ScrollView>

@@ -7,7 +7,8 @@
 // "Check in" action. Everything else — polling, the live clock, bucketing,
 // start/finish/reset and the offsite read-only gate — is the component's.
 import { useState, useCallback } from 'react'
-import { Text, Pressable } from 'react-native'
+import { Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
@@ -36,7 +37,7 @@ export default function RaceControlScreen() {
           headerLeft: () => <BackHeaderLeft label="Races" fallbackHref="/races" />,
           headerRight: () => (canView ? (
             <Pressable onPress={() => router.push(`/races/checkin/${id}`)} className="px-2 py-1 active:opacity-60">
-              <Text className="text-blue-700 text-sm font-medium">Check in</Text>
+              <Text className="text-un1t-accent-hover text-sm font-medium">Check in</Text>
             </Pressable>
           ) : null),
         }}

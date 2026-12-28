@@ -11,9 +11,10 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
-  View, Text, ScrollView, Pressable, RefreshControl,
+  View, ScrollView, Pressable, RefreshControl,
   ActivityIndicator, Linking,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -21,6 +22,7 @@ import {
   listUpcomingBookings, groupByDate, formatBookingTime,
 } from '../../../lib/bookings-api'
 import TabletConstrained from '../../../components/TabletConstrained'
+import { colors } from '../../../lib/colors'
 
 function todayIso() {
   // Device-local day. Acceptable proxy for "location's day" because
@@ -44,7 +46,7 @@ function BookingRow({ booking, onPress }) {
   const customer = booking.customer_name
     || (booking.contact ? `${booking.contact.first_name || ''} ${booking.contact.last_name || ''}`.trim() : '')
     || 'Guest'
-  const dot = evt?.color || '#94A3B8'
+  const dot = evt?.color || colors.subtle
   return (
     <Pressable
       onPress={onPress}
@@ -78,14 +80,14 @@ function BookingRow({ booking, onPress }) {
               hitSlop={6}
               className="flex-row items-center"
             >
-              <Ionicons name="call-outline" size={13} color="#94A3B8" />
-              <Text className="text-[11px] text-un1t-subtle ml-1">{booking.customer_phone}</Text>
+              <Ionicons name="call-outline" size={13} color={colors.subtle} />
+              <Text className="text-[13px] text-un1t-subtle ml-1">{booking.customer_phone}</Text>
             </Pressable>
           )}
           {booking.customer_email && (
             <View className="flex-row items-center flex-1">
-              <Ionicons name="mail-outline" size={13} color="#94A3B8" />
-              <Text className="text-[11px] text-un1t-subtle ml-1" numberOfLines={1}>
+              <Ionicons name="mail-outline" size={13} color={colors.subtle} />
+              <Text className="text-[13px] text-un1t-subtle ml-1" numberOfLines={1}>
                 {booking.customer_email}
               </Text>
             </View>
@@ -93,7 +95,7 @@ function BookingRow({ booking, onPress }) {
         </View>
       )}
       {booking.notes && (
-        <Text className="text-xs text-un1t-subtle mt-1.5 italic" numberOfLines={2}>
+        <Text className="text-[13px] text-un1t-subtle mt-1.5 italic" numberOfLines={2}>
           {booking.notes}
         </Text>
       )}
@@ -104,8 +106,8 @@ function BookingRow({ booking, onPress }) {
 function DayHeader({ label, count }) {
   return (
     <View className="flex-row items-center justify-between mt-4 mb-2 px-1">
-      <Text className="text-xs uppercase tracking-wider text-un1t-subtle">{label}</Text>
-      <Text className="text-xs text-un1t-muted">
+      <Text className="text-[13px] text-un1t-subtle">{label}</Text>
+      <Text className="text-[13px] text-un1t-muted">
         {count} {count === 1 ? 'booking' : 'bookings'}
       </Text>
     </View>
@@ -160,12 +162,12 @@ export default function Bookings() {
       <ScrollView
         contentContainerClassName="px-4 pt-2 pb-10"
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />
         }
       >
         {error && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mt-3 mb-2">
-            <Text className="text-red-500 text-sm">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mt-3 mb-2">
+            <Text className="text-un1t-danger text-sm">{error}</Text>
           </View>
         )}
 
@@ -175,11 +177,11 @@ export default function Bookings() {
           </View>
         ) : bookings.length === 0 ? (
           <View className="py-16 items-center px-6">
-            <Ionicons name="calendar-clear-outline" size={32} color="#94A3B8" />
+            <Ionicons name="calendar-clear-outline" size={32} color={colors.subtle} />
             <Text className="text-base font-semibold text-un1t-text mt-3">
               No bookings in the next 24 hours
             </Text>
-            <Text className="text-xs text-un1t-subtle text-center mt-1">
+            <Text className="text-[13px] text-un1t-subtle text-center mt-1">
               Pull down to refresh.
             </Text>
           </View>
@@ -187,7 +189,7 @@ export default function Bookings() {
           <>
             <DayHeader label="Today" count={todays.length} />
             {todays.length === 0 ? (
-              <Text className="text-xs text-un1t-muted px-1 mb-2">Nothing else today.</Text>
+              <Text className="text-[13px] text-un1t-muted px-1 mb-2">Nothing else today.</Text>
             ) : (
               todays.map(b => (
                 <BookingRow
@@ -200,7 +202,7 @@ export default function Bookings() {
 
             <DayHeader label="Tomorrow" count={tomorrows.length} />
             {tomorrows.length === 0 ? (
-              <Text className="text-xs text-un1t-muted px-1">Nothing tomorrow.</Text>
+              <Text className="text-[13px] text-un1t-muted px-1">Nothing tomorrow.</Text>
             ) : (
               tomorrows.map(b => (
                 <BookingRow

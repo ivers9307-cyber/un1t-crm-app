@@ -12,12 +12,12 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  View, Text, ScrollView, Pressable, TextInput, ActivityIndicator,
+  View, ScrollView, Pressable, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // Explicit headerLeft so the back chevron is always visible — see the
@@ -29,8 +29,8 @@ function BackHeaderLeft({ router, label = 'Inbox' }) {
       hitSlop={12}
       className="flex-row items-center -ml-1"
     >
-      <Ionicons name="chevron-back" size={26} color="#111827" />
-      <Text className="text-base text-un1t-text">{label}</Text>
+      <Ionicons name="chevron-back" size={26} color={colors.accent} />
+      <Text className="text-base text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -54,13 +54,13 @@ import {
 import MessageBubble from '../../../components/MessageBubble'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
+import { colors } from '../../../lib/colors'
 
 export default function Conversation() {
   const { conversationId } = useLocalSearchParams()
   const router = useRouter()
   const { activeLocation } = useAuth()
   const { locations } = useAuth()
-  const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
   const [messages, setMessages] = useState([])
@@ -340,11 +340,9 @@ export default function Conversation() {
   return (
     <KeyboardAvoidingView
       // 'padding' on iOS reflows the layout so the composer stays
-      // pinned just above the keyboard. We feed it the actual header
-      // height so the offset accounts for the navigation bar — without
-      // this the composer ends up underneath the keyboard.
+      // pinned just above the keyboard. No offset: the page starts below
+      // the shared header (StaffStackHeader), so its height is already counted.
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
@@ -362,7 +360,7 @@ export default function Conversation() {
                         <Ionicons
                           name={conv.is_blocked ? 'ban' : 'ban-outline'}
                           size={22}
-                          color={conv.is_blocked ? '#DC2626' : '#94A3B8'}
+                          color={conv.is_blocked ? colors.danger : colors.subtle}
                         />
                       )}
                   </Pressable>
@@ -370,7 +368,7 @@ export default function Conversation() {
                     <Pressable onPress={resolve} disabled={resolving} hitSlop={10}>
                       {resolving
                         ? <ActivityIndicator size="small" />
-                        : <Ionicons name="checkmark-circle-outline" size={26} color="#16A34A" />}
+                        : <Ionicons name="checkmark-circle-outline" size={26} color={colors.accent} />}
                     </Pressable>
                   )}
                 </View>
@@ -399,19 +397,19 @@ export default function Conversation() {
           {/* Agent handoff banner — Mia escalated this thread and is
               muted until a human resolves it. */}
           {needsMiaHelp(conv) && (
-            <View className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={16} color="#B45309" />
-              <Text className="text-xs text-amber-800 flex-1 ml-2">
+            <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2.5 flex-row items-center">
+              <Ionicons name="hand-left-outline" size={16} color={colors.tone.apricot.ink} />
+              <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-2">
                 Mia handed this to the team. Reply below, then mark it handled to put her back on duty.
               </Text>
               <Pressable
                 onPress={resolve}
                 disabled={resolving}
-                className="bg-amber-600 rounded-lg px-2.5 py-1.5 ml-2 active:opacity-80"
+                className="bg-un1t-accent rounded-lg px-2.5 py-1.5 ml-2 active:opacity-80"
               >
                 {resolving
-                  ? <ActivityIndicator size="small" color="#FFFFFF" />
-                  : <Text className="text-xs text-white font-semibold">Mark handled</Text>}
+                  ? <ActivityIndicator size="small" color={colors.bg} />
+                  : <Text className="text-[13px] text-white font-semibold">Mark handled</Text>}
               </Pressable>
             </View>
           )}
@@ -419,9 +417,9 @@ export default function Conversation() {
           {/* WA-BLOCK state chip — the sender is blocked at Meta; no
               messages can be exchanged until unblocked (header ban icon). */}
           {conv?.is_blocked && (
-            <View className="bg-red-500/10 border-b border-red-500/30 px-4 py-2 flex-row items-center">
-              <Ionicons name="ban" size={14} color="#B91C1C" />
-              <Text className="text-xs text-red-700 ml-2">
+            <View className="bg-tone-rose border-b border-tone-rose px-4 py-2 flex-row items-center">
+              <Ionicons name="ban" size={14} color={colors.danger} />
+              <Text className="text-[13px] text-tone-rose-ink ml-2">
                 Sender blocked — messages can’t be exchanged with this number.
               </Text>
             </View>
@@ -429,8 +427,8 @@ export default function Conversation() {
 
           {/* Window status banner */}
           {!windowOpen && (
-            <View className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2">
-              <Text className="text-xs text-amber-700">
+            <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2">
+              <Text className="text-[13px] text-tone-apricot-ink">
                 24-hour window closed. Send an approved template to re-open.
               </Text>
             </View>
@@ -485,8 +483,8 @@ export default function Conversation() {
                     disabled={sendingCardSet}
                     className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-full px-3 py-1.5 mr-2 active:opacity-70"
                   >
-                    <Ionicons name="images-outline" size={14} color="#111827" />
-                    <Text className="text-xs text-un1t-text ml-1.5">
+                    <Ionicons name="images-outline" size={14} color={colors.text} />
+                    <Text className="text-[13px] text-un1t-text ml-1.5">
                       {sendingCardSet ? 'Sending cards…' : 'Send cards'}
                     </Text>
                   </Pressable>
@@ -497,8 +495,8 @@ export default function Conversation() {
                     disabled={sendingFlow}
                     className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-full px-3 py-1.5 active:opacity-70"
                   >
-                    <Ionicons name="calendar-outline" size={14} color="#111827" />
-                    <Text className="text-xs text-un1t-text ml-1.5">
+                    <Ionicons name="calendar-outline" size={14} color={colors.text} />
+                    <Text className="text-[13px] text-un1t-text ml-1.5">
                       {sendingFlow ? 'Sending…' : 'Send booking Flow'}
                     </Text>
                   </Pressable>
@@ -510,14 +508,14 @@ export default function Conversation() {
                 onPress={pickTemplate}
                 className="w-10 h-10 rounded-full bg-un1t-surface border border-un1t-border items-center justify-center mr-2 active:opacity-70"
               >
-                <Ionicons name="document-text-outline" size={18} color="#111827" />
+                <Ionicons name="document-text-outline" size={18} color={colors.text} />
               </Pressable>
               <TextInput
                 value={text}
                 onChangeText={setText}
                 multiline
                 placeholder={windowOpen ? 'Message…' : 'Send a template instead'}
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.subtle}
                 editable={windowOpen}
                 className="flex-1 bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-2.5 text-base text-un1t-text max-h-32"
                 textAlignVertical="top"
@@ -526,13 +524,13 @@ export default function Conversation() {
                 onPress={send}
                 disabled={!text.trim() || !windowOpen || sending}
                 className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
-                  text.trim() && windowOpen && !sending ? 'bg-blue-500' : 'bg-un1t-border'
+                  text.trim() && windowOpen && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
                 }`}
               >
                 {sending ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={colors.disabledText} />
                 ) : (
-                  <Ionicons name="arrow-up" size={20} color="#FFFFFF" />
+                  <Ionicons name="arrow-up" size={20} color={text.trim() && windowOpen ? colors.bg : colors.disabledText} />
                 )}
               </Pressable>
             </View>
@@ -551,14 +549,14 @@ export default function Conversation() {
                 <View className="flex-row items-center justify-between mb-3">
                   {chosenTemplate ? (
                     <Pressable onPress={() => setChosenTemplate(null)} hitSlop={10} className="flex-row items-center">
-                      <Ionicons name="chevron-back" size={20} color="#111827" />
+                      <Ionicons name="chevron-back" size={20} color={colors.text} />
                       <Text className="text-base font-semibold text-un1t-text">Templates</Text>
                     </Pressable>
                   ) : (
                     <Text className="text-base font-semibold text-un1t-text">Send template</Text>
                   )}
                   <Pressable onPress={closeTemplates} hitSlop={10}>
-                    <Ionicons name="close" size={22} color="#111827" />
+                    <Ionicons name="close" size={22} color={colors.text} />
                   </Pressable>
                 </View>
                 {chosenTemplate ? (
@@ -566,7 +564,7 @@ export default function Conversation() {
                     <Text className="text-sm font-semibold text-un1t-text mb-2">{chosenTemplate.name}</Text>
                     {/* The body the customer will read; a blank {{n}} stays visible. */}
                     {templateHeaderMedia(chosenTemplate) && (
-                      <Text className="text-xs text-un1t-subtle mb-1">{`Includes a ${templateHeaderMedia(chosenTemplate)}`}</Text>
+                      <Text className="text-[13px] text-un1t-subtle mb-1">{`Includes a ${templateHeaderMedia(chosenTemplate)}`}</Text>
                     )}
                     <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-3">
                       <Text className="text-sm text-un1t-text">
@@ -575,12 +573,12 @@ export default function Conversation() {
                     </View>
                     {bodyVariableSlots(chosenTemplate).map(n => (
                       <View key={n} className="flex-row items-center mb-2">
-                        <Text className="text-xs text-un1t-subtle w-10">{`{{${n}}}`}</Text>
+                        <Text className="text-[13px] text-un1t-subtle w-10">{`{{${n}}}`}</Text>
                         <TextInput
                           value={templateValues[n] || ''}
                           onChangeText={v => setTemplateValues(prev => ({ ...prev, [n]: v }))}
                           placeholder={n === 1 ? 'First name' : `Value ${n}`}
-                          placeholderTextColor="#94A3B8"
+                          placeholderTextColor={colors.subtle}
                           className="flex-1 bg-un1t-surface border border-un1t-border rounded-lg px-3 py-2 text-sm text-un1t-text"
                         />
                       </View>
@@ -591,11 +589,11 @@ export default function Conversation() {
                       accessibilityLabel="Send template"
                       disabled={!buildTemplateSend(chosenTemplate, templateValues).ok || sending}
                       className={`mt-2 py-3 rounded-xl items-center ${
-                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'bg-blue-500' : 'bg-un1t-border'
+                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
                       }`}
                     >
                       <Text className={`font-semibold text-sm ${
-                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'text-white' : 'text-un1t-subtle'
+                        buildTemplateSend(chosenTemplate, templateValues).ok && !sending ? 'text-white' : 'text-un1t-disabled-text'
                       }`}>Send template</Text>
                     </Pressable>
                   </ScrollView>
@@ -612,7 +610,7 @@ export default function Conversation() {
                   {groupWaTemplates(templates).map((group, _, groups) => (
                     <View key={group.label}>
                       {!(groups.length === 1 && group.label === UNGROUPED_LABEL) && (
-                        <Text className="text-[11px] font-semibold text-un1t-subtle uppercase tracking-wider mb-1.5 mt-1">
+                        <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5 mt-1">
                           {group.label}
                         </Text>
                       )}
@@ -633,12 +631,12 @@ export default function Conversation() {
                           >
                             <Text className="text-sm font-semibold text-un1t-text">{t.name}</Text>
                             {!!preview && (
-                              <Text className="text-xs text-un1t-subtle mt-1" numberOfLines={2}>
+                              <Text className="text-[13px] text-un1t-subtle mt-1" numberOfLines={2}>
                                 {preview}
                               </Text>
                             )}
                             {!!block && (
-                              <Text className="text-xs text-amber-700 mt-1">{SEND_BLOCK_TEXT[block]}</Text>
+                              <Text className="text-[13px] text-tone-apricot-ink mt-1">{SEND_BLOCK_TEXT[block]}</Text>
                             )}
                           </Pressable>
                         )
@@ -665,7 +663,7 @@ export default function Conversation() {
                 <View className="flex-row items-center justify-between mb-3">
                   <Text className="text-base font-semibold text-un1t-text">Send card set</Text>
                   <Pressable onPress={() => setShowCardSets(false)} hitSlop={10}>
-                    <Ionicons name="close" size={22} color="#111827" />
+                    <Ionicons name="close" size={22} color={colors.text} />
                   </Pressable>
                 </View>
                 <ScrollView>
@@ -676,7 +674,7 @@ export default function Conversation() {
                       className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-2 active:opacity-70"
                     >
                       <Text className="text-sm font-semibold text-un1t-text">{s.name}</Text>
-                      <Text className="text-xs text-un1t-subtle mt-1" numberOfLines={2}>
+                      <Text className="text-[13px] text-un1t-subtle mt-1" numberOfLines={2}>
                         {s.cards?.length || 0} cards{s.body_text ? ` · ${s.body_text}` : ''}
                       </Text>
                     </Pressable>

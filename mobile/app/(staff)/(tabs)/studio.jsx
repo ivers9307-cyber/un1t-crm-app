@@ -19,11 +19,13 @@
 // device surfaces and neither offers what its routes would refuse. Reached
 // from the Studio tile in More (or the bottom bar if pinned there).
 
-import { View, Text, ScrollView } from 'react-native'
+import { View, ScrollView } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import ChoiceCard from '../../../components/ChoiceCard'
+import { colors } from '../../../lib/colors'
 
 export default function StudioHub() {
   const { profile, activeLocation } = useAuth()
@@ -57,7 +59,7 @@ export default function StudioHub() {
         {canStudio && (
           <ChoiceCard
             icon="snow-outline"
-            tint="#2563EB"
+            tint={colors.accent}
             title="Air conditioning"
             subtitle="Sensibo gym floor + LG ThinQ units"
             onPress={() => router.push('/ac')}
@@ -66,7 +68,7 @@ export default function StudioHub() {
         {canStudio && (
           <ChoiceCard
             icon="key-outline"
-            tint="#A855F7"
+            tint={colors.tone.plum.ink}
             title="Door unlock"
             subtitle="UniFi Access doors"
             onPress={() => router.push('/doors')}
@@ -75,7 +77,7 @@ export default function StudioHub() {
         {canTimer && (
           <ChoiceCard
             icon="stopwatch-outline"
-            tint="#10B981"
+            tint={colors.accent}
             title="Class timer"
             subtitle="Run a Myzone-style interval timer on the TV"
             onPress={() => router.push('/timer')}
@@ -84,7 +86,7 @@ export default function StudioHub() {
         {canTv && (
           <ChoiceCard
             icon="tv-outline"
-            tint="#0EA5E9"
+            tint={colors.accent}
             title="TV displays"
             subtitle="What's on the studio TVs — view & clear"
             onPress={() => router.push('/tv')}
@@ -93,7 +95,7 @@ export default function StudioHub() {
         {canDevices && (
           <ChoiceCard
             icon="musical-notes-outline"
-            tint="#F59E0B"
+            tint={colors.tone.apricot.ink}
             title="Studio music"
             subtitle="Play, pause, volume, favourites"
             onPress={() => router.push('/sonos')}
@@ -102,7 +104,7 @@ export default function StudioHub() {
         {canDevices && (
           <ChoiceCard
             icon="flash-outline"
-            tint="#EC4899"
+            tint={colors.tone.plum.ink}
             title="Smart plugs"
             subtitle="Switch an adopted Shelly relay on or off"
             onPress={() => router.push('/shelly')}

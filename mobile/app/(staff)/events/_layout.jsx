@@ -2,14 +2,13 @@
 // Reached from the More launcher (/events). Each screen sets its own
 // title + BackHeaderLeft. Mirrors mobile/app/races/_layout.jsx.
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function EventsLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Back',
       }}
     >

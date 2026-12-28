@@ -13,7 +13,8 @@
 // the web inbox by design. Gated by the cross-platform `bookkeeper`
 // permission — the same key the bulk routes enforce server-side.
 import { useState, useCallback, useMemo, useEffect } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -27,14 +28,15 @@ import {
   SOURCE_LABEL,
 } from '../../../lib/invoices-queue'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 // Literal class strings per tone — NativeWind needs them statically
 // analysable. Light-theme chip recipe: bg-<c>-500/20 + text-<c>-700.
 const TONE_STYLE = {
-  amber:  { bg: 'bg-amber-500/20',  text: 'text-amber-700',  color: '#D97706' },
-  blue:   { bg: 'bg-blue-500/20',   text: 'text-blue-700',   color: '#2563EB' },
-  purple: { bg: 'bg-purple-500/20', text: 'text-purple-700', color: '#7C3AED' },
-  slate:  { bg: 'bg-slate-500/20',  text: 'text-slate-700',  color: '#64748B' },
+  amber:  { bg: 'bg-tone-apricot',  text: 'text-tone-apricot-ink',  color: colors.tone.apricot.ink },
+  blue:   { bg: 'bg-un1t-selected',   text: 'text-un1t-accent-hover',   color: colors.accent },
+  purple: { bg: 'bg-tone-plum', text: 'text-tone-plum-ink', color: colors.tone.plum.ink },
+  slate:  { bg: 'bg-tone-neutral',  text: 'text-un1t-subtle',  color: colors.subtle },
 }
 
 const SUMMARY_LABEL = { extracted: 'extracted', failed: 'failed', skipped: 'skipped', queued: 'queued' }
@@ -139,19 +141,19 @@ export default function BookkeeperQueue() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             The bookkeeper queue needs the bookkeeper permission — ask a master to grant it.
           </Text>
         </View>
       ) : (
         <>
           <View className="flex-row items-center justify-between px-4 pt-3 pb-2">
-            <Text className="text-xs uppercase tracking-wider text-un1t-subtle">
+            <Text className="text-[13px] text-un1t-subtle">
               {loading ? 'Loading…' : `${rows.length} awaiting action`}
             </Text>
             {extractableRows.length > 0 && (
               <Pressable onPress={toggleAll} accessibilityRole="button" hitSlop={8}>
-                <Text className="text-xs text-un1t-subtle underline">
+                <Text className="text-[13px] text-un1t-subtle underline">
                   {allSelected ? 'Clear selection' : `Select all (${extractableRows.length})`}
                 </Text>
               </Pressable>
@@ -160,16 +162,16 @@ export default function BookkeeperQueue() {
 
           <ScrollView
             contentContainerClassName={`px-4 ${selected.size > 0 ? 'pb-28' : 'pb-10'}`}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{error}</Text>
               </View>
             )}
             {summary && (
               <View className="bg-un1t-surface border border-un1t-border rounded-xl p-3 mb-3">
-                <Text className="text-xs text-un1t-text">
+                <Text className="text-[13px] text-un1t-text">
                   Extract result: {Object.entries(summary).map(([k, v]) => `${v} ${SUMMARY_LABEL[k] || k}`).join(' · ') || 'nothing to do'}
                 </Text>
               </View>
@@ -179,9 +181,9 @@ export default function BookkeeperQueue() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : rows.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="file-tray-outline" size={30} color="#94A3B8" />
+                <Ionicons name="file-tray-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">Queue is clear</Text>
-                <Text className="text-xs text-un1t-subtle text-center mt-1">
+                <Text className="text-[13px] text-un1t-subtle text-center mt-1">
                   Supplier invoices awaiting bookkeeper action at {activeLocation?.name || 'this studio'} show up here.
                 </Text>
               </View>
@@ -202,13 +204,13 @@ export default function BookkeeperQueue() {
                       disabled={!extractable}
                       accessibilityRole={extractable ? 'checkbox' : undefined}
                       accessibilityState={extractable ? { checked } : undefined}
-                      className={`bg-white border rounded-2xl p-4 mb-2 flex-row items-center ${checked ? 'border-un1t-text' : 'border-un1t-border'} ${extractable ? 'active:opacity-70' : ''}`}
+                      className={`bg-white border rounded-2xl p-4 mb-2 flex-row items-center ${checked ? 'border-un1t-accent' : 'border-un1t-border'} ${extractable ? 'active:opacity-70' : ''}`}
                     >
                       {extractable && (
                         <Ionicons
                           name={checked ? 'checkmark-circle' : 'ellipse-outline'}
                           size={22}
-                          color={checked ? '#111827' : '#94A3B8'}
+                          color={checked ? colors.text : colors.subtle}
                           style={{ marginRight: 10 }}
                         />
                       )}
@@ -219,18 +221,18 @@ export default function BookkeeperQueue() {
                           </Text>
                           {amount && <Text className="text-base font-semibold text-un1t-text ml-2">{amount}</Text>}
                         </View>
-                        <Text className="text-xs text-un1t-subtle mb-1.5" numberOfLines={1}>
+                        <Text className="text-[13px] text-un1t-subtle mb-1.5" numberOfLines={1}>
                           {SOURCE_LABEL[inv.source_type] || 'Invoice'} · {formatReceivedAt(inv.received_at)}
                           {inv.subject ? ` · ${inv.subject}` : ''}
                         </Text>
                         <View className="flex-row items-center gap-1.5 flex-wrap">
                           <View className={`px-2 py-0.5 rounded-full ${tone.bg}`}>
-                            <Text className={`text-[11px] uppercase font-medium ${tone.text}`}>{meta.label}</Text>
+                            <Text className={`text-[13px] font-medium ${tone.text}`}>{meta.label}</Text>
                           </View>
                           {unresolved && (
-                            <View className="px-2 py-0.5 rounded-full bg-red-500/20 flex-row items-center">
-                              <Ionicons name="alert-circle-outline" size={11} color="#DC2626" />
-                              <Text className="text-[11px] uppercase font-medium ml-1 text-red-700">Not in Xero</Text>
+                            <View className="px-2 py-0.5 rounded-full bg-tone-rose flex-row items-center">
+                              <Ionicons name="alert-circle-outline" size={11} color={colors.danger} />
+                              <Text className="text-[13px] font-medium ml-1 text-tone-rose-ink">Not in Xero</Text>
                             </View>
                           )}
                         </View>
@@ -239,7 +241,7 @@ export default function BookkeeperQueue() {
                   )
                 })}
                 {anyUnresolved && (
-                  <Text className="text-[11px] text-un1t-subtle px-1 mt-1">
+                  <Text className="text-[13px] text-un1t-subtle px-1 mt-1">
                     “Not in Xero” — the supplier isn’t matched to an existing Xero contact. Match or create it in the web invoices inbox before sending.
                   </Text>
                 )}
@@ -262,7 +264,7 @@ export default function BookkeeperQueue() {
                 onPress={extractSelected}
                 disabled={busy || selectedExtractableIds.length === 0}
                 accessibilityRole="button"
-                className={`px-4 py-2 rounded-full bg-un1t-text ${busy ? 'opacity-60' : 'active:opacity-80'}`}
+                className={`px-4 py-2 rounded-full bg-un1t-accent ${busy ? 'opacity-60' : 'active:opacity-80'}`}
               >
                 <Text className="text-sm font-medium text-un1t-bg">
                   {busy ? 'Extracting…' : `Extract selected (${selectedExtractableIds.length})`}

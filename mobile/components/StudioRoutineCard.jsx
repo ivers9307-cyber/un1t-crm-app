@@ -5,12 +5,14 @@
 // music and air con (mobile/lib/studio-routine.js); doors are never part of
 // it. Each press asks first, because it acts on the whole studio.
 import { useState } from 'react'
-import { View, Text, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { View, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { listShellyGroups, toggleShellyGroup } from '../lib/api'
 import { getSonosHousehold, sendSonosAction } from '../lib/sonos-api'
 import { listAcDevices, turnOnAcDevice, turnOffAcDevice } from '../lib/studio-mgmt-api'
 import { runStudioRoutine, routineSummary } from '../lib/studio-routine'
+import { colors } from '../lib/colors'
 
 const API = {
   listShellyGroups, toggleShellyGroup, getSonosHousehold, sendSonosAction,
@@ -18,8 +20,8 @@ const API = {
 }
 
 const COPY = {
-  open: { title: 'Open studio', confirm: 'Turn on the lights, music and air con', icon: 'sunny-outline', tint: '#16a34a' },
-  close: { title: 'Close studio', confirm: 'Turn off the lights, music and air con', icon: 'moon-outline', tint: '#475569' },
+  open: { title: 'Open studio', confirm: 'Turn on the lights, music and air con', icon: 'sunny-outline', tint: colors.accent },
+  close: { title: 'Close studio', confirm: 'Turn off the lights, music and air con', icon: 'moon-outline', tint: colors.subtle },
 }
 
 export default function StudioRoutineCard({ location, can }) {
@@ -68,10 +70,10 @@ export default function StudioRoutineCard({ location, can }) {
           </Pressable>
         ))}
       </View>
-      <Text className="text-xs text-un1t-subtle mt-2">Lights, music and air con. Doors are never touched.</Text>
+      <Text className="text-[13px] text-un1t-subtle mt-2">Lights, music and air con. Doors are never touched.</Text>
       {lines && (
         <View className="mt-3" accessibilityLiveRegion="polite">
-          {lines.text.map((t) => <Text key={t} className="text-xs text-un1t-text">{t}</Text>)}
+          {lines.text.map((t) => <Text key={t} className="text-[13px] text-un1t-text">{t}</Text>)}
         </View>
       )}
     </View>

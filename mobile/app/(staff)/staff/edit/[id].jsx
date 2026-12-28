@@ -4,7 +4,8 @@
 // server's UniFi/door/assignment branch is never reached. Role /
 // permission / studio / door editing stays on web (C2b/C3).
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { z } from 'zod'
 import { useAuth } from '../../../../lib/auth-context'
@@ -67,15 +68,15 @@ export default function StaffEdit() {
       {!canEdit ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Editing staff is owner-only.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Editing staff is owner-only.</Text>
         </View>
       ) : loading || !initial ? (
         <View className="py-16 items-center"><ActivityIndicator /></View>
       ) : (
         <ScrollView contentContainerClassName="px-4 pt-4 pb-10">
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
           <Form initialValues={initial} schema={EditSchema} onSubmit={save}>

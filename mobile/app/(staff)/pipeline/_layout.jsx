@@ -3,13 +3,13 @@
 // header work naturally.
 
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function PipelineLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
+        ...staffStackOptions,
         headerBackTitle: 'Pipeline',
       }}
     />

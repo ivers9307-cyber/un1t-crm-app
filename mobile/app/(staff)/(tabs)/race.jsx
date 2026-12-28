@@ -16,13 +16,15 @@
 //
 // This screen owns its header; RaceControlBoard renders none of its own.
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { listTodaysRaces } from '../../../lib/races-api'
 import RaceControlBoard from '../../../components/RaceControlBoard'
+import { colors } from '../../../lib/colors'
 
 /**
  * 'HH:MM[:SS]' → minutes since midnight, or null for an untimed race.
@@ -205,9 +207,9 @@ export default function RaceTab() {
       <View className="flex-1 bg-un1t-bg">
         <Stack.Screen options={screenOptions} />
         <View className="flex-1 items-center justify-center px-8">
-          <Ionicons name="flag-outline" size={30} color="#94A3B8" />
+          <Ionicons name="flag-outline" size={30} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             Race-day control is only on where races are enabled for you.
           </Text>
         </View>
@@ -219,7 +221,7 @@ export default function RaceTab() {
     return (
       <View className="flex-1 bg-un1t-bg">
         <Stack.Screen options={screenOptions} />
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color="#94A3B8" /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
       </View>
     )
   }
@@ -229,19 +231,19 @@ export default function RaceTab() {
       <View className="flex-1 bg-un1t-bg">
         <Stack.Screen options={screenOptions} />
         <View className="flex-1 items-center justify-center px-8">
-          <Ionicons name="flag-outline" size={30} color="#94A3B8" />
+          <Ionicons name="flag-outline" size={30} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">No race today</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             This tab opens the control board on race day at {activeLocation?.name || 'this studio'}.
           </Text>
           {error ? (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 mt-4">
-              <Text className="text-red-700 text-xs text-center">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl px-3 py-2 mt-4">
+              <Text className="text-tone-rose-ink text-[13px] text-center">{error}</Text>
             </View>
           ) : null}
           <Pressable
             onPress={() => router.push('/events')}
-            className="mt-5 bg-un1t-text rounded-xl px-5 py-3 active:opacity-80"
+            className="mt-5 bg-un1t-accent rounded-xl px-5 py-3 active:opacity-80"
           >
             <Text className="text-un1t-bg font-semibold text-sm">Browse events</Text>
           </Pressable>
@@ -273,7 +275,7 @@ export default function RaceTab() {
                 <Pressable
                   key={race.id}
                   onPress={() => setPickedId(race.id)}
-                  className={`px-3 py-2 rounded-full border ${selected ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-bg border-un1t-border'}`}
+                  className={`px-3 py-2 rounded-full border ${selected ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
                 >
                   <Text
                     numberOfLines={1}
@@ -289,8 +291,8 @@ export default function RaceTab() {
       ) : null}
 
       {error ? (
-        <View className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2">
-          <Text className="text-amber-700 text-xs">{error} — showing the last known race list.</Text>
+        <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2">
+          <Text className="text-tone-apricot-ink text-[13px]">{error} — showing the last known race list.</Text>
         </View>
       ) : null}
 

@@ -4,13 +4,15 @@
 // canMobile(orders); the GET /api/orders route re-checks MANAGER_ROLES +
 // hasPermission('orders') server-side regardless.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../lib/auth-context'
 import { canMobile } from '../../lib/permissions'
 import { listOrders, formatMoney, orderSourceLabel, orderDateLabel } from '../../lib/orders-api'
 import BackHeaderLeft from '../../components/BackHeaderLeft'
+import { colors } from '../../lib/colors'
 
 const STATUS_TABS = [
   { key: null, label: 'All' },
@@ -22,12 +24,12 @@ const STATUS_TABS = [
   { key: 'abandoned', label: 'Abandoned' },
 ]
 const STATUS_STYLE = {
-  completed: { bg: 'bg-green-500/20',  text: 'text-green-700' },
-  pending:   { bg: 'bg-amber-500/20',  text: 'text-amber-700' },
-  failed:    { bg: 'bg-red-500/20',    text: 'text-red-700' },
-  abandoned: { bg: 'bg-slate-500/20',  text: 'text-slate-700' },
-  recovered: { bg: 'bg-blue-500/20',   text: 'text-blue-700' },
-  refunded:  { bg: 'bg-violet-500/20', text: 'text-violet-700' },
+  completed: { bg: 'bg-tone-mint',  text: 'text-tone-mint-ink' },
+  pending:   { bg: 'bg-tone-apricot',  text: 'text-tone-apricot-ink' },
+  failed:    { bg: 'bg-tone-rose',    text: 'text-tone-rose-ink' },
+  abandoned: { bg: 'bg-tone-neutral',  text: 'text-un1t-subtle' },
+  recovered: { bg: 'bg-un1t-selected',   text: 'text-un1t-accent-hover' },
+  refunded:  { bg: 'bg-tone-plum', text: 'text-tone-plum-ink' },
 }
 const PAGE = 50
 
@@ -80,7 +82,7 @@ export default function OrdersScreen() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Orders is manager, owner and master only.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Orders is manager, owner and master only.</Text>
         </View>
       ) : (
         <>
@@ -93,11 +95,11 @@ export default function OrdersScreen() {
                 <Pressable
                   key={t.key || 'all'}
                   onPress={() => { if (status !== t.key) { setStatus(t.key); setLoading(true) } }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'}`}
+                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text className={`text-xs font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}{n ? ` · ${n}` : ''}</Text>
+                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}{n ? ` · ${n}` : ''}</Text>
                 </Pressable>
               )
             })}
@@ -105,11 +107,11 @@ export default function OrdersScreen() {
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{error}</Text>
               </View>
             )}
 
@@ -117,9 +119,9 @@ export default function OrdersScreen() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : orders.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="cash-outline" size={30} color="#94A3B8" />
+                <Ionicons name="cash-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">No orders</Text>
-                <Text className="text-xs text-un1t-subtle text-center mt-1">Revenue at {activeLocation?.name || 'this studio'} shows up here.</Text>
+                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Revenue at {activeLocation?.name || 'this studio'} shows up here.</Text>
               </View>
             ) : (
               <>
@@ -134,11 +136,11 @@ export default function OrdersScreen() {
                         <Text className="text-base font-semibold text-un1t-text ml-2">{formatMoney(o.amount_cents, o.currency)}</Text>
                       </View>
                       <View className="flex-row items-center justify-between">
-                        <Text className="text-xs text-un1t-subtle flex-1" numberOfLines={1}>
+                        <Text className="text-[13px] text-un1t-subtle flex-1" numberOfLines={1}>
                           {orderSourceLabel(o.source_type)} · {orderDateLabel(o.created_at)}
                         </Text>
                         <View className={`px-2 py-0.5 rounded-full ml-2 ${st.bg}`}>
-                          <Text className={`text-[11px] uppercase font-medium ${st.text}`}>{o.status}</Text>
+                          <Text className={`text-[13px] font-medium capitalize ${st.text}`}>{o.status}</Text>
                         </View>
                       </View>
                     </View>
@@ -156,7 +158,7 @@ export default function OrdersScreen() {
                       : <Text className="text-sm font-medium text-un1t-text">Load more · {orders.length} of {total}</Text>}
                   </Pressable>
                 ) : (
-                  <Text className="text-center text-xs text-un1t-muted mt-2">{total} order{total === 1 ? '' : 's'}</Text>
+                  <Text className="text-center text-[13px] text-un1t-muted mt-2">{total} order{total === 1 ? '' : 's'}</Text>
                 )}
               </>
             )}

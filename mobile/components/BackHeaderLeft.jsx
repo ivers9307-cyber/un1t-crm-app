@@ -21,11 +21,13 @@
 // re-occurred on Tasks + Bookings (NOTIF.2). Centralising so the
 // next single-screen sub-stack inherits the convention.
 
-import { Pressable, Text } from 'react-native'
+import { Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
+import { colors } from '../lib/colors'
 
-export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/', tint = '#111827' }) {
+export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/', tint = colors.accent }) {
   const router = useRouter()
   return (
     <Pressable
@@ -36,10 +38,10 @@ export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/', tin
       hitSlop={12}
       accessibilityRole="button"
       accessibilityLabel={label}
-      className="flex-row items-center -ml-1"
+      className="min-h-[44px] flex-row items-center -ml-1"
     >
       <Ionicons name="chevron-back" size={26} color={tint} />
-      <Text className="text-base" style={{ color: tint }}>{label}</Text>
+      <Text className="text-base font-medium" style={{ color: tint }}>{label}</Text>
     </Pressable>
   )
 }

@@ -6,12 +6,14 @@
 // most days for most people/studios.
 
 import { useEffect, useState, useCallback } from 'react'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { canMobile } from '../../lib/permissions'
 import { getDueEquipment } from '../../lib/maintenance-api'
+import { colors } from '../../lib/colors'
 
 export default function DueInspectionsCard() {
   const router = useRouter()
@@ -51,16 +53,16 @@ export default function DueInspectionsCard() {
   return (
     <Pressable
       onPress={() => router.push('/maintenance')}
-      className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 mb-3 active:opacity-80"
+      className="bg-tone-apricot border border-tone-apricot rounded-2xl p-4 mb-3 active:opacity-80"
     >
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center gap-2 flex-1 min-w-0">
-          <Ionicons name="build-outline" size={16} color="#FCD34D" />
-          <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+          <Ionicons name="build-outline" size={16} color={colors.tone.apricot.ink} />
+          <Text className="text-[13px] font-semibold text-un1t-subtle">
             Equipment
           </Text>
         </View>
-        {loading && <ActivityIndicator size="small" color="#94A3B8" />}
+        {loading && <ActivityIndicator size="small" color={colors.subtle} />}
       </View>
 
       <View className="flex-row items-center justify-between">
@@ -68,11 +70,11 @@ export default function DueInspectionsCard() {
           <Text className="text-base font-bold text-un1t-text" numberOfLines={1}>
             {dueCount} due for inspection
           </Text>
-          <Text className="text-[11px] text-un1t-subtle mt-0.5" numberOfLines={1}>
+          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
             {overdueCount > 0 ? `${overdueCount} overdue — tap to start the walk-round.` : 'Tap to start the walk-round.'}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
       </View>
     </Pressable>
   )

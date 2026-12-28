@@ -133,11 +133,11 @@ describe('mail status (RETIRE-TICKETS.1 — the lifecycle chips left with the qu
     expect(mailStatusChip({ status: 'pending', last_message_direction: 'inbound' })).toBeNull()
   })
 
-  it('uses the light-theme chip recipe on both chips', () => {
+  it('uses the shared label tones on both chips', () => {
     for (const row of [{ status: 'closed' }, { status: 'open', last_message_direction: 'inbound' }]) {
       const { cls, text } = mailStatusChip(row)
-      expect(cls).toMatch(/^bg-[a-z]+-500\/10$/)
-      expect(text).toMatch(/^text-[a-z]+-700$/)
+      expect(cls).toMatch(/^bg-(tone-[a-z]+|un1t-selected)$/)
+      expect(text).toMatch(/^text-(tone-[a-z]+-ink|un1t-[a-z-]+)$/)
     }
   })
 
@@ -466,8 +466,8 @@ describe('conversationDeliveryMeta (EMAIL-DELIVERY.1)', () => {
     expect(m.detail).toBe('User unknown')
     // RN does not inherit text colour through a View, so background and
     // foreground are separate — never the -300/-400 ramp.
-    expect(m.cls).toContain('bg-red-500/10')
-    expect(m.text).toBe('text-red-700')
+    expect(m.cls).toContain('bg-tone-rose')
+    expect(m.text).toBe('text-tone-rose-ink')
     expect(m.icon).toBeTruthy()
   })
 
@@ -481,7 +481,7 @@ describe('conversationDeliveryMeta (EMAIL-DELIVERY.1)', () => {
   it('treats a spam complaint as its own problem, not as non-delivery', () => {
     const m = conversationDeliveryMeta(outbound({ delivery_status: 'complained' }))
     expect(m.tone).toBe('warn')
-    expect(m.text).toBe('text-amber-700')
+    expect(m.text).toBe('text-tone-apricot-ink')
     expect(m.headline).not.toMatch(/never got/i)
   })
 
@@ -1243,7 +1243,7 @@ describe('mailRowDisplay', () => {
   it('archived keeps its chip and never a rail, whatever needs_reply says', () => {
     const d = mailRowDisplay({ archived: true, needs_reply: true })
     expect(d.rail).toBe(false)
-    expect(d.chip).toEqual({ label: 'Archived', cls: 'bg-slate-500/10', text: 'text-slate-700' })
+    expect(d.chip).toEqual({ label: 'Archived', cls: 'bg-tone-neutral', text: 'text-un1t-subtle' })
   })
 
   it('the server stamp outranks status re-derivation — a solved row stamped live IS live', () => {

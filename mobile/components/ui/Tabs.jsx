@@ -2,7 +2,8 @@
 // phone (when they overflow), inline row on tablet. Controlled: parent
 // owns `value` and `onChange`. Item/text classes are unit-tested in
 // ../../lib/ui-styles.js.
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Pressable, ScrollView } from 'react-native'
+import { Text } from './Text'
 import { useIsTablet } from '../../lib/use-is-tablet'
 import { tabItemClasses, tabTextClasses } from '../../lib/ui-styles.js'
 

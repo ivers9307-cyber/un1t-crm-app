@@ -19,6 +19,7 @@ import React from 'react'
 import { View, Text, Pressable, ScrollView } from 'react-native'
 import * as SplashScreen from 'expo-splash-screen'
 import { buildSummary } from '../lib/build-info'
+import { colors } from '../lib/colors'
 
 export default class RootErrorBoundary extends React.Component {
   constructor(props) {
@@ -71,35 +72,35 @@ export default class RootErrorBoundary extends React.Component {
     return (
       <ScrollView
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
-        style={{ flex: 1, backgroundColor: '#FFFFFF' }}
+        style={{ flex: 1, backgroundColor: colors.bg }}
       >
         <View>
-          <Text style={{ fontSize: 22, fontWeight: '700', color: '#111827', marginBottom: 8 }}>
+          <Text style={{ fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 8 }}>
             Something went wrong
           </Text>
-          <Text style={{ fontSize: 15, color: '#4B5563', marginBottom: 20, lineHeight: 21 }}>
+          <Text style={{ fontSize: 15, color: colors.subtle, marginBottom: 20, lineHeight: 21 }}>
             The app hit an error while loading. Try again, or check for an update — a fix may already be available.
           </Text>
 
           <Pressable
             onPress={this.handleRetry}
-            style={{ backgroundColor: '#111827', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 12 }}
+            style={{ backgroundColor: colors.text, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 12 }}
           >
-            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '600' }}>Try again</Text>
+            <Text style={{ color: colors.bg, fontSize: 16, fontWeight: '600' }}>Try again</Text>
           </Pressable>
 
           <Pressable
             onPress={this.handleCheckForUpdate}
             disabled={this.state.checking}
-            style={{ borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 24, opacity: this.state.checking ? 0.5 : 1 }}
+            style={{ borderWidth: 1, borderColor: colors.subtle, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 24, opacity: this.state.checking ? 0.5 : 1 }}
           >
-            <Text style={{ color: '#111827', fontSize: 16, fontWeight: '600' }}>
+            <Text style={{ color: colors.text, fontSize: 16, fontWeight: '600' }}>
               {this.state.checking ? 'Checking…' : 'Check for update'}
             </Text>
           </Pressable>
 
-          <Text style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 4 }}>{summary}</Text>
-          <Text style={{ fontSize: 11, color: '#9CA3AF', fontFamily: 'Courier' }} numberOfLines={4}>
+          <Text style={{ fontSize: 13, color: colors.subtle, marginBottom: 4 }}>{summary}</Text>
+          <Text style={{ fontSize: 13, color: colors.subtle, fontFamily: 'Courier' }} numberOfLines={4}>
             {String(this.state.error?.message || this.state.error)}
           </Text>
         </View>

@@ -21,8 +21,9 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert,
+  View, Pressable, ScrollView, ActivityIndicator, RefreshControl, Alert,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as Device from 'expo-device'
@@ -38,6 +39,7 @@ import {
   storeWidgetCredential, listStoredStudios, removeWidgetCredential, reloadWidgets,
 } from '../../../lib/widget-bridge'
 import LocationPill from '../../../components/LocationPill'
+import { colors } from '../../../lib/colors'
 
 export default function WidgetsScreen() {
   const { profile, activeLocation, locations } = useAuth()
@@ -212,7 +214,7 @@ export default function WidgetsScreen() {
           smart-plug controls, so this needs Studio Management or Device Control there.
         </Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )
@@ -222,7 +224,7 @@ export default function WidgetsScreen() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
     >
       <LocationPill
         location={controlLocation}
@@ -239,31 +241,31 @@ export default function WidgetsScreen() {
       {/* ── Mint ─────────────────────────────────────────────────────── */}
       <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4">
         <View className="flex-row items-center mb-3">
-          <Ionicons name="apps-outline" size={18} color="#F59E0B" />
-          <Text className="text-xs font-bold text-un1t-text uppercase tracking-wider ml-2">
+          <Ionicons name="apps-outline" size={18} color={colors.tone.apricot.ink} />
+          <Text className="text-[13px] font-bold text-un1t-text ml-2">
             {existing ? 'Re-mint for this studio' : 'Mint for this studio'}
           </Text>
         </View>
         {existing && (
-          <Text className="text-xs text-un1t-subtle mb-3">
+          <Text className="text-[13px] text-un1t-subtle mb-3">
             Already set up{existing.deviceLabel ? ` as "${existing.deviceLabel}"` : ''}. Minting again replaces it —
             the old credential is revoked.
           </Text>
         )}
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">
+        <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">
           Device label (optional)
         </Text>
         <TextInput
           value={deviceLabel}
           onChangeText={setDeviceLabel}
           placeholder="e.g. Richard's iPhone"
-          placeholderTextColor="#475569"
+          placeholderTextColor={colors.subtle}
           maxLength={60}
           className="bg-un1t-bg border border-un1t-border rounded-xl px-4 py-3 text-base text-un1t-text mb-3"
         />
         {mintError && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-sm text-red-700">{mintError}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-sm text-tone-rose-ink">{mintError}</Text>
           </View>
         )}
         <Pressable
@@ -273,7 +275,7 @@ export default function WidgetsScreen() {
           style={minting || !locationId ? { opacity: 0.6 } : undefined}
         >
           {minting
-            ? <ActivityIndicator color="#FFFFFF" />
+            ? <ActivityIndicator color={colors.bg} />
             : <Text className="text-base font-semibold text-un1t-bg">{existing ? 'Re-mint credential' : 'Mint credential'}</Text>}
         </Pressable>
       </View>
@@ -281,14 +283,14 @@ export default function WidgetsScreen() {
       {/* ── Currently stored ─────────────────────────────────────────── */}
       <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5">
         <View className="flex-row items-center mb-3">
-          <Ionicons name="key-outline" size={18} color="#94A3B8" />
-          <Text className="text-xs font-bold text-un1t-text uppercase tracking-wider ml-2">On this device</Text>
+          <Ionicons name="key-outline" size={18} color={colors.subtle} />
+          <Text className="text-[13px] font-bold text-un1t-text ml-2">On this device</Text>
         </View>
         {loading ? (
-          <ActivityIndicator color="#94A3B8" />
+          <ActivityIndicator color={colors.subtle} />
         ) : loadError ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3">
-            <Text className="text-sm text-red-700">{loadError}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3">
+            <Text className="text-sm text-tone-rose-ink">{loadError}</Text>
           </View>
         ) : storedStudios.length === 0 ? (
           <Text className="text-sm text-un1t-subtle">No widget credentials stored on this device yet.</Text>
@@ -304,8 +306,8 @@ export default function WidgetsScreen() {
           ))
         )}
         {revokeError && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mt-3">
-            <Text className="text-sm text-red-700">{revokeError}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mt-3">
+            <Text className="text-sm text-tone-rose-ink">{revokeError}</Text>
           </View>
         )}
       </View>
@@ -318,13 +320,13 @@ function StoredCredentialRow({ cred, isLast, busy, onRevoke }) {
     <View className={`flex-row items-center py-3.5 ${!isLast ? 'border-b border-un1t-border' : ''}`}>
       <View className="flex-1 mr-3">
         <Text className="text-base font-semibold text-un1t-text">{cred.locationName || 'Studio'}</Text>
-        {cred.deviceLabel && <Text className="text-xs text-un1t-subtle mt-0.5">{cred.deviceLabel}</Text>}
+        {cred.deviceLabel && <Text className="text-[13px] text-un1t-subtle mt-0.5">{cred.deviceLabel}</Text>}
       </View>
       {busy ? (
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       ) : (
         <Pressable onPress={onRevoke} hitSlop={8} className="active:opacity-70">
-          <Text className="text-sm text-red-500 font-medium">Remove</Text>
+          <Text className="text-sm text-un1t-danger font-medium">Remove</Text>
         </Pressable>
       )}
     </View>

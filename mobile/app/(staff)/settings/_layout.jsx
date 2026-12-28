@@ -7,14 +7,13 @@
 
 import { Stack } from 'expo-router'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function SettingsLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerTitleStyle: { fontWeight: '600' },
-        headerTintColor: '#111827',
+        ...staffStackOptions,
       }}
     >
       <Stack.Screen

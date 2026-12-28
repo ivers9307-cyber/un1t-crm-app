@@ -97,6 +97,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - Install mobile dependencies with a plain `npm ci`, never `--legacy-peer-deps`.
 - There is one iPhone app, Repset Studio (`com.un1tdublin.crm`, unlisted, reached by its direct link); the App Group its widget reads is a fixed name, never taken from the over-the-air config (`tests/one-iphone-app.test.js`).
 - The iOS app adopts the UIScene life cycle (Expo's `ios.enableSceneSupport`), so the store profile in `mobile/eas.json` names a full Xcode 27 image, never an alias (`tests/eas-ios-image.test.js`). `mobile/modules/scene-start` keeps gym arrivals and Apple Health working when iOS wakes the closed app (`tests/ios-scene-start.test.js`); prove a change to app start on a real iPhone, since the simulator has no geofencing.
+- The staff app's look is shared: colours from `mobile/lib/colors.js`, words from `components/ui/Text`, headers from `StaffStackHeader`/`StaffTabHeader` (never add the header height to a keyboard offset), counts in `check:mobile-look` only go down; the member side keeps its own look.
 - The opening screen is set in the `expo-splash-screen` plugin entry, never a top-level `splash` key, which SDK 57 ignores (`tests/mobile-opening-screen.test.js`); `SplashGate` hides it only once a real screen is up (`mobile/lib/splash-gate.js`).
 
 **Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).
@@ -227,7 +228,7 @@ npm run lint         # eslint for src/
 
 **CI mirror, run before pushing:**
 ```bash
-npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-imports && npm run check:mobile-lint && npm run check:route-guards && npm run check:location-scoping && npm run check:rls-restrictive && npm run check:guardrails && npm run check:select-columns && npm run check:rpc-names && npm run check:schema-snapshot && npm run check:types && npm run check:bundle-sql && npm run check:ota-paths && npm run check:look
+npm test && npm run lint && npm run check:mobile-parity && npm run check:mobile-imports && npm run check:mobile-lint && npm run check:route-guards && npm run check:location-scoping && npm run check:rls-restrictive && npm run check:guardrails && npm run check:select-columns && npm run check:rpc-names && npm run check:schema-snapshot && npm run check:types && npm run check:bundle-sql && npm run check:ota-paths && npm run check:look && npm run check:mobile-look
 ```
 
 - `main` is protected: a PR is required, **Test & lint** and **Next build** must pass, and the branch must be up to date.
@@ -288,3 +289,21 @@ Full list in [`docs/rules/conventions.md`](docs/rules/conventions.md).
 | [`docs/changelog/entries/`](docs/changelog/entries/README.md) + [`docs/changelog/archive/`](docs/changelog/archive/README.md) + [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What shipped; `npm run changelog` prints all three |
 
 The OpenAPI spec (`src/lib/openapi.js`, served at `/api/openapi.json` and `/api-docs`) documents only the routes that accept a `unitk_` API key; register a route there when it gains the API-key path.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

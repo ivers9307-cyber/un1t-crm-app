@@ -5,7 +5,8 @@
 // approval. Deliberately no financial data — that lives on the
 // Business dashboard which is owner-only.
 
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text } from '../ui/Text'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
@@ -129,7 +130,7 @@ export default function StudioDashboard({ refreshKey }) {
           <KpiCard label={pretty(headline[3].key)} value={headline[3].count} />
         </KpiRow>
       </View>
-      <Text className="text-xs text-un1t-muted mt-1 px-1">
+      <Text className="text-[13px] text-un1t-muted mt-1 px-1">
         {contactNumbers.failed
           ? "Couldn't load the contact numbers. Pull down to retry."
           : `${contactNumbers.total} total contacts at ${activeLocation?.name || 'this location'}`}
@@ -139,7 +140,7 @@ export default function StudioDashboard({ refreshKey }) {
           className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-3 mt-2"
           accessibilityRole="summary"
         >
-          <Text className="text-xs text-un1t-muted">{funnelNote.text}</Text>
+          <Text className="text-[13px] text-un1t-muted">{funnelNote.text}</Text>
         </View>
       ) : null}
 

@@ -5,6 +5,7 @@ import {
   modalOverlayClasses, modalContainerClasses, modalPanelClasses,
   dataTableMode, tableHeaderClasses, tableRowClasses, tableHeaderTextClasses, tableCellTextClasses, dataCardClasses, dataCardLabelClasses, dataCardValueClasses,
   tabItemClasses, tabTextClasses,
+  tagClasses, TAG_TONES, initialsOf,
   splitShowsBothPanes, splitPhonePane, masterPaneClasses,
 } from './ui-styles.js'
 
@@ -22,9 +23,16 @@ describe('buttonClasses', () => {
   it('square icon size for icon-only buttons', () => {
     expect(buttonClasses({ size: 'icon' })).toContain(BUTTON_SIZES.icon)
   })
-  it('adds opacity when disabled', () => {
-    expect(buttonClasses({ disabled: true })).toContain('opacity-50')
-    expect(buttonClasses({ disabled: false })).not.toContain('opacity-50')
+  it('a disabled button is grey with grey words, not half see-through', () => {
+    for (const variant of Object.keys(BUTTON_VARIANTS)) {
+      expect(buttonClasses({ variant, disabled: true })).toContain('bg-un1t-control')
+      expect(buttonClasses({ variant, disabled: true })).not.toContain('opacity')
+      expect(buttonTextClasses({ variant, disabled: true })).toContain('text-un1t-disabled-text')
+    }
+    expect(buttonClasses({ disabled: false })).toContain('bg-un1t-accent')
+  })
+  it('every size is at least 44 high', () => {
+    for (const size of Object.values(BUTTON_SIZES)) expect(Number(/min-h-\[(\d+)px\]/.exec(size)?.[1])).toBeGreaterThanOrEqual(44)
   })
   it('falls back to defaults for unknown variant/size (no undefined)', () => {
     const c = buttonClasses({ variant: 'nope', size: 'huge' })
@@ -33,7 +41,7 @@ describe('buttonClasses', () => {
     expect(c).not.toContain('undefined')
   })
   it('uses renamed tokens (MOB-UI.1 regression guard)', () => {
-    expect(buttonClasses({ variant: 'secondary' })).toContain('border-un1t-border')
+    expect(buttonClasses({ variant: 'secondary' })).toContain('bg-un1t-control')
   })
 })
 
@@ -42,7 +50,39 @@ describe('buttonTextClasses', () => {
     expect(buttonTextClasses({ variant: 'primary' })).toContain('text-white')
     expect(buttonTextClasses({ variant: 'danger' })).toContain('text-white')
     expect(buttonTextClasses({ variant: 'secondary' })).toContain('text-un1t-text')
-    expect(buttonTextClasses({ variant: 'ghost' })).toContain('text-un1t-subtle')
+    expect(buttonTextClasses({ variant: 'ghost' })).toContain('text-un1t-accent')
+  })
+})
+
+describe('tagClasses', () => {
+  it('a known tone gives its background and words', () => {
+    expect(tagClasses('rose')).toEqual({ box: expect.stringContaining('bg-tone-rose'), text: expect.stringContaining('text-tone-rose-ink') })
+  })
+  it('an unknown tone is neutral', () => {
+    expect(tagClasses('sparkly')).toEqual(tagClasses('neutral'))
+    expect(tagClasses()).toEqual(tagClasses('neutral'))
+  })
+})
+
+describe('initialsOf', () => {
+  it('two letters from a name, one from one word, ? from nothing', () => {
+    expect(initialsOf('Ada Quill Byrne')).toBe('AB')
+    expect(initialsOf('ada')).toBe('A')
+    expect(initialsOf('  ')).toBe('?')
+    expect(initialsOf(null)).toBe('?')
+  })
+})
+
+describe('the green look rules hold for every builder', () => {
+  const all = [
+    ...Object.keys(BUTTON_VARIANTS).flatMap((variant) => Object.keys(BUTTON_SIZES).flatMap((size) => [true, false].flatMap((disabled) => [buttonClasses({ variant, size, disabled }), buttonTextClasses({ variant, size, disabled })]))),
+    cardClasses(), tableHeaderClasses(), tableRowClasses({ pressable: true }), tableHeaderTextClasses(), tableCellTextClasses(),
+    dataCardClasses(), dataCardLabelClasses(), dataCardValueClasses(),
+    tabItemClasses({ active: true }), tabItemClasses(), tabTextClasses({ active: true }), tabTextClasses(),
+    ...Object.keys(TAG_TONES).flatMap((t) => Object.values(tagClasses(t))),
+  ]
+  it('no capitals, no small text, no raw palette colour', () => {
+    for (const c of all) expect(c).not.toMatch(/uppercase|text-xs|text-\[1[0-2]px\]|-(red|amber|green|blue|slate|gray)-\d/)
   })
 })
 
@@ -72,8 +112,7 @@ describe('data table classes', () => {
     expect(tableRowClasses({ pressable: true })).toContain('active:bg-un1t-surface')
     expect(tableRowClasses({ pressable: false })).not.toContain('active:bg-un1t-surface')
   })
-  it('header text is uppercase muted; cell text is normal', () => {
-    expect(tableHeaderTextClasses()).toContain('uppercase')
+  it('header text is muted; cell text is normal', () => {
     expect(tableHeaderTextClasses()).toContain('un1t-subtle')
     expect(tableCellTextClasses()).toContain('un1t-text')
   })
@@ -86,12 +125,12 @@ describe('data table classes', () => {
 })
 
 describe('tabs classes', () => {
-  it('active tab is filled with the accent; inactive is bordered surface', () => {
-    expect(tabItemClasses({ active: true })).toContain('bg-un1t-accent')
-    expect(tabItemClasses({ active: false })).toContain('border-un1t-border')
+  it('active tab is pale green; inactive has no fill', () => {
+    expect(tabItemClasses({ active: true })).toContain('bg-un1t-selected')
+    expect(tabItemClasses({ active: false })).not.toContain('bg-')
   })
-  it('active text is white; inactive text is muted', () => {
-    expect(tabTextClasses({ active: true })).toContain('text-white')
+  it('active text is green; inactive text is muted', () => {
+    expect(tabTextClasses({ active: true })).toContain('text-un1t-accent-hover')
     expect(tabTextClasses({ active: false })).toContain('un1t-subtle')
   })
   it('never emits undefined for default args', () => {
@@ -129,7 +168,7 @@ describe('modal classes', () => {
     const phone = modalPanelClasses({ isTablet: false })
     expect(tablet).toContain('rounded-2xl')
     expect(tablet).toContain('max-w-lg')
-    expect(phone).toContain('rounded-t-2xl')
+    expect(phone).toContain('rounded-t-[22px]')
     expect(phone).not.toContain('max-w-lg')
   })
   it('uses un1t tokens and never emits undefined', () => {

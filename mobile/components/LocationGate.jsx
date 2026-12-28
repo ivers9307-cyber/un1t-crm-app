@@ -17,7 +17,8 @@
 // nothing without a session, so login is never covered.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View, Text, Pressable, AppState, Linking } from 'react-native'
+import { View, Pressable, AppState, Linking } from 'react-native'
+import { Text } from './ui/Text'
 import * as Location from 'expo-location'
 import { useAuth } from '../lib/auth-context'
 import { api } from '../lib/api'
@@ -179,13 +180,13 @@ export default function LocationGate() {
       <Text className="text-base text-un1t-subtle text-center mb-8">{config.gate_copy}</Text>
       <Pressable
         onPress={denied ? () => Linking.openSettings() : request}
-        className="bg-un1t-text rounded-2xl px-8 py-4 items-center active:opacity-70"
+        className="bg-un1t-accent rounded-2xl px-8 py-4 items-center active:opacity-70"
       >
         <Text className="text-un1t-bg font-semibold text-base">
           {denied ? 'Open Settings' : 'Allow location access'}
         </Text>
       </Pressable>
-      <Text className="text-xs text-un1t-muted text-center mt-6">
+      <Text className="text-[13px] text-un1t-muted text-center mt-6">
         Set location to “Always” so arrival is detected with the app closed.
       </Text>
     </View>

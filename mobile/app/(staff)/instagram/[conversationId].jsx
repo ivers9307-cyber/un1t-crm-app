@@ -10,12 +10,12 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  View, Text, ScrollView, Pressable, TextInput, ActivityIndicator,
+  View, ScrollView, Pressable, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { useHeaderHeight } from 'expo-router/react-navigation'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../../../lib/auth-context'
 import {
@@ -30,11 +30,11 @@ import MessageBubble from '../../../components/MessageBubble'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
+import { colors } from '../../../lib/colors'
 
 export default function InstagramConversation() {
   const { conversationId } = useLocalSearchParams()
   const { activeLocation } = useAuth()
-  const headerHeight = useHeaderHeight()
   const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
   const [messages, setMessages] = useState([])
@@ -150,7 +150,6 @@ export default function InstagramConversation() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
@@ -162,7 +161,7 @@ export default function InstagramConversation() {
                 <Pressable onPress={resolve} disabled={resolving} hitSlop={10}>
                   {resolving
                     ? <ActivityIndicator size="small" />
-                    : <Ionicons name="checkmark-circle-outline" size={26} color="#16A34A" />}
+                    : <Ionicons name="checkmark-circle-outline" size={26} color={colors.accent} />}
                 </Pressable>
               )
             : undefined,
@@ -175,8 +174,8 @@ export default function InstagramConversation() {
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-8">
-          <Ionicons name="alert-circle-outline" size={32} color="#DC2626" />
-          <Text className="text-sm text-red-600 mt-2 text-center">{error}</Text>
+          <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
+          <Text className="text-sm text-un1t-danger mt-2 text-center">{error}</Text>
         </View>
       ) : (
         <>
@@ -188,22 +187,22 @@ export default function InstagramConversation() {
             <View className="bg-un1t-bg border-b border-un1t-border px-4 py-2 flex-row items-center">
               {conv.agent_active !== false ? (
                 <>
-                  <Ionicons name="sparkles" size={13} color="#64748B" />
-                  <Text className="text-xs text-un1t-subtle flex-1 ml-1.5">Agent active</Text>
+                  <Ionicons name="sparkles" size={13} color={colors.subtle} />
+                  <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5">Agent active</Text>
                   <Pressable onPress={() => toggleAgent(false)} disabled={togglingAgent} hitSlop={8}>
                     {togglingAgent
                       ? <ActivityIndicator size="small" />
-                      : <Text className="text-xs text-amber-700 font-semibold">Take over</Text>}
+                      : <Text className="text-[13px] text-tone-apricot-ink font-semibold">Take over</Text>}
                   </Pressable>
                 </>
               ) : (
                 <>
-                  <Ionicons name="person-outline" size={13} color="#B45309" />
-                  <Text className="text-xs text-amber-700 flex-1 ml-1.5">You’re handling this</Text>
+                  <Ionicons name="person-outline" size={13} color={colors.tone.apricot.ink} />
+                  <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5">You’re handling this</Text>
                   <Pressable onPress={() => toggleAgent(true)} disabled={togglingAgent} hitSlop={8}>
                     {togglingAgent
                       ? <ActivityIndicator size="small" />
-                      : <Text className="text-xs text-blue-600 font-semibold">Hand back to agent</Text>}
+                      : <Text className="text-[13px] text-un1t-accent-hover font-semibold">Hand back to agent</Text>}
                   </Pressable>
                 </>
               )}
@@ -220,19 +219,19 @@ export default function InstagramConversation() {
           />
 
           {needsMiaHelp(conv) && (
-            <View className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={16} color="#B45309" />
-              <Text className="text-xs text-amber-800 flex-1 ml-2">
+            <View className="bg-tone-apricot border-b border-tone-apricot px-4 py-2.5 flex-row items-center">
+              <Ionicons name="hand-left-outline" size={16} color={colors.tone.apricot.ink} />
+              <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-2">
                 Mia handed this to the team. Reply below, then mark it handled to put her back on duty.
               </Text>
               <Pressable
                 onPress={resolve}
                 disabled={resolving}
-                className="bg-amber-600 rounded-lg px-2.5 py-1.5 ml-2 active:opacity-80"
+                className="bg-un1t-accent rounded-lg px-2.5 py-1.5 ml-2 active:opacity-80"
               >
                 {resolving
-                  ? <ActivityIndicator size="small" color="#FFFFFF" />
-                  : <Text className="text-xs text-white font-semibold">Mark handled</Text>}
+                  ? <ActivityIndicator size="small" color={colors.bg} />
+                  : <Text className="text-[13px] text-white font-semibold">Mark handled</Text>}
               </Pressable>
             </View>
           )}
@@ -267,7 +266,7 @@ export default function InstagramConversation() {
               onChangeText={setText}
               multiline
               placeholder="Message…"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               className="flex-1 bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-2.5 text-base text-un1t-text max-h-32"
               textAlignVertical="top"
             />
@@ -275,13 +274,13 @@ export default function InstagramConversation() {
               onPress={send}
               disabled={!text.trim() || sending}
               className={`w-10 h-10 rounded-full ml-2 items-center justify-center ${
-                text.trim() && !sending ? 'bg-blue-500' : 'bg-un1t-border'
+                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
               }`}
             >
               {sending ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.disabledText} />
               ) : (
-                <Ionicons name="arrow-up" size={20} color="#FFFFFF" />
+                <Ionicons name="arrow-up" size={20} color={text.trim() ? colors.bg : colors.disabledText} />
               )}
             </Pressable>
           </View>

@@ -11,7 +11,8 @@
 // The QR picture is drawn by the server and shown as an image: the app has no
 // QR library.
 import { useState, useCallback, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, TextInput, Image, Share } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator, Image, Share } from 'react-native'
+import { Text, TextInput } from '../../../../components/ui/Text'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'
@@ -22,6 +23,7 @@ import { getWalkUpForm, createWalkUp, getEventEntries } from '../../../../lib/ev
 import {
   canWalkUp, walkUpForm, walkUpDefaultTime, walkUpInput, walkUpConfirm, walkUpOutcome, walkUpShareMessage, walkUpPaidCheck, WALK_UP_SCAN_LINE,
 } from '../../../../lib/event-door-tools'
+import { colors } from '../../../../lib/colors'
 
 const FIELD = 'bg-white border border-un1t-border rounded-xl px-3 min-h-[48px] text-base text-un1t-text'
 
@@ -32,9 +34,9 @@ function Choice({ label, selected, onPress, disabled = false }) {
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ selected, disabled }}
-      className={`min-h-[48px] px-4 mr-2 mb-2 rounded-xl border flex-row items-center justify-center ${selected ? 'border-blue-600 bg-blue-600' : 'border-un1t-border bg-white'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
+      className={`min-h-[48px] px-4 mr-2 mb-2 rounded-xl border flex-row items-center justify-center ${selected ? 'border-un1t-accent bg-un1t-accent' : 'border-un1t-border bg-white'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
     >
-      {selected ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
+      {selected ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}
       <Text className={`text-base ${selected ? 'text-white font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
@@ -194,7 +196,7 @@ export default function MobileEventWalkUp() {
       {!canUse ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">A walk-up is added by a manager where events are enabled for them.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">A walk-up is added by a manager where events are enabled for them.</Text>
         </View>
       ) : step === 'result' && result ? (
         <ScrollView contentContainerClassName="px-4 py-4 pb-12">
@@ -219,20 +221,20 @@ export default function MobileEventWalkUp() {
             {result.again ? <Text className="text-sm text-un1t-text text-center mt-2">{result.again}</Text> : null}
             {result.differs ? (
               <View accessibilityRole="alert" className="flex-row items-center mt-2">
-                <Ionicons name="alert-circle" size={18} color="#b45309" />
-                <Text className="text-sm text-amber-800 ml-2 flex-1">{result.differs}</Text>
+                <Ionicons name="alert-circle" size={18} color={colors.tone.apricot.ink} />
+                <Text className="text-sm text-tone-apricot-ink ml-2 flex-1">{result.differs}</Text>
               </View>
             ) : null}
             {result.over ? <Text className="text-sm text-un1t-text text-center mt-2">{result.over}</Text> : null}
           </View>
 
-          <Pressable onPress={shareLink} accessibilityRole="button" className="mt-3 min-h-[48px] rounded-xl items-center justify-center flex-row bg-blue-600 active:opacity-80">
-            <Ionicons name="share-outline" size={18} color="#FFFFFF" />
+          <Pressable onPress={shareLink} accessibilityRole="button" className="mt-3 min-h-[48px] rounded-xl items-center justify-center flex-row bg-un1t-accent active:opacity-80">
+            <Ionicons name="share-outline" size={18} color={colors.bg} />
             <Text className="text-base font-semibold text-white ml-2">Share the link</Text>
           </Pressable>
 
           <View className="bg-white border border-un1t-border rounded-2xl p-4 mt-3">
-            <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-1">Payment link</Text>
+            <Text className="text-[13px] text-un1t-subtle mb-1">Payment link</Text>
             <Text className="text-sm text-un1t-text" selectable>{result.payUrl}</Text>
           </View>
 
@@ -243,7 +245,7 @@ export default function MobileEventWalkUp() {
             accessibilityState={{ disabled: checking, busy: checking }}
             className={`mt-3 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border bg-white ${checking ? 'opacity-50' : 'active:opacity-60'}`}
           >
-            {checking ? <ActivityIndicator color="#111827" /> : <Ionicons name="refresh-outline" size={18} color="#111827" />}
+            {checking ? <ActivityIndicator color={colors.text} /> : <Ionicons name="refresh-outline" size={18} color={colors.text} />}
             <Text className="text-base font-semibold text-un1t-text ml-2">Check if paid</Text>
           </Pressable>
           <Notice notice={paid} />
@@ -265,22 +267,22 @@ export default function MobileEventWalkUp() {
           </View>
         </ScrollView>
       ) : !form ? (
-        <View className="py-12 items-center"><ActivityIndicator color="#94A3B8" /></View>
+        <View className="py-12 items-center"><ActivityIndicator color={colors.subtle} /></View>
       ) : form.state !== 'ok' ? (
         <ScrollView
           contentContainerClassName="px-4 py-4 pb-12"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
         >
-          <View className="bg-amber-500/15 border border-amber-500/40 rounded-xl p-3 flex-row items-center">
-            <Ionicons name="alert-circle" size={20} color="#b45309" />
-            <Text className="text-sm text-amber-800 ml-2 flex-1">{form.note}</Text>
+          <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 flex-row items-center">
+            <Ionicons name="alert-circle" size={20} color={colors.tone.apricot.ink} />
+            <Text className="text-sm text-tone-apricot-ink ml-2 flex-1">{form.note}</Text>
           </View>
         </ScrollView>
       ) : (
         <ScrollView
           contentContainerClassName="px-4 py-4 pb-12"
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
         >
           {form.eventName ? <Text className="text-xl font-bold text-un1t-text mb-3" numberOfLines={2}>{form.eventName}</Text> : null}
 
@@ -311,7 +313,7 @@ export default function MobileEventWalkUp() {
             value={name}
             onChangeText={setName}
             placeholder="Name of the person paying"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.subtle}
             accessibilityLabel="Their name"
             autoCapitalize="words"
             autoCorrect={false}
@@ -323,7 +325,7 @@ export default function MobileEventWalkUp() {
             value={email}
             onChangeText={setEmail}
             placeholder="Email address"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.subtle}
             accessibilityLabel="Their email"
             autoCapitalize="none"
             autoCorrect={false}
@@ -336,20 +338,20 @@ export default function MobileEventWalkUp() {
             value={phone}
             onChangeText={setPhone}
             placeholder="Phone number"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.subtle}
             accessibilityLabel="Their phone, optional"
             keyboardType="phone-pad"
             className={FIELD}
           />
 
           {formError ? (
-            <View accessibilityRole="alert" className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mt-3 flex-row items-center">
-              <Ionicons name="close-circle" size={18} color="#b91c1c" />
-              <Text className="text-red-700 text-sm ml-2 flex-1">{formError}</Text>
+            <View accessibilityRole="alert" className="bg-tone-rose border border-tone-rose rounded-xl p-3 mt-3 flex-row items-center">
+              <Ionicons name="close-circle" size={18} color={colors.danger} />
+              <Text className="text-tone-rose-ink text-sm ml-2 flex-1">{formError}</Text>
             </View>
           ) : null}
 
-          <Pressable onPress={review} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-xl items-center justify-center bg-blue-600 active:opacity-80">
+          <Pressable onPress={review} accessibilityRole="button" className="mt-4 min-h-[48px] rounded-xl items-center justify-center bg-un1t-accent active:opacity-80">
             <Text className="text-base font-semibold text-white">Next</Text>
           </Pressable>
         </ScrollView>

@@ -3,13 +3,15 @@
 // shows at the CCF location). Tabs by status; tap a car for the detail.
 // Gated by canMobile(car_processing); /api/cars re-checks server-side.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { listCars, carTitle, carReg, carMoney, CAR_STATUS_STYLE } from '../../../lib/cars-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 const TABS = [
   { key: null, label: 'All' },
@@ -51,7 +53,7 @@ export default function CarsList() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Car processing isn’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Car processing isn’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
         </View>
       ) : (
         <>
@@ -62,11 +64,11 @@ export default function CarsList() {
                 <Pressable
                   key={t.key || 'all'}
                   onPress={() => { if (status !== t.key) { setStatus(t.key); setLoading(true) } }}
-                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'}`}
+                  className={`px-3 py-1.5 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text className={`text-xs font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}</Text>
+                  <Text className={`text-[13px] font-medium ${active ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>{t.label}</Text>
                 </Pressable>
               )
             })}
@@ -74,11 +76,11 @@ export default function CarsList() {
 
           <ScrollView
             contentContainerClassName="px-4 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {error && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{error}</Text>
               </View>
             )}
 
@@ -86,9 +88,9 @@ export default function CarsList() {
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : cars.length === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="car-sport-outline" size={30} color="#94A3B8" />
+                <Ionicons name="car-sport-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">No cars</Text>
-                <Text className="text-xs text-un1t-subtle text-center mt-1">Imports at {activeLocation?.name || 'this studio'} show up here.</Text>
+                <Text className="text-[13px] text-un1t-subtle text-center mt-1">Imports at {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             ) : (
               cars.map(car => {
@@ -105,9 +107,9 @@ export default function CarsList() {
                       {price ? <Text className="text-base font-semibold text-un1t-text ml-2">{price}</Text> : null}
                     </View>
                     <View className="flex-row items-center justify-between">
-                      <Text className="text-xs text-un1t-subtle">{carReg(car)}</Text>
+                      <Text className="text-[13px] text-un1t-subtle">{carReg(car)}</Text>
                       <View className={`px-2 py-0.5 rounded-full ${st.bg}`}>
-                        <Text className={`text-[11px] uppercase font-medium ${st.text}`}>{st.label}</Text>
+                        <Text className={`text-[13px] font-medium ${st.text}`}>{st.label}</Text>
                       </View>
                     </View>
                   </Pressable>

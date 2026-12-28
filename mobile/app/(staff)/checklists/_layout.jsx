@@ -3,13 +3,12 @@
 // browser for owners to look back.
 
 import { Stack } from 'expo-router'
+import { staffStackOptions } from '../../../components/StaffStackHeader'
 
 export default function ChecklistsLayout() {
   return (
     <Stack screenOptions={{
-      headerStyle: { backgroundColor: '#0B0F19' },
-      headerTintColor: '#FFFFFF',
-      headerTitleStyle: { fontWeight: 'bold' },
+      ...staffStackOptions,
     }}>
       <Stack.Screen name="today" options={{ title: "Today's checklist" }} />
     </Stack>

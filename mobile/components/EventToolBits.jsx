@@ -5,19 +5,21 @@
 //
 // A tone is a colour AND an icon, and the words say it too: never colour alone.
 // Every control is at least 44pt tall.
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
+import { colors } from '../lib/colors'
 
 const NOTICE = {
-  ok: { box: 'bg-emerald-500/15 border-emerald-500/40', text: 'text-emerald-800', icon: 'checkmark-circle', color: '#047857' },
-  warn: { box: 'bg-amber-500/15 border-amber-500/40', text: 'text-amber-800', icon: 'alert-circle', color: '#b45309' },
-  bad: { box: 'bg-red-500/10 border-red-500/40', text: 'text-red-700', icon: 'close-circle', color: '#b91c1c' },
+  ok: { box: 'bg-tone-mint border-tone-mint', text: 'text-tone-mint-ink', icon: 'checkmark-circle', color: colors.accent },
+  warn: { box: 'bg-tone-apricot border-tone-apricot', text: 'text-tone-apricot-ink', icon: 'alert-circle', color: colors.tone.apricot.ink },
+  bad: { box: 'bg-tone-rose border-tone-rose', text: 'text-tone-rose-ink', icon: 'close-circle', color: colors.danger },
 }
 const CHIP = {
-  ok: { bg: 'bg-emerald-500/10', text: 'text-emerald-700' },
-  warn: { bg: 'bg-amber-500/10', text: 'text-amber-700' },
-  bad: { bg: 'bg-red-500/10', text: 'text-red-700' },
-  plain: { bg: 'bg-slate-500/10', text: 'text-slate-700' },
+  ok: { bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  warn: { bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  bad: { bg: 'bg-tone-rose', text: 'text-tone-rose-ink' },
+  plain: { bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
 }
 
 /** The last action's answer: `{ tone, title, detail }` from an …Outcome function. */
@@ -29,7 +31,7 @@ export function Notice({ notice, onDismiss }) {
       <Ionicons name={look.icon} size={22} color={look.color} />
       <View className="flex-1 ml-2 py-2">
         <Text className={`text-sm font-semibold ${look.text}`}>{notice.title}</Text>
-        {notice.detail ? <Text className={`text-xs mt-0.5 ${look.text}`}>{notice.detail}</Text> : null}
+        {notice.detail ? <Text className={`text-[13px] mt-0.5 ${look.text}`}>{notice.detail}</Text> : null}
       </View>
       {onDismiss ? (
         <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss" className="w-11 min-h-[44px] items-center justify-center active:opacity-60">
@@ -44,7 +46,7 @@ export function Chip({ label, tone }) {
   const c = CHIP[tone] || CHIP.plain
   return (
     <View className={`px-2 py-0.5 rounded-full ml-2 ${c.bg}`}>
-      <Text className={`text-[11px] ${c.text}`}>{label}</Text>
+      <Text className={`text-[13px] ${c.text}`}>{label}</Text>
     </View>
   )
 }
@@ -70,9 +72,9 @@ export function ConfirmBlock({ confirm, busy = false, onConfirm, onBack, childre
         disabled={busy}
         accessibilityRole="button"
         accessibilityState={{ disabled: busy, busy }}
-        className={`mt-4 min-h-[48px] rounded-xl items-center justify-center flex-row ${confirm.destructive ? 'bg-red-600' : 'bg-blue-600'} ${busy ? 'opacity-50' : 'active:opacity-80'}`}
+        className={`mt-4 min-h-[48px] rounded-xl items-center justify-center flex-row ${confirm.destructive ? 'bg-un1t-danger' : 'bg-un1t-accent'} ${busy ? 'opacity-50' : 'active:opacity-80'}`}
       >
-        {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text className="text-base font-semibold text-white">{confirm.confirmLabel}</Text>}
+        {busy ? <ActivityIndicator color={colors.bg} /> : <Text className="text-base font-semibold text-white">{confirm.confirmLabel}</Text>}
       </Pressable>
       <Pressable
         onPress={onBack}

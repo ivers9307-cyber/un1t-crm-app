@@ -28,9 +28,10 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, TextInput, Linking,
+  View, ScrollView, Pressable, Linking,
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 
@@ -45,8 +46,8 @@ function BackHeaderLeft({ router, label = 'Back' }) {
       hitSlop={12}
       className="flex-row items-center -ml-1"
     >
-      <Ionicons name="chevron-back" size={26} color="#111827" />
-      <Text className="text-base text-un1t-text">{label}</Text>
+      <Ionicons name="chevron-back" size={26} color={colors.accent} />
+      <Text className="text-base text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }
@@ -60,6 +61,7 @@ import {
 import { canMobile } from '../../../lib/permissions'
 import { canLogActivityHere } from '../../../lib/tasks-access'
 import ContactComposer from '../../../components/ContactComposer'
+import { colors } from '../../../lib/colors'
 
 function ContactActions({ contact }) {
   const items = []
@@ -75,7 +77,7 @@ function ContactActions({ contact }) {
           onPress={() => Linking.openURL(it.url).catch(() => {})}
           className="flex-1 mr-2 py-2.5 rounded-xl bg-un1t-border/40 flex-row items-center justify-center active:opacity-70"
         >
-          <Ionicons name={it.icon} size={16} color="#111827" />
+          <Ionicons name={it.icon} size={16} color={colors.text} />
           <Text className="text-sm font-medium text-un1t-text ml-1.5">{it.label}</Text>
         </Pressable>
       ))}
@@ -87,7 +89,7 @@ function Section({ title, children, action }) {
   return (
     <View className="mb-5">
       <View className="flex-row items-center justify-between mb-2 px-1">
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+        <Text className="text-[13px] font-semibold text-un1t-subtle">
           {title}
         </Text>
         {action}
@@ -351,7 +353,7 @@ export default function DealDetail() {
               <View className="flex-1">
                 <Text className="text-base font-semibold text-un1t-text">{name}</Text>
                 {contact?.pipeline_stage_slug && (
-                  <Text className="text-xs text-un1t-subtle capitalize">
+                  <Text className="text-[13px] text-un1t-subtle capitalize">
                     {contact.pipeline_stage_slug.replace(/_/g, ' ')}
                     {contact.lead_source ? ` · ${contact.lead_source}` : ''}
                   </Text>
@@ -384,7 +386,7 @@ export default function DealDetail() {
         <Section
           title="Stage"
           action={manualBoard && board?.name ? (
-            <Text className="text-xs text-un1t-subtle">{board.name}</Text>
+            <Text className="text-[13px] text-un1t-subtle">{board.name}</Text>
           ) : null}
         >
           {manualBoard ? (
@@ -406,7 +408,7 @@ export default function DealDetail() {
                     >
                       <View
                         className="w-2 h-2 rounded-full mr-2.5"
-                        style={{ backgroundColor: s.color || '#94A3B8' }}
+                        style={{ backgroundColor: s.color || colors.subtle }}
                       />
                       <Text className={`text-sm flex-1 ${
                         current ? 'font-semibold text-un1t-text' : 'text-un1t-text'
@@ -416,15 +418,15 @@ export default function DealDetail() {
                       {busy ? (
                         <ActivityIndicator size="small" />
                       ) : current ? (
-                        <Ionicons name="checkmark-circle" size={18} color="#111827" />
+                        <Ionicons name="checkmark-circle" size={18} color={colors.text} />
                       ) : (
-                        <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
                       )}
                     </Pressable>
                   )
                 })}
               </View>
-              <Text className="text-xs text-un1t-subtle mt-2 px-1">
+              <Text className="text-[13px] text-un1t-subtle mt-2 px-1">
                 Tap a column to move this card. Staff move these by hand.
               </Text>
             </>
@@ -444,12 +446,12 @@ export default function DealDetail() {
                 <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center">
                   <View
                     className="w-2 h-2 rounded-full mr-2"
-                    style={{ backgroundColor: deal.pipeline_stages.color || '#94A3B8' }}
+                    style={{ backgroundColor: deal.pipeline_stages.color || colors.subtle }}
                   />
                   <Text className="text-sm font-semibold text-un1t-text">
                     {deal.pipeline_stages.name}
                   </Text>
-                  <Text className="text-xs text-un1t-subtle ml-auto">
+                  <Text className="text-[13px] text-un1t-subtle ml-auto">
                     Set automatically from activity
                   </Text>
                 </View>
@@ -457,11 +459,11 @@ export default function DealDetail() {
               <Pressable
                 onPress={() => toggleCold(isCold)}
                 disabled={coldSaving}
-                className={`mt-2 py-3 rounded-xl border flex-row items-center justify-center active:opacity-70 ${
+                className={`mt-2 py-3 rounded-xl flex-row items-center justify-center active:opacity-70 ${
                   coldSaving ? 'opacity-50 ' : ''
                 }${isCold
-                  ? 'bg-un1t-surface border-un1t-border'
-                  : 'bg-sky-500/10 border-sky-500/30'
+                  ? 'bg-un1t-surface border border-un1t-border'
+                  : 'border border-un1t-border bg-un1t-bg'
                 }`}
               >
                 {coldSaving ? (
@@ -471,11 +473,9 @@ export default function DealDetail() {
                     <Ionicons
                       name={isCold ? 'refresh-outline' : 'snow-outline'}
                       size={15}
-                      color={isCold ? '#111827' : '#0369A1'}
+                      color={colors.text}
                     />
-                    <Text className={`text-sm font-semibold ml-1.5 ${
-                      isCold ? 'text-un1t-text' : 'text-sky-700'
-                    }`}>
+                    <Text className="text-sm font-semibold ml-1.5 text-un1t-text">
                       {isCold ? 'Return to pipeline' : 'Mark as Cold'}
                     </Text>
                   </>
@@ -490,15 +490,15 @@ export default function DealDetail() {
           <View className="flex-row">
             <Pressable
               onPress={() => markStatus('won')}
-              className="flex-1 mr-2 py-3 rounded-xl bg-green-500/10 border border-green-500/30 items-center active:opacity-70"
+              className="flex-1 mr-2 py-3 rounded-xl bg-tone-mint border border-tone-mint items-center active:opacity-70"
             >
-              <Text className="text-sm font-semibold text-green-700">Mark won</Text>
+              <Text className="text-sm font-semibold text-tone-mint-ink">Mark won</Text>
             </Pressable>
             <Pressable
               onPress={() => markStatus('lost')}
-              className="flex-1 py-3 rounded-xl bg-red-500/10 border border-red-500/30 items-center active:opacity-70"
+              className="flex-1 py-3 rounded-xl bg-tone-rose border border-tone-rose items-center active:opacity-70"
             >
-              <Text className="text-sm font-semibold text-red-600">Mark lost</Text>
+              <Text className="text-sm font-semibold text-un1t-danger">Mark lost</Text>
             </Pressable>
           </View>
         </Section>
@@ -522,11 +522,11 @@ export default function DealDetail() {
                   key={t.kind}
                   onPress={() => setLogKind(t.kind)}
                   className={`flex-1 mr-2 py-2.5 rounded-xl flex-row items-center justify-center border active:opacity-70 ${
-                    sel ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-surface border-un1t-border'
+                    sel ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'
                   }`}
                 >
-                  <Ionicons name={t.icon} size={14} color={sel ? '#FFFFFF' : '#111827'} />
-                  <Text className={`text-xs font-medium ml-1 ${sel ? 'text-un1t-bg' : 'text-un1t-text'}`}>
+                  <Ionicons name={t.icon} size={14} color={sel ? colors.bg : colors.text} />
+                  <Text className={`text-[13px] font-medium ml-1 ${sel ? 'text-un1t-bg' : 'text-un1t-text'}`}>
                     {t.label}
                   </Text>
                 </Pressable>
@@ -544,7 +544,7 @@ export default function DealDetail() {
                 effectiveLogKind === 'email'   ? 'Summary of the email…' :
                                         'Summary of the meeting…'
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.subtle}
               className="px-4 py-3 text-base text-un1t-text min-h-[80px]"
               textAlignVertical="top"
             />
@@ -552,13 +552,13 @@ export default function DealDetail() {
               onPress={saveLog}
               disabled={!logText.trim() || submittingLog}
               className={`m-2 py-2.5 rounded-lg items-center ${
-                logText.trim() && !submittingLog ? 'bg-un1t-text' : 'bg-un1t-border'
+                logText.trim() && !submittingLog ? 'bg-un1t-accent' : 'bg-un1t-control'
               }`}
             >
               {submittingLog ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-un1t-bg font-semibold text-sm">
+                <Text className={`font-semibold text-sm ${logText.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>
                   Save {effectiveLogKind === 'note' ? 'note' : effectiveLogKind}
                 </Text>
               )}
@@ -585,12 +585,12 @@ export default function DealDetail() {
                     : 'ellipse-outline'
                   }
                   size={14}
-                  color="#64748B"
+                  color={colors.subtle}
                 />
-                <Text className="text-xs text-un1t-subtle ml-1.5 capitalize">
+                <Text className="text-[13px] text-un1t-subtle ml-1.5 capitalize">
                   {t.kind === 'note' ? 'Note' : t.type || 'activity'}
                 </Text>
-                <Text className="text-xs text-un1t-muted ml-auto">
+                <Text className="text-[13px] text-un1t-muted ml-auto">
                   {t.created_at ? new Date(t.created_at).toLocaleDateString() : ''}
                 </Text>
               </View>

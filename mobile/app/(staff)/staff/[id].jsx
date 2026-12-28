@@ -2,7 +2,8 @@
 // via the SDK and shows their profile + per-studio assignments. No edit
 // controls (C2). Admin-gated like the list.
 import { useState, useEffect, useCallback } from 'react'
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'
@@ -10,6 +11,7 @@ import { formatRole, formatEmploymentType } from '../../../lib/staff-format'
 import { Card, Button } from '../../../components/ui'
 import { canMobile } from '../../../lib/permissions'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 function Row({ label, value }) {
   return (
@@ -70,11 +72,11 @@ export default function StaffDetail() {
       ) : (
         <ScrollView
           contentContainerClassName="px-4 pt-4 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor={colors.text} />}
         >
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
           {staff && (
@@ -87,14 +89,14 @@ export default function StaffDetail() {
                 <Row label="Employment" value={formatEmploymentType(staff.employment_type)} />
               </Card>
 
-              <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle px-1 mb-2">Studio assignments</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Studio assignments</Text>
               <Card padding="none" className="overflow-hidden">
                 {assignments.length === 0
                   ? <Text className="text-center text-un1t-subtle py-6">No studio assignments.</Text>
                   : assignments.map((pl, i) => (
                       <View key={pl.location_id || i} className={`px-4 py-3 ${i < assignments.length - 1 ? 'border-b border-un1t-border' : ''}`}>
                         <Text className="text-sm text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
-                        <Text className="text-xs text-un1t-subtle mt-0.5">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
+                        <Text className="text-[13px] text-un1t-subtle mt-0.5">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
                       </View>
                     ))}
               </Card>

@@ -2,7 +2,7 @@
 // Form context by `name`: renders the label/error from context and a
 // TextInput wired to values[name]. For non-text controls, pass a
 // render-prop child receiving { value, onChange, controlProps }.
-import { TextInput } from 'react-native'
+import { TextInput } from './Text'
 import Field from './Field.jsx'
 import { useForm } from './Form.jsx'
 
@@ -33,7 +33,7 @@ export default function FormField({ name, label, hint, required = false, inputPr
               {...inputProps}
               value={value != null ? String(value) : ''}
               onChangeText={onChange}
-              className="rounded-xl border border-un1t-border bg-white px-3 py-2 text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
             />
           )
       }

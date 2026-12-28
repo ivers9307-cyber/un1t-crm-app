@@ -23,10 +23,10 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, Stack } from 'expo-router'
 import {
-  View, Text, Pressable, ScrollView, TextInput, ActivityIndicator,
+  View, Pressable, ScrollView, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
-import { useHeaderHeight } from 'expo-router/react-navigation'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useAuth } from '../../../lib/auth-context'
 import { createTimeOffRequest, getMyAllowance, getMyTimeOff, getLeavePreview } from '../../../lib/schedule-api'
 import {
@@ -38,6 +38,7 @@ import { studioTodayIso } from '../../../lib/dates'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
 import { timeOffTypesFor, defaultTimeOffTypeFor, isRestrictedEmployment } from 'shared/time-off'
 import MonthCalendar from '../../../components/MonthCalendar'
+import { colors } from '../../../lib/colors'
 
 export default function TimeOffNew() {
   const { profile } = useAuth()
@@ -59,7 +60,7 @@ function UseAvailabilityInstead({ gate }) {
           title: 'Time off',
           headerLeft: () => (
             <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-              <Text className="text-base text-un1t-text">Close</Text>
+              <Text className="text-base text-un1t-accent">Close</Text>
             </Pressable>
           ),
         }}
@@ -71,7 +72,7 @@ function UseAvailabilityInstead({ gate }) {
           onPress={() => router.replace(gate.target)}
           accessibilityRole="button"
           accessibilityLabel={gate.action}
-          className="mt-4 bg-un1t-text rounded-full px-5 py-3 items-center active:opacity-80"
+          className="mt-4 bg-un1t-accent rounded-full px-5 py-3 items-center active:opacity-80"
         >
           <Text className="text-un1t-bg font-semibold">{gate.action}</Text>
         </Pressable>
@@ -83,7 +84,6 @@ function UseAvailabilityInstead({ gate }) {
 function TimeOffForm() {
   const { activeLocation, profile } = useAuth()
   const router = useRouter()
-  const headerHeight = useHeaderHeight()
   // ROSTER-FIX.7 — the studio's day, not the phone's. This is both the
   // calendar's minDate and the default range, so a device an hour behind
   // Dublin used to refuse to book leave for a day that had not started yet.
@@ -224,7 +224,6 @@ function TimeOffForm() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? headerHeight : 0}
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
@@ -232,7 +231,7 @@ function TimeOffForm() {
           title: 'Request time off',
           headerLeft: () => (
             <Pressable onPress={leave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel, close without sending">
-              <Text className="text-base text-un1t-text">Cancel</Text>
+              <Text className="text-base text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
@@ -247,7 +246,7 @@ function TimeOffForm() {
               {submitting ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-base font-semibold text-un1t-text">Submit</Text>
+                <Text className="text-base font-semibold text-un1t-accent">Submit</Text>
               )}
             </Pressable>
           ),
@@ -258,14 +257,14 @@ function TimeOffForm() {
         {/* Type — segmented control when several are allowed; a single
             static row when employment restricts to one (contractor/casual
             → "Unavailable"), since a one-option control is pointless. */}
-        <Text className="text-xs uppercase tracking-wider text-un1t-subtle px-2 mb-2">Type</Text>
+        <Text className="text-[13px] text-un1t-subtle px-2 mb-2">Type</Text>
         {types.length > 1 ? (
           <View className="flex-row bg-un1t-surface border border-un1t-border rounded-xl p-1 mb-5">
             {types.map(t => (
               <Pressable
                 key={t.value}
                 onPress={() => setType(t.value)}
-                className={`flex-1 py-2 rounded-lg ${type === t.value ? 'bg-un1t-text' : ''}`}
+                className={`flex-1 py-2 rounded-lg ${type === t.value ? 'bg-un1t-accent' : ''}`}
               >
                 <Text className={`text-center text-sm ${type === t.value ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>
                   {t.label}
@@ -284,7 +283,7 @@ function TimeOffForm() {
         {/* Dates — tappable month calendar (range select). Pure JS so it
             ships over-the-air; jump months from the header instead of
             stepping a day at a time. */}
-        <Text className="text-xs uppercase tracking-wider text-un1t-subtle px-2 mb-2">Dates</Text>
+        <Text className="text-[13px] text-un1t-subtle px-2 mb-2">Dates</Text>
         <View className="mb-5">
           <MonthCalendar
             startDate={start}
@@ -299,23 +298,23 @@ function TimeOffForm() {
             closures are free and only the server knows them. */}
         <View className="bg-un1t-surface border border-un1t-border rounded-xl px-4 py-3 mb-3">
           <Text className="text-base text-un1t-text">{leaveDaysLabel({ loading: previewLoading, preview })}</Text>
-          {daysHint ? <Text className="text-xs text-un1t-subtle mt-1">{daysHint}</Text> : null}
+          {daysHint ? <Text className="text-[13px] text-un1t-subtle mt-1">{daysHint}</Text> : null}
         </View>
 
         {/* Holiday balance — employees only; null for contractors (LEAVE.3). */}
         {balance && (
-          <View className={`rounded-xl px-4 py-3 mb-3 border ${balance.short ? 'bg-red-500/10 border-red-500/30' : 'bg-un1t-surface border-un1t-border'}`}>
-            <Text className="text-xs uppercase tracking-wider text-un1t-subtle mb-1">{balance.heading}</Text>
-            <Text className={`text-base font-semibold ${balance.short ? 'text-red-700' : 'text-un1t-text'}`}>{balance.available}</Text>
-            <Text className="text-xs text-un1t-subtle mt-1">{balance.breakdown}</Text>
+          <View className={`rounded-xl px-4 py-3 mb-3 border ${balance.short ? 'bg-tone-rose border-tone-rose' : 'bg-un1t-surface border-un1t-border'}`}>
+            <Text className="text-[13px] text-un1t-subtle mb-1">{balance.heading}</Text>
+            <Text className={`text-base font-semibold ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-text'}`}>{balance.available}</Text>
+            <Text className="text-[13px] text-un1t-subtle mt-1">{balance.breakdown}</Text>
             {balance.lieu ? (
-              <Text className="text-xs text-un1t-subtle mt-1">{balance.lieu}</Text>
+              <Text className="text-[13px] text-un1t-subtle mt-1">{balance.lieu}</Text>
             ) : null}
             {balance.request ? (
-              <Text className={`text-sm mt-2 ${balance.short ? 'text-red-700' : 'text-un1t-text'}`}>{balance.request}</Text>
+              <Text className={`text-sm mt-2 ${balance.short ? 'text-tone-rose-ink' : 'text-un1t-text'}`}>{balance.request}</Text>
             ) : null}
             {balance.otherYear ? (
-              <Text className="text-xs text-un1t-subtle mt-1">{balance.otherYear}</Text>
+              <Text className="text-[13px] text-un1t-subtle mt-1">{balance.otherYear}</Text>
             ) : null}
           </View>
         )}
@@ -324,17 +323,17 @@ function TimeOffForm() {
             unless the preview is KNOWN and non-empty: unknown must not read
             as "none". */}
         {clashes && (
-          <View className="bg-amber-500/10 border border-amber-500/40 rounded-xl px-4 py-3 mb-3">
-            <Text className="text-sm font-semibold text-amber-700">{clashes.heading}</Text>
+          <View className="bg-tone-apricot border border-tone-apricot rounded-xl px-4 py-3 mb-3">
+            <Text className="text-sm font-semibold text-tone-apricot-ink">{clashes.heading}</Text>
             {clashes.lines.map((c) => (
-              <Text key={c.id} className="text-sm text-amber-700 mt-1">{c.text}</Text>
+              <Text key={c.id} className="text-sm text-tone-apricot-ink mt-1">{c.text}</Text>
             ))}
-            {clashes.more ? <Text className="text-sm text-amber-700 mt-1">{clashes.more}</Text> : null}
-            <Text className="text-xs text-amber-700 mt-2">{clashes.footer}</Text>
+            {clashes.more ? <Text className="text-sm text-tone-apricot-ink mt-1">{clashes.more}</Text> : null}
+            <Text className="text-[13px] text-tone-apricot-ink mt-2">{clashes.footer}</Text>
           </View>
         )}
 
-        <Text className="text-xs uppercase tracking-wider text-un1t-subtle px-2 mb-2 mt-2">Reason (optional)</Text>
+        <Text className="text-[13px] text-un1t-subtle px-2 mb-2 mt-2">Reason (optional)</Text>
         <View className="bg-un1t-surface border border-un1t-border rounded-xl mb-5">
           <TextInput
             value={reason}
@@ -342,13 +341,13 @@ function TimeOffForm() {
             multiline
             numberOfLines={4}
             placeholder="A short note for your manager…"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.subtle}
             className="px-4 py-3 text-base text-un1t-text min-h-[100px]"
             textAlignVertical="top"
           />
         </View>
 
-        <Text className="text-xs text-un1t-subtle px-2 mt-2">
+        <Text className="text-[13px] text-un1t-subtle px-2 mt-2">
           Your manager will be notified. You can follow the request, see their reply and withdraw it
           while it is still pending under My leave on the Schedule tab.
         </Text>

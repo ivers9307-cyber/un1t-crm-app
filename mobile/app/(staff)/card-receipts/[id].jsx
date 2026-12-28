@@ -13,9 +13,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator,
+  View, ScrollView, Pressable, ActivityIndicator,
   Alert, RefreshControl,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as WebBrowser from 'expo-web-browser'
@@ -23,6 +24,7 @@ import {
   getCardReceipt, getCardReceiptUrl, formatSubmittedAt,
 } from '../../../lib/card-receipts-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 export default function CardReceiptDetailScreen() {
   const { id } = useLocalSearchParams()
@@ -72,16 +74,16 @@ export default function CardReceiptDetailScreen() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
   if (error || !data) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-sm text-red-700">{error || 'Not found'}</Text>
+        <Text className="text-sm text-tone-rose-ink">{error || 'Not found'}</Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )
@@ -98,38 +100,38 @@ export default function CardReceiptDetailScreen() {
       <ScrollView
         className="flex-1 bg-un1t-bg"
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
       >
         {/* Details */}
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mb-4">
-          <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Submitted</Text>
+          <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Submitted</Text>
           <Text className="text-sm text-un1t-text mb-3">{formatSubmittedAt(data.submitted_at)}</Text>
 
           {data.card_last4 ? (
             <>
-              <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Card</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Card</Text>
               <Text className="text-sm text-un1t-text mb-3">•••• {data.card_last4}</Text>
             </>
           ) : null}
 
           {data.notes ? (
             <>
-              <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Note</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Note</Text>
               <Text className="text-sm text-un1t-text mb-3">{data.notes}</Text>
             </>
           ) : null}
 
           {data.location?.name ? (
             <>
-              <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-1">Studio</Text>
+              <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">Studio</Text>
               <Text className="text-sm text-un1t-text">{data.location.name}</Text>
             </>
           ) : null}
         </View>
 
         {/* Status line */}
-        <View className="bg-amber-500/10 border-l-4 border-amber-500 p-4 mb-4 rounded-r-2xl flex-row items-start">
-          <Ionicons name="time-outline" size={16} color="#D97706" />
+        <View className="bg-tone-apricot border-l-4 border-tone-apricot-ink p-4 mb-4 rounded-r-2xl flex-row items-start">
+          <Ionicons name="time-outline" size={16} color={colors.tone.apricot.ink} />
           <Text className="text-sm text-un1t-text ml-2 flex-1">
             With accounts — the bookkeeper will file it to Xero.
           </Text>
@@ -141,16 +143,16 @@ export default function CardReceiptDetailScreen() {
           disabled={receiptLoading}
           className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center active:opacity-70"
         >
-          <View className="w-10 h-10 rounded-full bg-blue-500/20 items-center justify-center">
+          <View className="w-10 h-10 rounded-full bg-un1t-selected items-center justify-center">
             {receiptLoading
-              ? <ActivityIndicator color="#2563EB" />
-              : <Ionicons name="document-text" size={20} color="#2563EB" />}
+              ? <ActivityIndicator color={colors.accent} />
+              : <Ionicons name="document-text" size={20} color={colors.accent} />}
           </View>
           <View className="flex-1 ml-3">
             <Text className="text-sm font-semibold text-un1t-text">View receipt</Text>
-            <Text className="text-xs text-un1t-subtle">Opens in your browser</Text>
+            <Text className="text-[13px] text-un1t-subtle">Opens in your browser</Text>
           </View>
-          <Ionicons name="open-outline" size={18} color="#64748B" />
+          <Ionicons name="open-outline" size={18} color={colors.subtle} />
         </Pressable>
       </ScrollView>
     </>

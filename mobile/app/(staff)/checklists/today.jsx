@@ -5,14 +5,16 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl,
+  View, ScrollView, Pressable, ActivityIndicator, RefreshControl,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import {
   getTodayChecklists, tickChecklistItem,
   progressFor, deadlineMinutesLeft,
 } from '../../../lib/checklists-api'
+import { colors } from '../../../lib/colors'
 
 function fmtDeadline(mins) {
   if (mins == null) return null
@@ -34,13 +36,13 @@ function ItemRow({ item, checked, busy, onToggle, isLast }) {
     >
       <View
         className={`w-7 h-7 rounded-md mr-3 items-center justify-center border-2 ${
-          checked ? 'bg-blue-600 border-blue-600' : 'border-un1t-border bg-un1t-bg/60'
+          checked ? 'bg-un1t-accent border-un1t-accent' : 'border-un1t-border bg-un1t-bg/60'
         }`}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={checked ? '#FFFFFF' : '#94A3B8'} />
+          <ActivityIndicator size="small" color={checked ? colors.bg : colors.subtle} />
         ) : checked ? (
-          <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+          <Ionicons name="checkmark" size={18} color={colors.bg} />
         ) : null}
       </View>
       <Text
@@ -114,7 +116,7 @@ export default function TodayChecklistScreen() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color="#94A3B8" />
+        <ActivityIndicator color={colors.subtle} />
       </View>
     )
   }
@@ -124,10 +126,10 @@ export default function TodayChecklistScreen() {
       <ScrollView
         className="flex-1 bg-un1t-bg"
         contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
       >
         <View className="items-center py-16 px-6">
-          <Ionicons name="checkmark-circle-outline" size={42} color="#475569" />
+          <Ionicons name="checkmark-circle-outline" size={42} color={colors.subtle} />
           <Text className="text-lg font-bold text-un1t-text mt-3 mb-1">Nothing for today</Text>
           <Text className="text-sm text-un1t-subtle text-center">
             You don&apos;t have a checklist today — either you&apos;re not on shift or your role doesn&apos;t have one configured for today.
@@ -148,11 +150,11 @@ export default function TodayChecklistScreen() {
     <ScrollView
       className="flex-1 bg-un1t-bg"
       contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
     >
       {/* Header */}
       <View className="mb-4">
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-1">
+        <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">
           Progress
         </Text>
         <View className="flex-row items-end justify-between">
@@ -160,28 +162,28 @@ export default function TodayChecklistScreen() {
             {done} <Text className="text-un1t-subtle text-xl">/ {total}</Text>
           </Text>
           {minsLeft != null && !isComplete && (
-            <Text className={`text-[12px] font-semibold ${isOverdue ? 'text-amber-300' : 'text-blue-200'}`}>
+            <Text className={`text-[13px] font-semibold ${isOverdue ? 'text-tone-apricot-ink' : 'text-un1t-accent-hover'}`}>
               {fmtDeadline(minsLeft)}
             </Text>
           )}
           {isComplete && (
-            <Text className="text-[12px] font-semibold text-green-300">
+            <Text className="text-[13px] font-semibold text-tone-mint-ink">
               Done — nice work
             </Text>
           )}
         </View>
         <View className="mt-3 h-2 bg-un1t-border/40 rounded-full overflow-hidden">
           <View
-            className={`h-2 rounded-full ${isComplete ? 'bg-green-400' : isOverdue ? 'bg-amber-400' : 'bg-blue-400'}`}
+            className={`h-2 rounded-full ${isComplete ? 'bg-tone-mint-ink' : isOverdue ? 'bg-tone-apricot-ink' : 'bg-un1t-accent'}`}
             style={{ width: total > 0 ? `${Math.round((done / total) * 100)}%` : '0%' }}
           />
         </View>
       </View>
 
       {error && (
-        <View className="bg-red-500/10 border border-red-500/30 rounded-md p-3 mb-3 flex-row items-start">
-          <Ionicons name="alert-circle-outline" size={14} color="#EF4444" style={{ marginTop: 2 }} />
-          <Text className="text-[12px] text-red-300 ml-2 flex-1">{error}</Text>
+        <View className="bg-tone-rose border border-tone-rose rounded-md p-3 mb-3 flex-row items-start">
+          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+          <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{error}</Text>
         </View>
       )}
 
@@ -209,7 +211,7 @@ export default function TodayChecklistScreen() {
 
       {/* Footer hint */}
       {!isComplete && total > 0 && (
-        <Text className="text-[11px] text-un1t-muted text-center mt-4">
+        <Text className="text-[13px] text-un1t-muted text-center mt-4">
           {done < total
             ? `Tap each item as you finish it. ${total - done} left.`
             : 'Almost there.'}

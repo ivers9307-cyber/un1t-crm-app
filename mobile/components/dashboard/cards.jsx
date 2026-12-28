@@ -2,12 +2,14 @@
 //
 // KpiCard: a single number with a label, optionally with a tap target.
 // KpiRow:  two KpiCards side-by-side (the iOS-native 2-up grid pattern).
-// SectionHeader: small uppercase tracking-wider header above a list.
+// SectionHeader: small header above a list.
 // PendingRow: a row in a "needs action" list with a leading icon, body
 //             text, optional time, and a chevron.
 
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from '../ui/Text'
 import { Ionicons } from '@expo/vector-icons'
+import { colors } from '../../lib/colors'
 
 export function KpiCard({ label, value, sublabel, onPress, accent }) {
   const Wrap = onPress ? Pressable : View
@@ -16,14 +18,14 @@ export function KpiCard({ label, value, sublabel, onPress, accent }) {
       onPress={onPress}
       className="flex-1 bg-un1t-surface border border-un1t-border rounded-2xl p-4 active:opacity-70"
     >
-      <Text className="text-xs uppercase tracking-wider text-un1t-subtle">
+      <Text className="text-[13px] text-un1t-subtle">
         {label}
       </Text>
       <Text className={`text-2xl font-bold mt-1 ${accent || 'text-un1t-text'}`}>
         {value ?? '—'}
       </Text>
       {sublabel ? (
-        <Text className="text-xs text-un1t-subtle mt-0.5">{sublabel}</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-0.5">{sublabel}</Text>
       ) : null}
     </Wrap>
   )
@@ -43,12 +45,12 @@ export function SectionHeader({ title, action, count }) {
   return (
     <View className="flex-row items-center justify-between mt-4 mb-2 px-1">
       <View className="flex-row items-center">
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle">
+        <Text className="text-[13px] font-semibold text-un1t-subtle">
           {title}
         </Text>
         {count != null && count > 0 ? (
-          <View className="ml-2 min-w-[18px] h-4 px-1.5 rounded-full bg-un1t-text items-center justify-center">
-            <Text className="text-[10px] font-semibold text-un1t-bg">{count}</Text>
+          <View className="ml-2 min-w-[20px] min-h-[20px] px-1.5 rounded-full bg-un1t-accent items-center justify-center">
+            <Text className="text-[13px] font-semibold text-un1t-bg">{count}</Text>
           </View>
         ) : null}
       </View>
@@ -67,7 +69,7 @@ export function PendingRow({ icon, title, subtitle, time, onPress, isLast }) {
     >
       {icon ? (
         <View className="w-8 h-8 rounded-full bg-un1t-border/40 items-center justify-center mr-3">
-          <Ionicons name={icon} size={16} color="#111827" />
+          <Ionicons name={icon} size={16} color={colors.text} />
         </View>
       ) : null}
       <View className="flex-1">
@@ -75,16 +77,16 @@ export function PendingRow({ icon, title, subtitle, time, onPress, isLast }) {
           {title}
         </Text>
         {subtitle ? (
-          <Text className="text-xs text-un1t-subtle" numberOfLines={1}>
+          <Text className="text-[13px] text-un1t-subtle" numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
       </View>
       {time ? (
-        <Text className="text-xs text-un1t-subtle mr-1">{time}</Text>
+        <Text className="text-[13px] text-un1t-subtle mr-1">{time}</Text>
       ) : null}
       {onPress ? (
-        <Ionicons name="chevron-forward" size={14} color="#94A3B8" />
+        <Ionicons name="chevron-forward" size={14} color={colors.subtle} />
       ) : null}
     </Pressable>
   )

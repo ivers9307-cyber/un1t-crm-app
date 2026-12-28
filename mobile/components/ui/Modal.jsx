@@ -2,7 +2,8 @@
 // centered dialog on tablet. Mirrors the web Modal props (open,
 // onClose, title, footer, dismissable). Backdrop press closes when
 // dismissable; layout logic is unit-tested in ../../lib/ui-styles.js.
-import { Modal as RNModal, View, Text, Pressable } from 'react-native'
+import { Modal as RNModal, View, Pressable } from 'react-native'
+import { Text } from './Text'
 import { useIsTablet } from '../../lib/use-is-tablet'
 import { modalOverlayClasses, modalContainerClasses, modalPanelClasses } from '../../lib/ui-styles.js'
 

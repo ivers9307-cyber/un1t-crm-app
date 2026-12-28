@@ -11,7 +11,8 @@
 // (lib/event-door-tools.js), which copies neither, and the route's own answer
 // is dropped as soon as it has been reduced.
 import { useState, useCallback, useMemo, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native'
+import { Text } from '../../../../components/ui/Text'
 import { useLocalSearchParams, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'
@@ -22,6 +23,7 @@ import { Notice, Chip, ConfirmBlock } from '../../../../components/EventToolBits
 import { getEventWaitlist, offerWaitlistPlace } from '../../../../lib/event-tools-api'
 import { canManageEntries } from '../../../../lib/event-entries'
 import { waitlistView, offerConfirm, offerOutcome, WAITLIST_ALL_NOTE } from '../../../../lib/event-door-tools'
+import { colors } from '../../../../lib/colors'
 
 export default function MobileEventWaitlist() {
   const { id } = useLocalSearchParams()
@@ -104,13 +106,13 @@ export default function MobileEventWaitlist() {
       {!canManage ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">The waitlist is shown to managers where events are enabled for them.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">The waitlist is shown to managers where events are enabled for them.</Text>
         </View>
       ) : selected ? (
         <ScrollView contentContainerClassName="px-4 py-4 pb-12">
           <Pressable onPress={close} disabled={busy} accessibilityRole="button" className="flex-row items-center min-h-[44px] mb-2 active:opacity-60">
-            <Ionicons name="chevron-back" size={18} color="#2563EB" />
-            <Text className="text-sm text-blue-600 ml-1">Waitlist</Text>
+            <Ionicons name="chevron-back" size={18} color={colors.accent} />
+            <Text className="text-sm text-un1t-accent-hover ml-1">Waitlist</Text>
           </Pressable>
           <ConfirmBlock confirm={offerConfirm(selected)} busy={busy} onConfirm={confirmOffer} onBack={close} />
         </ScrollView>
@@ -119,23 +121,23 @@ export default function MobileEventWaitlist() {
           <Notice notice={notice} onDismiss={() => setNotice(null)} />
           <ScrollView
             contentContainerClassName="px-4 py-3 pb-10"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
           >
             {loading && !view ? (
               <View className="py-12 items-center"><ActivityIndicator /></View>
             ) : !view ? null : view.state !== 'ok' ? (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex-row items-center">
-                <Ionicons name="close-circle" size={18} color="#b91c1c" />
-                <Text className="text-red-700 text-sm ml-2 flex-1">{view.note}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 flex-row items-center">
+                <Ionicons name="close-circle" size={18} color={colors.danger} />
+                <Text className="text-tone-rose-ink text-sm ml-2 flex-1">{view.note}</Text>
               </View>
             ) : view.rows.length === 0 ? (
               <View className="items-center px-6 py-16">
-                <Ionicons name="hourglass-outline" size={28} color="#94A3B8" />
+                <Ionicons name="hourglass-outline" size={28} color={colors.subtle} />
                 <Text className="text-sm text-un1t-subtle text-center mt-2">Nobody is on the waitlist.</Text>
               </View>
             ) : (
               <View>
-                <Text className="text-xs text-un1t-subtle mb-2">{view.waiting} still on the waitlist, oldest first</Text>
+                <Text className="text-[13px] text-un1t-subtle mb-2">{view.waiting} still on the waitlist, oldest first</Text>
                 {view.rows.map((row) => (
                   <View key={row.id} className="bg-white border border-un1t-border rounded-2xl p-3 mb-2">
                     <View className="flex-row items-center">
@@ -151,13 +153,13 @@ export default function MobileEventWaitlist() {
                         accessibilityLabel={`${row.offeredBefore ? 'Offer a place again to' : 'Offer a place to'} ${row.name}`}
                         className="mt-3 min-h-[48px] rounded-xl items-center justify-center flex-row border border-un1t-border active:opacity-60"
                       >
-                        <Ionicons name="mail-outline" size={18} color="#111827" />
+                        <Ionicons name="mail-outline" size={18} color={colors.text} />
                         <Text className="text-base font-semibold text-un1t-text ml-2">{row.offeredBefore ? 'Offer place again' : 'Offer place'}</Text>
                       </Pressable>
                     ) : null}
                   </View>
                 ))}
-                <Text className="text-xs text-un1t-subtle mt-2">{WAITLIST_ALL_NOTE}</Text>
+                <Text className="text-[13px] text-un1t-subtle mt-2">{WAITLIST_ALL_NOTE}</Text>
               </View>
             )}
           </ScrollView>

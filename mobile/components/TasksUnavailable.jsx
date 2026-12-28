@@ -3,10 +3,12 @@
 // gone there; this covers the ways in that skip it (a task-reminder push,
 // a deep link, a screen left open across a studio switch). Nothing is
 // loaded and nothing can be written.
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import BackHeaderLeft from './BackHeaderLeft'
+import { colors } from '../lib/colors'
 
 export default function TasksUnavailable({ title = 'Tasks', backLabel = 'Back', fallbackHref = '/(tabs)/more' }) {
   return (
@@ -18,11 +20,11 @@ export default function TasksUnavailable({ title = 'Tasks', backLabel = 'Back', 
           headerRight: () => null,
         }}
       />
-      <Ionicons name="lock-closed-outline" size={28} color="#94A3B8" />
+      <Ionicons name="lock-closed-outline" size={28} color={colors.subtle} />
       <Text className="text-base font-semibold text-un1t-text mt-3 text-center">
         Tasks are off at this studio
       </Text>
-      <Text className="text-xs text-un1t-subtle text-center mt-1">
+      <Text className="text-[13px] text-un1t-subtle text-center mt-1">
         Tasks need Contacts access here. Ask an admin, or switch studio.
       </Text>
     </View>

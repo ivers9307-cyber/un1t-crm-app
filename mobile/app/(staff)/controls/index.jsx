@@ -13,7 +13,8 @@
 //
 // STUDIOROUTINE.1 — Open studio / Close studio sit above the tiles: lights and
 // music on the device_control key, air con on studio_management, never doors.
-import { View, Text, ScrollView, Pressable } from 'react-native'
+import { View, ScrollView, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { pickerLocations } from '../../../lib/control-location'
@@ -62,7 +63,7 @@ export default function ControlsLauncher() {
             : `Studio controls aren't available${location ? ` for you at ${location.name}` : ' here'}.`}
         </Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )

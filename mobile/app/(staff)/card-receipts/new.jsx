@@ -14,15 +14,17 @@
 
 import { useState } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView,
+  View, Pressable, ScrollView,
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
 import { useAuth } from '../../../lib/auth-context'
 import { submitCardReceipt } from '../../../lib/card-receipts-api'
+import { colors } from '../../../lib/colors'
 
 const MAX_BYTES = 10 * 1024 * 1024 // 10 MB — matches the server cap
 
@@ -178,18 +180,18 @@ export default function NewCardReceiptScreen() {
                 <Ionicons
                   name={file.mimeType === 'application/pdf' ? 'document-text' : 'image'}
                   size={20}
-                  color="#2563EB"
+                  color={colors.accent}
                 />
                 <View className="flex-1 ml-3">
                   <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>
                     {file.name}
                   </Text>
-                  <Text className="text-xs text-un1t-subtle mt-0.5">
+                  <Text className="text-[13px] text-un1t-subtle mt-0.5">
                     {file.size ? `${(file.size / 1024 / 1024).toFixed(2)} MB · ` : ''}Attached
                   </Text>
                 </View>
                 <Pressable onPress={() => setFile(null)} hitSlop={8} className="ml-2 active:opacity-60">
-                  <Ionicons name="close-circle" size={22} color="#94A3B8" />
+                  <Ionicons name="close-circle" size={22} color={colors.subtle} />
                 </Pressable>
               </View>
             ) : null}
@@ -198,7 +200,7 @@ export default function NewCardReceiptScreen() {
               <AttachButton icon="image-outline" label="Photo" onPress={pickFromLibrary} />
               <AttachButton icon="document-text-outline" label="PDF" onPress={pickPdf} />
             </View>
-            <Text className="text-xs text-un1t-subtle mt-2">
+            <Text className="text-[13px] text-un1t-subtle mt-2">
               {file ? 'Pick again to replace.' : 'Photograph the paper receipt or attach a PDF.'}
             </Text>
           </Field>
@@ -209,7 +211,7 @@ export default function NewCardReceiptScreen() {
               value={cardLast4}
               onChangeText={(v) => setCardLast4(v.replace(/[^0-9]/g, ''))}
               placeholder="e.g. 4321"
-              placeholderTextColor="#64748B"
+              placeholderTextColor={colors.subtle}
               maxLength={4}
               className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
             />
@@ -223,27 +225,27 @@ export default function NewCardReceiptScreen() {
               numberOfLines={3}
               maxLength={500}
               placeholder="Anything accounts should know"
-              placeholderTextColor="#64748B"
+              placeholderTextColor={colors.subtle}
               className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-3 text-base text-un1t-text"
               style={{ minHeight: 80, textAlignVertical: 'top' }}
             />
           </Field>
 
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-4 flex-row items-start">
-              <Ionicons name="alert-circle" size={16} color="#DC2626" />
-              <Text className="text-sm text-red-700 ml-2 flex-1">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4 flex-row items-start">
+              <Ionicons name="alert-circle" size={16} color={colors.danger} />
+              <Text className="text-sm text-tone-rose-ink ml-2 flex-1">{error}</Text>
             </View>
           )}
 
           <Pressable
             onPress={handleSubmit}
             disabled={submitting}
-            className="bg-blue-600 active:opacity-80 disabled:opacity-50 px-4 py-4 rounded-xl items-center flex-row justify-center mt-2"
+            className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-4 rounded-xl items-center flex-row justify-center mt-2"
           >
             {submitting
-              ? <ActivityIndicator color="#FFFFFF" />
-              : <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />}
+              ? <ActivityIndicator color={colors.bg} />
+              : <Ionicons name="cloud-upload-outline" size={18} color={colors.bg} />}
             <Text className="text-base font-semibold text-white ml-2">
               {submitting ? 'Submitting…' : 'Submit receipt'}
             </Text>
@@ -257,7 +259,7 @@ export default function NewCardReceiptScreen() {
 function Field({ label, children }) {
   return (
     <View className="mb-4">
-      <Text className="text-xs uppercase font-semibold text-un1t-subtle mb-2">{label}</Text>
+      <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">{label}</Text>
       {children}
     </View>
   )
@@ -269,8 +271,8 @@ function AttachButton({ icon, label, onPress }) {
       onPress={onPress}
       className="flex-1 bg-un1t-surface border border-dashed border-un1t-border rounded-xl py-4 items-center active:opacity-70"
     >
-      <Ionicons name={icon} size={22} color="#2563EB" />
-      <Text className="text-xs font-semibold text-un1t-text mt-1.5">{label}</Text>
+      <Ionicons name={icon} size={22} color={colors.accent} />
+      <Text className="text-[13px] font-semibold text-un1t-text mt-1.5">{label}</Text>
     </Pressable>
   )
 }

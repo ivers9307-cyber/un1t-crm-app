@@ -12,7 +12,8 @@
 // cards call enforce that same key, so the gate and the server agree.
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { View, Pressable, ScrollView, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
@@ -22,6 +23,7 @@ import { resolveControlLocation, pickerLocations } from '../../../lib/control-lo
 import { listSonosSchedules, getSonosHousehold } from '../../../lib/sonos-api'
 import SonosControlCard from '../../../components/SonosControlCard'
 import LocationPill from '../../../components/LocationPill'
+import { colors } from '../../../lib/colors'
 
 export default function SonosScreen() {
   const { profile, activeLocation, locations } = useAuth()
@@ -142,7 +144,7 @@ export default function SonosScreen() {
           Device control isn&apos;t enabled for your role at this location.
         </Text>
         <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-blue-600">Back</Text>
+          <Text className="text-sm text-un1t-accent-hover">Back</Text>
         </Pressable>
       </View>
     )
@@ -158,18 +160,18 @@ export default function SonosScreen() {
         detecting={detecting}
       />
       {error ? (
-        <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex-row items-start">
-          <Ionicons name="alert-circle-outline" size={14} color="#DC2626" style={{ marginTop: 2 }} />
-          <Text className="text-xs text-red-700 ml-2 flex-1">{error}</Text>
+        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 flex-row items-start">
+          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
+          <Text className="text-[13px] text-tone-rose-ink ml-2 flex-1">{error}</Text>
         </View>
       ) : schedules === null ? (
         <View className="py-8 items-center">
-          <ActivityIndicator color="#94A3B8" />
+          <ActivityIndicator color={colors.subtle} />
         </View>
       ) : schedules.length === 0 && groups.length === 0 ? (
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-start">
-          <Ionicons name="musical-notes-outline" size={14} color="#94A3B8" style={{ marginTop: 2 }} />
-          <Text className="text-xs text-un1t-subtle ml-2 flex-1">
+          <Ionicons name="musical-notes-outline" size={14} color={colors.subtle} style={{ marginTop: 2 }} />
+          <Text className="text-[13px] text-un1t-subtle ml-2 flex-1">
             No studio music is set up for this location yet. Someone with Device control sets it up on the
             web app under <Text className="text-un1t-text font-semibold">Marketing → Automations → Studio music</Text>.
           </Text>
@@ -177,7 +179,7 @@ export default function SonosScreen() {
       ) : (
         <>
           {favoritesFailed && (
-            <Text className="text-xs text-un1t-subtle mb-2">
+            <Text className="text-[13px] text-un1t-subtle mb-2">
               Favourites couldn&apos;t be loaded just now — leave and come back to retry.
             </Text>
           )}
@@ -191,7 +193,7 @@ export default function SonosScreen() {
                 sections render, so a schedules-only screen looks as before. */}
             {groups.length > 0 && (
               <>
-                <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle">Live now</Text>
+                <Text className="text-[13px] text-un1t-subtle">Live now</Text>
                 {groups.map((g) => (
                   <SonosControlCard
                     key={g.id}
@@ -206,7 +208,7 @@ export default function SonosScreen() {
             {schedules.length > 0 && (
               <>
                 {groups.length > 0 && (
-                  <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle">Schedules</Text>
+                  <Text className="text-[13px] text-un1t-subtle">Schedules</Text>
                 )}
                 {schedules.map((s) => (
                   <SonosControlCard key={s.id} schedule={s} favorites={favorites} locationId={locationId} />
@@ -215,7 +217,7 @@ export default function SonosScreen() {
             )}
           </View>
           {schedules.length === 0 && (
-            <Text className="text-xs text-un1t-subtle mt-3">
+            <Text className="text-[13px] text-un1t-subtle mt-3">
               {/* "No schedules", not "no studio music" — this footnote can sit
                   directly under a live card with music playing. */}
               No schedules are set up for this location yet. Someone with Device control sets them up on the

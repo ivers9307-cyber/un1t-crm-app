@@ -136,15 +136,10 @@ export function locationTiles(locations, needsReplyTotal) {
 
 /**
  * The needs-reply chip's classes, split cls/text for RN's non-inheriting
- * Text. On a light tile it is the contract's chip recipe verbatim; on the
- * selected ink tile the /10 wash would be invisible over black, so the chip
- * goes solid light amber (the approved mockup's own selected-tile chip) —
- * text stays on the -700 ramp either way, per the chip lint.
+ * Text. The tone is solid, so it reads the same on a plain and a selected tile.
  */
-export function tileChipStyle(selected) {
-  return selected
-    ? { cls: 'bg-amber-50', text: 'text-amber-700' }
-    : { cls: 'bg-amber-500/10', text: 'text-amber-700' }
+export function tileChipStyle() {
+  return { cls: 'bg-tone-apricot', text: 'text-tone-apricot-ink' }
 }
 
 /**

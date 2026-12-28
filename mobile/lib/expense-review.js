@@ -11,12 +11,13 @@
 // read `.bg` off undefined.
 
 import { expenseClaimLifecycle } from 'shared/accountant-queue-lifecycle'
+import { colors } from './colors.js'
 
 const TONE_STYLE = {
-  green: { color: '#059669', bg: 'bg-green-500/20', text: 'text-green-700' },
-  amber: { color: '#D97706', bg: 'bg-amber-500/20', text: 'text-amber-700' },
-  red:   { color: '#DC2626', bg: 'bg-red-500/20',   text: 'text-red-700' },
-  slate: { color: '#64748B', bg: 'bg-slate-500/20', text: 'text-slate-700' },
+  green: { color: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  amber: { color: colors.tone.apricot.ink, bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  red:   { color: colors.danger, bg: 'bg-tone-rose',   text: 'text-tone-rose-ink' },
+  slate: { color: colors.subtle, bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
 }
 
 const KEY_ICON = {

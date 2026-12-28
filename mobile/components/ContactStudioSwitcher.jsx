@@ -3,7 +3,8 @@
 // phone twin of the web ActingStudioBar. Decisions live in
 // mobile/lib/contact-studio-lens.js; this only renders. Nothing for a viewer
 // with one option; the footer line still says where sends and notes go.
-import { View, Text, Pressable, ScrollView } from 'react-native'
+import { View, Pressable, ScrollView } from 'react-native'
+import { Text } from './ui/Text'
 import { ALL_STUDIOS, platformWord } from '../lib/contact-studio-lens'
 
 function Pill({ label, sub, selected, onPress }) {
@@ -16,7 +17,7 @@ function Pill({ label, sub, selected, onPress }) {
       className={`rounded-xl px-3 py-2 min-h-[44px] justify-center ${selected ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'}`}
     >
       <Text className={`text-sm font-semibold ${selected ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
-      {sub ? <Text className={`text-[11px] ${selected ? 'text-white' : 'text-un1t-subtle'}`}>{sub}</Text> : null}
+      {sub ? <Text className={`text-[13px] ${selected ? 'text-white' : 'text-un1t-subtle'}`}>{sub}</Text> : null}
     </Pressable>
   )
 }
@@ -44,7 +45,7 @@ export default function ContactStudioSwitcher({ lens, onChange }) {
           <Pill label="All studios" sub="View only" selected={lens.isAll} onPress={() => onChange(ALL_STUDIOS)} />
         </ScrollView>
       )}
-      {lens.footer ? <Text className="text-xs text-un1t-subtle mt-2">{lens.footer}</Text> : null}
+      {lens.footer ? <Text className="text-[13px] text-un1t-subtle mt-2">{lens.footer}</Text> : null}
     </View>
   )
 }

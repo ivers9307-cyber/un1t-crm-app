@@ -13,15 +13,17 @@
 
 import { useState, useEffect } from 'react'
 import {
-  Modal, View, Text, TextInput, Pressable, ActivityIndicator, ScrollView,
+  Modal, View, Pressable, ActivityIndicator, ScrollView,
   KeyboardAvoidingView, Platform, Image, Alert,
 } from 'react-native'
+import { Text, TextInput } from './ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 import { uploadTvImage, pushTvContent, scheduleTvImage, listTvSchedule } from '../lib/tv-api'
 import { scheduleDateRange, whenChoicesFor, formatScheduleDate, datePickerState } from '../lib/tv-schedule'
 import MonthCalendar from './MonthCalendar'
+import { colors } from '../lib/colors'
 
 const TABS = [
   { key: 'photo', icon: 'image-outline', label: 'Photo' },
@@ -136,7 +138,7 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
           <View className="bg-un1t-bg rounded-t-3xl max-h-[88%]">
             <View className="flex-row items-center justify-between px-4 pt-4 pb-1">
               <Text className="text-lg font-bold text-un1t-text" numberOfLines={1}>Push to {tv?.label || 'TV'}</Text>
-              <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={24} color="#111827" /></Pressable>
+              <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={24} color={colors.text} /></Pressable>
             </View>
 
             {/* Tab strip */}
@@ -148,10 +150,10 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                   accessibilityRole="button"
                   accessibilityLabel={`Push a ${t.label.toLowerCase()}`}
                   accessibilityState={{ selected: mode === t.key }}
-                  className={`flex-1 flex-row items-center justify-center py-2 rounded-lg border ${mode === t.key ? 'bg-un1t-text border-un1t-text' : 'border-un1t-border'}`}
+                  className={`flex-1 flex-row items-center justify-center py-2 rounded-lg border ${mode === t.key ? 'bg-un1t-accent border-un1t-accent' : 'border-un1t-border'}`}
                 >
-                  <Ionicons name={t.icon} size={14} color={mode === t.key ? '#FFFFFF' : '#64748B'} />
-                  <Text className={`text-xs ml-1.5 ${mode === t.key ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>{t.label}</Text>
+                  <Ionicons name={t.icon} size={14} color={mode === t.key ? colors.bg : colors.subtle} />
+                  <Text className={`text-[13px] ml-1.5 ${mode === t.key ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>{t.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -167,24 +169,24 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                     <Image source={{ uri: photo.uri }} resizeMode="cover" className="w-full h-44 rounded-xl bg-un1t-surface" />
                   ) : (
                     <View className="w-full h-44 rounded-xl bg-un1t-surface border border-un1t-border items-center justify-center">
-                      <Ionicons name="image-outline" size={32} color="#94A3B8" />
-                      <Text className="text-xs text-un1t-subtle mt-2">No photo picked</Text>
+                      <Ionicons name="image-outline" size={32} color={colors.subtle} />
+                      <Text className="text-[13px] text-un1t-subtle mt-2">No photo picked</Text>
                     </View>
                   )}
                   <View className="flex-row gap-2">
                     <Pressable onPress={() => pickPhoto(false)} accessibilityRole="button" accessibilityLabel="Pick a photo from the library" className="flex-1 flex-row items-center justify-center py-2.5 rounded-lg border border-un1t-border active:opacity-70">
-                      <Ionicons name="images-outline" size={16} color="#111827" />
+                      <Ionicons name="images-outline" size={16} color={colors.text} />
                       <Text className="text-sm text-un1t-text ml-1.5">Library</Text>
                     </Pressable>
                     <Pressable onPress={() => pickPhoto(true)} accessibilityRole="button" accessibilityLabel="Take a photo with the camera" className="flex-1 flex-row items-center justify-center py-2.5 rounded-lg border border-un1t-border active:opacity-70">
-                      <Ionicons name="camera-outline" size={16} color="#111827" />
+                      <Ionicons name="camera-outline" size={16} color={colors.text} />
                       <Text className="text-sm text-un1t-text ml-1.5">Camera</Text>
                     </Pressable>
                   </View>
 
                   {/* Now / On a date — only a photo can be dated. */}
                   <View>
-                    <Text className="text-xs text-un1t-subtle mb-1">When</Text>
+                    <Text className="text-[13px] text-un1t-subtle mb-1">When</Text>
                     <View className="flex-row gap-2">
                       {choices.map((c) => (
                         <Pressable
@@ -193,9 +195,9 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                           accessibilityRole="button"
                           accessibilityLabel={c === 'now' ? 'Show it now' : 'Show it on a date'}
                           accessibilityState={{ selected: when === c }}
-                          className={`flex-1 items-center py-2 rounded-lg border ${when === c ? 'bg-un1t-text border-un1t-text' : 'border-un1t-border'}`}
+                          className={`flex-1 items-center py-2 rounded-lg border ${when === c ? 'bg-un1t-accent border-un1t-accent' : 'border-un1t-border'}`}
                         >
-                          <Text className={`text-xs ${when === c ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>{WHEN_LABELS[c]}</Text>
+                          <Text className={`text-[13px] ${when === c ? 'text-un1t-bg font-semibold' : 'text-un1t-subtle'}`}>{WHEN_LABELS[c]}</Text>
                         </Pressable>
                       ))}
                     </View>
@@ -213,11 +215,11 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                           initialMonth={range.min}
                           onChange={({ start }) => { setDate(start); setError(null) }}
                         />
-                        <Text className="text-[11px] text-un1t-muted mt-1.5">Shows all day on that date, until someone pushes or clears the TV.</Text>
+                        <Text className="text-[13px] text-un1t-muted mt-1.5">Shows all day on that date, until someone pushes or clears the TV.</Text>
                       </View>
                     ) : pickerState === 'error' ? (
                       <View className="items-start">
-                        <Text className="text-sm text-red-700">Couldn&apos;t load dates.</Text>
+                        <Text className="text-sm text-tone-rose-ink">Couldn&apos;t load dates.</Text>
                         <Pressable
                           onPress={() => setReadTick((n) => n + 1)}
                           accessibilityRole="button"
@@ -228,7 +230,7 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
                         </Pressable>
                       </View>
                     ) : (
-                      <ActivityIndicator color="#94A3B8" />
+                      <ActivityIndicator color={colors.subtle} />
                     )
                   )}
                 </View>
@@ -236,40 +238,40 @@ export default function TvPushModal({ visible, tv, locationId, userId, onClose, 
 
               {mode === 'url' && (
                 <View>
-                  <Text className="text-xs text-un1t-subtle mb-1">Image URL</Text>
+                  <Text className="text-[13px] text-un1t-subtle mb-1">Image URL</Text>
                   <TextInput
                     value={url}
                     onChangeText={setUrl}
                     autoCapitalize="none"
                     keyboardType="url"
                     placeholder="https://…image.jpg"
-                    placeholderTextColor="#94A3B8"
+                    placeholderTextColor={colors.subtle}
                     className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-2.5 text-base text-un1t-text"
                   />
-                  <Text className="text-[11px] text-un1t-muted mt-1.5">The cast loads this URL directly — make sure it&apos;s publicly accessible. It goes on the TV now.</Text>
+                  <Text className="text-[13px] text-un1t-muted mt-1.5">The cast loads this URL directly — make sure it&apos;s publicly accessible. It goes on the TV now.</Text>
                 </View>
               )}
 
               {/* Label */}
               <View className="mt-4">
-                <Text className="text-xs text-un1t-subtle mb-1">Label (optional)</Text>
+                <Text className="text-[13px] text-un1t-subtle mb-1">Label (optional)</Text>
                 <TextInput
                   value={label}
                   onChangeText={setLabel}
                   placeholder="e.g. Christmas opening hours"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.subtle}
                   className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-2.5 text-base text-un1t-text"
                 />
               </View>
 
-              {!!error && <Text className="text-xs text-red-500 mt-4">{error}</Text>}
+              {!!error && <Text className="text-[13px] text-un1t-danger mt-4">{error}</Text>}
 
               <Pressable
                 onPress={submit}
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel={dated ? 'Schedule the image' : `Push to ${tv?.label || 'the TV'}`}
-                className={`${error ? 'mt-2' : 'mt-4'} py-3 rounded-xl items-center ${busy ? 'bg-un1t-border' : 'bg-un1t-text'}`}
+                className={`${error ? 'mt-2' : 'mt-4'} py-3 rounded-xl items-center ${busy ? 'bg-un1t-control' : 'bg-un1t-accent'}`}
               >
                 {busy ? <ActivityIndicator /> : <Text className="text-un1t-bg font-semibold">{submitLabel}</Text>}
               </Pressable>

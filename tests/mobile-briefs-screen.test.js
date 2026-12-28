@@ -35,7 +35,7 @@ function specifiers(code) {
 
 const PACKAGES = new Set(['react', 'react-native', 'expo-router', '@expo/vector-icons'])
 const allowed = (spec) =>
-  PACKAGES.has(spec) || /^shared\/[a-z0-9-]+$/.test(spec) || /^\.\.\/\.\.\/\.\.\/(lib|components)\/[A-Za-z0-9-]+$/.test(spec)
+  PACKAGES.has(spec) || /^shared\/[a-z0-9-]+$/.test(spec) || /^\.\.\/\.\.\/\.\.\/(lib|components|components\/ui)\/[A-Za-z0-9-]+$/.test(spec)
 
 describe('MCPAGENT.4 — phone Briefs screens', () => {
   for (const [name, code] of Object.entries(SCREENS)) {

@@ -11,15 +11,17 @@
 
 import { useState, useMemo } from 'react'
 import {
-  View, Text, TextInput, Pressable, ScrollView,
+  View, Pressable, ScrollView,
   ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native'
+import { Text, TextInput } from '../../../components/ui/Text'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import {
   createExpenseClaim, recentMonthOptions, defaultMonthKey,
 } from '../../../lib/expenses-api'
+import { colors } from '../../../lib/colors'
 
 export default function NewExpenseClaimScreen() {
   const router = useRouter()
@@ -63,15 +65,15 @@ export default function NewExpenseClaimScreen() {
         </Text>
 
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-          <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-2">Month</Text>
+          <Text className="text-[13px] text-un1t-subtle mb-2">Month</Text>
           <View className="flex-row flex-wrap gap-2">
             {months.map((m) => (
               <Pressable
                 key={m.key}
                 onPress={() => setMonthKey(m.key)}
-                className={`px-3 py-2 rounded-full border ${monthKey === m.key ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-bg border-un1t-border'}`}
+                className={`px-3 py-2 rounded-full border ${monthKey === m.key ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
               >
-                <Text className={`text-xs font-medium ${monthKey === m.key ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+                <Text className={`text-[13px] font-medium ${monthKey === m.key ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
                   {m.label}
                 </Text>
               </Pressable>
@@ -81,15 +83,15 @@ export default function NewExpenseClaimScreen() {
 
         {availableLocations.length > 1 && (
           <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-            <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-2">Location</Text>
+            <Text className="text-[13px] text-un1t-subtle mb-2">Location</Text>
             <View className="flex-row flex-wrap gap-2">
               {availableLocations.map((l) => (
                 <Pressable
                   key={l.id}
                   onPress={() => setLocationId(l.id)}
-                  className={`px-3 py-2 rounded-full border ${locationId === l.id ? 'bg-un1t-text border-un1t-text' : 'bg-un1t-bg border-un1t-border'}`}
+                  className={`px-3 py-2 rounded-full border ${locationId === l.id ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-bg border-un1t-border'}`}
                 >
-                  <Text className={`text-xs font-medium ${locationId === l.id ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
+                  <Text className={`text-[13px] font-medium ${locationId === l.id ? 'text-un1t-bg' : 'text-un1t-subtle'}`}>
                     {l.name}
                   </Text>
                 </Pressable>
@@ -99,12 +101,12 @@ export default function NewExpenseClaimScreen() {
         )}
 
         <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3">
-          <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-2">Notes (optional)</Text>
+          <Text className="text-[13px] text-un1t-subtle mb-2">Notes (optional)</Text>
           <TextInput
             value={notes}
             onChangeText={setNotes}
             placeholder="e.g. Berlin trip + office supplies for studio reset"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.subtle}
             multiline
             numberOfLines={3}
             maxLength={2000}
@@ -113,22 +115,22 @@ export default function NewExpenseClaimScreen() {
         </View>
 
         {error && (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-            <Text className="text-sm text-red-700">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+            <Text className="text-sm text-tone-rose-ink">{error}</Text>
           </View>
         )}
 
         <Pressable
           onPress={submit}
           disabled={submitting || !locationId}
-          className={`rounded-full py-3.5 items-center ${submitting || !locationId ? 'bg-un1t-border' : 'bg-blue-600 active:opacity-80'}`}
+          className={`rounded-full py-3.5 items-center ${submitting || !locationId ? 'bg-un1t-control' : 'bg-un1t-accent active:opacity-80'}`}
         >
           {submitting ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.disabledText} />
           ) : (
             <View className="flex-row items-center gap-2">
-              <Ionicons name="add-circle" size={18} color="#FFFFFF" />
-              <Text className="text-white font-semibold">Create draft</Text>
+              <Ionicons name="add-circle" size={18} color={locationId ? colors.bg : colors.disabledText} />
+              <Text className={`font-semibold ${locationId ? 'text-white' : 'text-un1t-disabled-text'}`}>Create draft</Text>
             </View>
           )}
         </Pressable>

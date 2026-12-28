@@ -5,11 +5,13 @@
 // 👍❤️🔥 react row on inbound WhatsApp messages (C6 — pass onReact),
 // and the 👍👎 quality row on agent replies (AGENT-QA.1).
 
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { mediaLabel } from '../lib/inbox'
 import { isServableMedia, isServableInstagramMedia } from 'shared/whatsapp-media'
 import WAMediaThumb from './WAMediaThumb'
+import { colors } from '../lib/colors'
 
 // C6 — same three emoji the web inbox offers.
 const REACTION_EMOJI = ['👍', '❤️', '🔥']
@@ -48,19 +50,19 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
       <View className={`flex-row mb-1.5 ${out ? 'justify-end' : 'justify-start'}`}>
         <View
           className={`max-w-[80%] px-3.5 py-2 rounded-2xl ${
-            out ? 'bg-blue-500' : 'bg-un1t-surface border border-un1t-border'
+            out ? 'bg-un1t-accent' : 'bg-un1t-surface border border-un1t-border'
           }`}
         >
           {isAgent && (
             <View className="flex-row items-center mb-1">
-              <Ionicons name="sparkles" size={10} color={out ? 'rgba(255,255,255,0.8)' : '#64748B'} />
-              <Text className={`text-[10px] uppercase ml-1 font-semibold ${out ? 'text-white/70' : 'text-un1t-muted'}`}>
+              <Ionicons name="sparkles" size={10} color={out ? colors.bg : colors.subtle} />
+              <Text className={`text-[13px] ml-1 font-semibold ${out ? 'text-white' : 'text-un1t-muted'}`}>
                 Mia
               </Text>
             </View>
           )}
           {msg.template_name && (
-            <Text className={`text-[10px] uppercase mb-1 ${out ? 'text-white/70' : 'text-un1t-muted'}`}>
+            <Text className={`text-[13px] mb-1 ${out ? 'text-white' : 'text-un1t-muted'}`}>
               Template · {msg.template_name}
             </Text>
           )}
@@ -71,8 +73,8 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
           )}
           {media && (
             <View className={`flex-row items-center ${bodyText ? 'mb-0.5' : ''}`}>
-              <Ionicons name={media.icon} size={14} color={out ? 'rgba(255,255,255,0.85)' : '#64748B'} />
-              <Text className={`text-sm italic ml-1.5 ${out ? 'text-white/85' : 'text-un1t-subtle'}`}>
+              <Ionicons name={media.icon} size={14} color={out ? colors.bg : colors.subtle} />
+              <Text className={`text-sm italic ml-1.5 ${out ? 'text-white' : 'text-un1t-subtle'}`}>
                 {media.label}
               </Text>
             </View>
@@ -104,7 +106,7 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
                 ))}
               </View>
             )}
-            <Text className={`text-[10px] ${out ? 'text-white/60' : 'text-un1t-subtle'}`}>
+            <Text className={`text-[13px] ${out ? 'text-white' : 'text-un1t-subtle'}`}>
               {time}
             </Text>
             {out && (
@@ -118,7 +120,7 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
                   : 'time-outline'
                 }
                 size={12}
-                color={isRead ? '#FFFFFF' : 'rgba(255,255,255,0.6)'}
+                color={isRead ? colors.bg : colors.menuText}
                 style={{ marginLeft: 4 }}
               />
             )}
@@ -133,14 +135,14 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
             <Ionicons
               name={myRating === 'up' ? 'thumbs-up' : 'thumbs-up-outline'}
               size={14}
-              color={myRating === 'up' ? '#16A34A' : '#94A3B8'}
+              color={myRating === 'up' ? colors.accent : colors.subtle}
             />
           </Pressable>
           <Pressable onPress={() => onRate(msg, 'down')} hitSlop={8}>
             <Ionicons
               name={myRating === 'down' ? 'thumbs-down' : 'thumbs-down-outline'}
               size={14}
-              color={myRating === 'down' ? '#DC2626' : '#94A3B8'}
+              color={myRating === 'down' ? colors.danger : colors.subtle}
             />
           </Pressable>
         </View>

@@ -3,13 +3,15 @@
 // a row opens the detail (view + edit role/details). Compact two-line
 // rows: name + role on the first line, studios muted below.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Stack, useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { sdk } from '../../../lib/sdk'
 import { formatRole } from '../../../lib/staff-format'
 import { canMobile } from '../../../lib/permissions'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 function locationsLabel(staff) {
   const names = (staff.profile_locations || [])
@@ -68,18 +70,18 @@ export default function StaffDirectory() {
       {!isAdmin ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Staff management is owner/manager only.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Staff management is owner/manager only.</Text>
         </View>
       ) : loading ? (
         <View className="py-16 items-center"><ActivityIndicator /></View>
       ) : (
         <ScrollView
           contentContainerClassName="px-4 pt-4 pb-10"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} tintColor={colors.text} />}
         >
           {error && (
-            <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-red-500 text-sm">{error}</Text>
+            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+              <Text className="text-un1t-danger text-sm">{error}</Text>
             </View>
           )}
           {rows.length === 0 ? (
@@ -93,13 +95,13 @@ export default function StaffDirectory() {
               >
                 <View className="flex-row items-center justify-between">
                   <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={1}>{staff.full_name}</Text>
-                  <Text className="text-xs text-un1t-subtle ml-2">{formatRole(staff.role)}</Text>
+                  <Text className="text-[13px] text-un1t-subtle ml-2">{formatRole(staff.role)}</Text>
                 </View>
-                <Text className="text-xs text-un1t-subtle mt-0.5" numberOfLines={1}>{locationsLabel(staff)}</Text>
+                <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>{locationsLabel(staff)}</Text>
               </Pressable>
             ))
           )}
-          <Text className="text-xs text-un1t-muted text-center mt-4 px-4">
+          <Text className="text-[13px] text-un1t-muted text-center mt-4 px-4">
             Tap a staff member to view their details, edit roles, or send a password reset.
           </Text>
         </ScrollView>

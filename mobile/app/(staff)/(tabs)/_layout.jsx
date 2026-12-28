@@ -12,7 +12,7 @@
 
 import { Tabs, Redirect, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { View, AppState } from 'react-native'
+import { View, AppState, useWindowDimensions } from 'react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile, canDashboard, CROSS_PLATFORM_DASHBOARD_KEYS } from '../../../lib/permissions'
@@ -24,6 +24,9 @@ import { listTodaysRaces } from '../../../lib/races-api'
 import ImpersonateBanner from '../../../components/ImpersonateBanner'
 import PendingContractsBanner from '../../../components/PendingContractsBanner'
 import IdentitySwitcher from '../../../components/IdentitySwitcher'
+import StaffTabHeader from '../../../components/StaffTabHeader'
+import { colors } from '../../../lib/colors'
+import { TAB_BADGE_SIZE, TAB_LABEL_MARGIN, tabBadge, tabLabelSize } from '../../../lib/tab-bar-style'
 
 // RACE-TAB.1 — safety net only, deliberately NOT the 60s cadence of the two
 // badge polls below it. Those count work that changes minute to minute; this
@@ -34,7 +37,17 @@ import IdentitySwitcher from '../../../components/IdentitySwitcher'
 // an operator publishes on the web while a coach's app sits idle.
 const RACES_TODAY_POLL_MS = 10 * 60 * 1000
 
+// The active tab's icon sits on a pale green shape.
+const tabIcon = (name) => function TabIcon({ color, focused }) {
+  return (
+    <View className={`h-[28px] w-[48px] items-center justify-center rounded-full ${focused ? 'bg-un1t-selected' : ''}`}>
+      <Ionicons name={name} size={22} color={color} />
+    </View>
+  )
+}
+
 export default function TabsLayout() {
+  const { width } = useWindowDimensions()
   const { session, profile, activeLocation, loading } = useAuth()
   const pushRegistered = useRef(false)
   // Messages tab badge. Same endpoint as the web sidebar badge
@@ -221,6 +234,9 @@ export default function TabsLayout() {
     ? 'bar'
     : (racesToday.length > 0 ? 'contextual' : 'hidden')
 
+  // Home and More are always there.
+  const tabCount = 2 + bar.length + (hasDashboard ? 1 : 0) + (raceTabMode === 'contextual' ? 1 : 0)
+
   function featureHref(key) {
     if (barSet.has(key) || moreEligible.has(key)) return `/(tabs)/${key}`
     return null // not enabled → not navigable
@@ -239,10 +255,16 @@ export default function TabsLayout() {
       <Tabs
         screenOptions={{
           headerShown: true,
-          headerTitleStyle: { fontWeight: '600' },
-          tabBarActiveTintColor: '#111827',
-          tabBarInactiveTintColor: '#94A3B8',
-          tabBarStyle: { borderTopColor: '#E2E5E9', backgroundColor: '#FFFFFF' },
+          header: (props) => <StaffTabHeader {...props} />,
+          sceneStyle: { backgroundColor: colors.bg },
+          tabBarActiveTintColor: colors.accentHover,
+          tabBarInactiveTintColor: colors.subtle,
+          tabBarLabelStyle: { fontFamily: 'Figtree_500Medium', fontSize: tabLabelSize(tabCount, width), marginHorizontal: TAB_LABEL_MARGIN },
+          // Phones do not enlarge a bottom bar; enlarged labels would be cut.
+          tabBarAllowFontScaling: false,
+          tabBarItemStyle: { paddingHorizontal: 0 },
+          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.bg, fontFamily: 'Figtree_600SemiBold', fontSize: TAB_BADGE_SIZE },
+          tabBarStyle: { borderTopColor: colors.border, backgroundColor: colors.bg },
           // Stage C — the staff-side identity switcher (volt-dot avatar) on
           // every staff tab header. Renders ONLY for dual (staff+member)
           // users; kiosk-paired and impersonating sessions render nothing
@@ -254,7 +276,7 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: 'Home',
-            tabBarIcon: ({ color, size }) => (<Ionicons name="home-outline" size={size} color={color} />),
+            tabBarIcon: tabIcon('home-outline'),
           }}
         />
         {/* RACE-TAB.1 — the contextual Race tab, directly after Home on a day
@@ -268,7 +290,7 @@ export default function TabsLayout() {
             options={{
               title: TAB_META.race.title,
               href: '/(tabs)/race',
-              tabBarIcon: ({ color, size }) => (<Ionicons name={TAB_META.race.icon} size={size} color={color} />),
+              tabBarIcon: tabIcon(TAB_META.race.icon),
             }}
           />
         ) : null}
@@ -284,7 +306,7 @@ export default function TabsLayout() {
             // The hidden feature tabs below add tabBarItemStyle only because
             // their href can be non-null (More-eligible but off the bar).
             href: hasDashboard ? '/(tabs)/dashboard' : null,
-            tabBarIcon: ({ color, size }) => (<Ionicons name="stats-chart-outline" size={size} color={color} />),
+            tabBarIcon: tabIcon('stats-chart-outline'),
           }}
         />
         {bar.map(key => (
@@ -296,21 +318,11 @@ export default function TabsLayout() {
               href: `/(tabs)/${key}`,
               // Needs-action count (SIDEBAR-BADGES.2 semantics) on the
               // Messages tab; display caps at 99+ like the web badge.
-              ...(key === 'whatsapp' && needsActionCount > 0
-                ? {
-                    tabBarBadge: needsActionCount > 99 ? '99+' : needsActionCount,
-                    tabBarBadgeStyle: { backgroundColor: '#16A34A', color: '#FFFFFF', fontSize: 11 },
-                  }
-                : {}),
+              ...(key === 'whatsapp' ? { tabBarBadge: tabBadge(needsActionCount) } : {}),
               // Needs-reply tickets on the Email tab (EMAIL-BADGE-M.1) —
               // same actionable-work semantics, same style.
-              ...(key === 'email' && emailNeedsReplyCount > 0
-                ? {
-                    tabBarBadge: emailNeedsReplyCount > 99 ? '99+' : emailNeedsReplyCount,
-                    tabBarBadgeStyle: { backgroundColor: '#16A34A', color: '#FFFFFF', fontSize: 11 },
-                  }
-                : {}),
-              tabBarIcon: ({ color, size }) => (<Ionicons name={TAB_META[key].icon} size={size} color={color} />),
+              ...(key === 'email' ? { tabBarBadge: tabBadge(emailNeedsReplyCount) } : {}),
+              tabBarIcon: tabIcon(TAB_META[key].icon),
             }}
           />
         ))}
@@ -318,7 +330,7 @@ export default function TabsLayout() {
           name="more"
           options={{
             title: 'More',
-            tabBarIcon: ({ color, size }) => (<Ionicons name="ellipsis-horizontal" size={size} color={color} />),
+            tabBarIcon: tabIcon('ellipsis-horizontal'),
           }}
         />
         {hiddenKeys.map(key => (
@@ -329,7 +341,7 @@ export default function TabsLayout() {
               title: TAB_META[key].title,
               href: featureHref(key),
               tabBarItemStyle: { display: 'none' },
-              tabBarIcon: ({ color, size }) => (<Ionicons name={TAB_META[key].icon} size={size} color={color} />),
+              tabBarIcon: tabIcon(TAB_META[key].icon),
             }}
           />
         ))}
@@ -345,7 +357,7 @@ export default function TabsLayout() {
               title: TAB_META.race.title,
               href: featureHref('race'),
               tabBarItemStyle: { display: 'none' },
-              tabBarIcon: ({ color, size }) => (<Ionicons name={TAB_META.race.icon} size={size} color={color} />),
+              tabBarIcon: tabIcon(TAB_META.race.icon),
             }}
           />
         ) : null}

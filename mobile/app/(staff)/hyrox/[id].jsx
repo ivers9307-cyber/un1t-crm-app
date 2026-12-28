@@ -1,23 +1,25 @@
 // Hyrox session detail — the leaner coach card + the native board preview, with
 // full control: approve / send back, regenerate, and push to the studio TV.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useFocusEffect, Stack } from 'expo-router'
 import { getSession, setSessionStatus, regenerateSession, pushSessionToTv } from '../../../lib/hyrox-api'
 import HyroxBoardRN from '../../../components/HyroxBoardRN'
+import { colors } from '../../../lib/colors'
 
 const STATUS = {
-  draft: { text: 'Draft', bg: 'bg-amber-500/15', fg: 'text-amber-700' },
-  approved: { text: 'Approved', bg: 'bg-emerald-500/15', fg: 'text-emerald-700' },
-  published: { text: 'Published', bg: 'bg-blue-500/15', fg: 'text-blue-700' },
+  draft: { text: 'Draft', bg: 'bg-tone-apricot', fg: 'text-tone-apricot-ink' },
+  approved: { text: 'Approved', bg: 'bg-tone-mint', fg: 'text-tone-mint-ink' },
+  published: { text: 'Published', bg: 'bg-un1t-selected', fg: 'text-un1t-accent-hover' },
 }
 
 function Field({ label, value }) {
   if (!value) return null
   return (
     <View className="mb-2.5">
-      <Text className="text-[11px] uppercase tracking-wider text-un1t-muted mb-0.5">{label}</Text>
+      <Text className="text-[13px] text-un1t-muted mb-0.5">{label}</Text>
       <Text className="text-sm text-un1t-text leading-5">{value}</Text>
     </View>
   )
@@ -64,7 +66,7 @@ export default function HyroxSessionDetail() {
     return (
       <View className="flex-1 bg-un1t-bg p-6">
         <Stack.Screen options={{ title: 'Session' }} />
-        <Text className="text-sm text-red-700">{error || 'Session not found.'}</Text>
+        <Text className="text-sm text-tone-rose-ink">{error || 'Session not found.'}</Text>
       </View>
     )
   }
@@ -80,9 +82,9 @@ export default function HyroxSessionDetail() {
     <Pressable
       onPress={on}
       disabled={disabled || busy != null}
-      className={`flex-row items-center justify-center gap-2 rounded-xl px-4 py-3 mb-2 ${primary ? 'bg-un1t-text active:opacity-80' : 'bg-un1t-surface border border-un1t-border active:bg-un1t-border/40'} ${disabled ? 'opacity-40' : ''}`}
+      className={`flex-row items-center justify-center gap-2 rounded-xl px-4 py-3 mb-2 ${primary ? 'bg-un1t-accent active:opacity-80' : 'bg-un1t-surface border border-un1t-border active:bg-un1t-border/40'} ${disabled ? 'opacity-40' : ''}`}
     >
-      <Ionicons name={icon} size={16} color={primary ? '#FFFFFF' : '#111827'} />
+      <Ionicons name={icon} size={16} color={primary ? colors.bg : colors.text} />
       <Text className={`text-sm font-semibold ${primary ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
@@ -93,22 +95,22 @@ export default function HyroxSessionDetail() {
       <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4 pb-10">
         <View className="flex-row items-center gap-2 mb-3">
           <View className={`px-2 py-0.5 rounded-full ${badge.bg}`}>
-            <Text className={`text-[10px] uppercase tracking-wider font-semibold ${badge.fg}`}>{badge.text}</Text>
+            <Text className={`text-[13px] font-semibold ${badge.fg}`}>{badge.text}</Text>
           </View>
-          <Text className="text-xs text-un1t-muted capitalize">{session.phase} phase</Text>
+          <Text className="text-[13px] text-un1t-muted capitalize">{session.phase} phase</Text>
         </View>
 
         {session.focus ? <Text className="text-lg font-semibold text-un1t-text mb-3">{session.focus}</Text> : null}
 
         {note ? (
-          <View className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 mb-3 flex-row items-center gap-2">
-            <Ionicons name="checkmark-circle" size={14} color="#047857" />
-            <Text className="text-xs text-emerald-700">{note}</Text>
+          <View className="bg-tone-mint border border-tone-mint rounded-xl px-3 py-2 mb-3 flex-row items-center gap-2">
+            <Ionicons name="checkmark-circle" size={14} color={colors.accent} />
+            <Text className="text-[13px] text-tone-mint-ink">{note}</Text>
           </View>
         ) : null}
         {error ? (
-          <View className="bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 mb-3">
-            <Text className="text-xs text-red-700">{error}</Text>
+          <View className="bg-tone-rose border border-tone-rose rounded-xl px-3 py-2 mb-3">
+            <Text className="text-[13px] text-tone-rose-ink">{error}</Text>
           </View>
         ) : null}
 
@@ -131,20 +133,20 @@ export default function HyroxSessionDetail() {
         {/* TV board preview */}
         {session.board ? (
           <View className="mb-4">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">TV board</Text>
+            <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">TV board</Text>
             <HyroxBoardRN board={session.board} />
           </View>
         ) : null}
 
         {/* Coach session (leaner — no warmup, single level) */}
-        <Text className="text-xs font-semibold uppercase tracking-wider text-un1t-subtle mb-2">Coach session</Text>
+        <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">Coach session</Text>
         <View className="bg-un1t-surface border border-un1t-border rounded-xl p-4">
           <Field label="Strength" value={fs.strength} />
           <Field label="Main" value={fs.main} />
           <Field label="Finisher" value={fs.finisher} />
           {Array.isArray(fs.cues) && fs.cues.length > 0 ? (
             <View className="mb-2.5">
-              <Text className="text-[11px] uppercase tracking-wider text-un1t-muted mb-0.5">Cues</Text>
+              <Text className="text-[13px] text-un1t-muted mb-0.5">Cues</Text>
               {fs.cues.map((c, i) => (
                 <Text key={i} className="text-sm text-un1t-text leading-5">• {c}</Text>
               ))}

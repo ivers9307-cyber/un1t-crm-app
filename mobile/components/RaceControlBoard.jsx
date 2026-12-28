@@ -14,7 +14,8 @@
 // live. WRITE surface: the action routes re-check the races permission and
 // location access server-side.
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { Text } from './ui/Text'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'
@@ -31,6 +32,7 @@ import {
   canStartRace,
 } from 'shared/race-control'
 import { getControlBoard, raceAction } from '../lib/races-api'
+import { colors } from '../lib/colors'
 
 const POLL_MS = 2000
 const TICK_MS = 1000
@@ -336,14 +338,14 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Race-day control is manager+ only.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Race-day control is manager+ only.</Text>
         </View>
       ) : loading && !board ? (
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color="#94A3B8" /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
       ) : error && !board ? (
         <View className="flex-1 items-center justify-center p-6">
-          <Text className="text-sm text-red-700 text-center">{error}</Text>
-          <Pressable onPress={() => router.back()} className="mt-4"><Text className="text-sm text-blue-600">Back</Text></Pressable>
+          <Text className="text-sm text-tone-rose-ink text-center">{error}</Text>
+          <Pressable onPress={() => router.back()} className="mt-4"><Text className="text-sm text-un1t-accent-hover">Back</Text></Pressable>
         </View>
       ) : (
         <>
@@ -352,14 +354,14 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
               a button on every row, so it must stay on screen as the operator
               scrolls looking for the row whose button is missing. */}
           {readOnly && (
-            <View className="mx-4 mt-3 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
-              <Text className="text-amber-700 text-sm font-medium">
+            <View className="mx-4 mt-3 bg-tone-apricot border border-tone-apricot rounded-xl p-3">
+              <Text className="text-tone-apricot-ink text-sm font-medium">
                 Viewing only - you&apos;re not at {siteName}.
               </Text>
               <Pressable
                 onPress={() => setUnlocked(true)}
                 accessibilityRole="button"
-                className="mt-2.5 self-start px-3 py-2 rounded-lg bg-amber-600 active:opacity-80"
+                className="mt-2.5 self-start px-3 py-2 rounded-lg bg-un1t-accent active:opacity-80"
               >
                 <Text className="text-white text-sm font-semibold">I&apos;m at the gym - enable controls</Text>
               </Pressable>
@@ -376,9 +378,9 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
               running. The race LIST one screen up already reports exactly
               this for far less consequential data. */}
           {error && board ? (
-            <View className="bg-amber-500/15 border border-amber-500/30 rounded-xl p-3 mb-3">
-              <Text className="text-amber-700 text-sm font-semibold">Not updating</Text>
-              <Text className="text-amber-700 text-xs mt-0.5">
+            <View className="bg-tone-apricot border border-tone-apricot rounded-xl p-3 mb-3">
+              <Text className="text-tone-apricot-ink text-sm font-semibold">Not updating</Text>
+              <Text className="text-tone-apricot-ink text-[13px] mt-0.5">
                 {lastLoadedAt
                   ? `Showing the board as of ${new Date(lastLoadedAt).toLocaleTimeString()}.`
                   : 'Showing the last board we received.'}
@@ -387,14 +389,14 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
           ) : null}
 
           {actionError && (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 mb-3">
-                <Text className="text-red-500 text-sm">{actionError}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
+                <Text className="text-un1t-danger text-sm">{actionError}</Text>
               </View>
             )}
 
             {total === 0 ? (
               <View className="py-16 items-center px-6">
-                <Ionicons name="people-outline" size={30} color="#94A3B8" />
+                <Ionicons name="people-outline" size={30} color={colors.subtle} />
                 <Text className="text-base font-semibold text-un1t-text mt-3">No teams registered</Text>
               </View>
             ) : (
@@ -467,7 +469,7 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
   )
 }
 
-const TONE_TEXT = { blue: 'text-blue-700', amber: 'text-amber-700', green: 'text-green-700', slate: 'text-slate-700' }
+const TONE_TEXT = { blue: 'text-un1t-accent-hover', amber: 'text-tone-apricot-ink', green: 'text-tone-mint-ink', slate: 'text-un1t-subtle' }
 
 // The separator between participant names and inside the wave heading. The
 // middle dot is the house idiom (Section below already uses it).
@@ -477,8 +479,8 @@ function Section({ title, count, tone, children }) {
   return (
     <View className="mb-4">
       <View className="flex-row items-center mb-2">
-        <Text className={`text-xs uppercase font-semibold ${TONE_TEXT[tone] || 'text-un1t-subtle'}`}>{title}</Text>
-        <Text className="text-xs text-un1t-subtle ml-1.5">· {count}</Text>
+        <Text className={`text-[13px] font-semibold ${TONE_TEXT[tone] || 'text-un1t-subtle'}`}>{title}</Text>
+        <Text className="text-[13px] text-un1t-subtle ml-1.5">· {count}</Text>
       </View>
       {children}
     </View>
@@ -490,7 +492,7 @@ function Section({ title, count, tone, children }) {
 // one an operator has to chase down before the horn.
 function WaveHeading({ label, count }) {
   return (
-    <Text className={`text-[11px] font-semibold mb-1.5 mt-0.5 ${label ? 'text-un1t-subtle' : 'text-amber-700'}`}>
+    <Text className={`text-[13px] font-semibold mb-1.5 mt-0.5 ${label ? 'text-un1t-subtle' : 'text-tone-apricot-ink'}`}>
       {(label || 'No wave') + DOT + count + (count === 1 ? ' team' : ' teams')}
     </Text>
   )
@@ -498,14 +500,14 @@ function WaveHeading({ label, count }) {
 
 // A registration with no wave never renders a blank chip: an empty pill reads
 // as "loading", while the operator needs to see that this team has nowhere to
-// start from. Amber on the mobile light theme is bg-amber-500/15 with the text
+// start from. Amber on the mobile light theme is bg-tone-apricot with the text
 // colour on the inner <Text> — a React Native <View> cannot take a text colour.
 // RACEDAY.3 — says why a Next Up row has no Start button. Without it the row
 // reads as a rendering bug rather than "this entry needs sorting out".
 function BlockedChip({ status }) {
   return (
-    <View className="self-start rounded-full px-2 py-0.5 mb-1 ml-1.5 bg-rose-500/15">
-      <Text className="text-[11px] font-semibold text-rose-700">{blockedStatusLabel(status)}</Text>
+    <View className="self-start rounded-full px-2 py-0.5 mb-1 ml-1.5 bg-tone-rose">
+      <Text className="text-[13px] font-semibold text-tone-rose-ink">{blockedStatusLabel(status)}</Text>
     </View>
   )
 }
@@ -513,8 +515,8 @@ function BlockedChip({ status }) {
 function WaveChip({ label }) {
   const missing = !label
   return (
-    <View className={`self-start rounded-full px-2 py-0.5 mb-1 ${missing ? 'bg-amber-500/15' : 'bg-slate-500/10'}`}>
-      <Text className={`text-[11px] font-semibold ${missing ? 'text-amber-700' : 'text-slate-700'}`}>
+    <View className={`self-start rounded-full px-2 py-0.5 mb-1 ${missing ? 'bg-tone-apricot' : 'bg-tone-neutral'}`}>
+      <Text className={`text-[13px] font-semibold ${missing ? 'text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
         {missing ? 'No wave' : label}
       </Text>
     </View>
@@ -522,11 +524,11 @@ function WaveChip({ label }) {
 }
 
 const BTN_TONE = {
-  green: 'bg-green-600',
-  blue: 'bg-blue-600',
-  slate: 'bg-slate-500/15 border border-slate-400/40',
+  green: 'bg-un1t-accent',
+  blue: 'bg-un1t-menu',
+  slate: 'bg-tone-neutral border border-un1t-border',
 }
-const BTN_TEXT = { green: 'text-white', blue: 'text-white', slate: 'text-slate-700' }
+const BTN_TEXT = { green: 'text-white', blue: 'text-white', slate: 'text-un1t-subtle' }
 
 // Row anatomy (RACEDAY.1):
 //     [ 10:30 ]                   wave chip — first thing read
@@ -545,7 +547,7 @@ function RaceRow({ rank, name, members, waveLabel, blockedStatus, time, timeTone
     <View className="bg-white border border-un1t-border rounded-2xl p-3.5 mb-2 flex-row items-center">
       {rank ? (
         <View className="w-7 h-7 rounded-full bg-un1t-bg items-center justify-center mr-3">
-          <Text className="text-xs font-bold text-un1t-text">{rank}</Text>
+          <Text className="text-[13px] font-bold text-un1t-text">{rank}</Text>
         </View>
       ) : null}
       <View className="flex-1">
@@ -555,7 +557,7 @@ function RaceRow({ rank, name, members, waveLabel, blockedStatus, time, timeTone
         </View>
         <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{name || 'Team'}</Text>
         {showNames ? (
-          <Text className="text-xs text-un1t-subtle mt-0.5" numberOfLines={2}>{names.join(DOT)}</Text>
+          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{names.join(DOT)}</Text>
         ) : null}
       </View>
       {time ? (
@@ -568,8 +570,8 @@ function RaceRow({ rank, name, members, waveLabel, blockedStatus, time, timeTone
           className={`px-4 py-2.5 rounded-xl items-center flex-row justify-center min-w-[84px] active:opacity-80 ${BTN_TONE[action.tone]}`}
         >
           {busy
-            ? <ActivityIndicator color={action.tone === 'slate' ? '#475569' : '#FFFFFF'} />
-            : <Ionicons name={action.icon} size={15} color={action.tone === 'slate' ? '#475569' : '#FFFFFF'} />}
+            ? <ActivityIndicator color={action.tone === 'slate' ? colors.subtle : colors.bg} />
+            : <Ionicons name={action.icon} size={15} color={action.tone === 'slate' ? colors.subtle : colors.bg} />}
           <Text className={`text-sm font-semibold ml-1.5 ${BTN_TEXT[action.tone]}`}>{action.label}</Text>
         </Pressable>
       ) : null}

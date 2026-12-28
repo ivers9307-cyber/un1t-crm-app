@@ -16,8 +16,9 @@
 
 import { useState, useCallback } from 'react'
 import {
-  View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator,
+  View, ScrollView, Pressable, RefreshControl, ActivityIndicator,
 } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -25,6 +26,7 @@ import { canMobile } from '../../../lib/permissions'
 import { listCardReceipts, formatSubmittedAt } from '../../../lib/card-receipts-api'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TabletConstrained from '../../../components/TabletConstrained'
+import { colors } from '../../../lib/colors'
 
 export default function CardReceiptsList() {
   const router = useRouter()
@@ -72,9 +74,9 @@ export default function CardReceiptsList() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Ionicons name="card-outline" size={32} color="#64748B" />
+          <Ionicons name="card-outline" size={32} color={colors.subtle} />
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">
             Company-card receipts aren&rsquo;t enabled for you at {activeLocation?.name || 'this studio'}.
           </Text>
         </View>
@@ -85,7 +87,7 @@ export default function CardReceiptsList() {
           <TabletConstrained className="flex-1">
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: 96 }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#94A3B8" />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
           >
             <Text className="text-2xl font-bold text-un1t-text mb-1">My receipts</Text>
             <Text className="text-sm text-un1t-subtle mb-5">
@@ -95,15 +97,15 @@ export default function CardReceiptsList() {
 
             {loading ? (
               <View className="py-16 items-center">
-                <ActivityIndicator color="#94A3B8" />
+                <ActivityIndicator color={colors.subtle} />
               </View>
             ) : error ? (
-              <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-4">
-                <Text className="text-sm text-red-700">{error}</Text>
+              <View className="bg-tone-rose border border-tone-rose rounded-xl p-4">
+                <Text className="text-sm text-tone-rose-ink">{error}</Text>
               </View>
             ) : receipts.length === 0 ? (
               <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-8 items-center">
-                <Ionicons name="card-outline" size={32} color="#64748B" />
+                <Ionicons name="card-outline" size={32} color={colors.subtle} />
                 <Text className="text-sm text-un1t-subtle mt-2 text-center">
                   No card receipts yet. Tap + to snap your first.
                 </Text>
@@ -120,7 +122,7 @@ export default function CardReceiptsList() {
                       {formatSubmittedAt(r.submitted_at)}
                     </Text>
                     {r.card_last4 ? (
-                      <Text className="text-xs text-un1t-subtle">••{r.card_last4}</Text>
+                      <Text className="text-[13px] text-un1t-subtle">••{r.card_last4}</Text>
                     ) : null}
                   </View>
                   {r.notes ? (
@@ -128,9 +130,9 @@ export default function CardReceiptsList() {
                       {r.notes}
                     </Text>
                   ) : null}
-                  <View className="px-2 py-0.5 rounded-full flex-row items-center self-start bg-amber-500/20">
-                    <Ionicons name="time-outline" size={11} color="#D97706" />
-                    <Text className="text-[11px] uppercase font-medium ml-1 text-amber-700">
+                  <View className="px-2 py-0.5 rounded-full flex-row items-center self-start bg-tone-apricot">
+                    <Ionicons name="time-outline" size={11} color={colors.tone.apricot.ink} />
+                    <Text className="text-[13px] font-medium ml-1 text-tone-apricot-ink">
                       With accounts
                     </Text>
                   </View>
@@ -143,12 +145,12 @@ export default function CardReceiptsList() {
           {/* Floating "new receipt" button */}
           <Pressable
             onPress={() => router.push('/card-receipts/new')}
-            className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-blue-600 items-center justify-center shadow-lg active:opacity-80"
-            style={{ shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
+            className="absolute bottom-6 right-6 w-14 h-14 rounded-full bg-un1t-accent items-center justify-center shadow-lg active:opacity-80"
+            style={{ shadowColor: colors.text, shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
             accessibilityRole="button"
             accessibilityLabel="Capture a new card receipt"
           >
-            <Ionicons name="add" size={28} color="#FFFFFF" />
+            <Ionicons name="add" size={28} color={colors.bg} />
           </Pressable>
         </>
       )}

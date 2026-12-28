@@ -16,9 +16,9 @@ import {
 import { filterAssignableCoaches } from './schedule-manage'
 
 export const CANDIDATE_TONE_CLASS = Object.freeze({
-  good: 'text-emerald-700',
-  warn: 'text-amber-700',
-  bad: 'text-red-700',
+  good: 'text-tone-mint-ink',
+  warn: 'text-tone-apricot-ink',
+  bad: 'text-tone-rose-ink',
   muted: 'text-un1t-subtle',
 })
 

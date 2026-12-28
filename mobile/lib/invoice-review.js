@@ -12,12 +12,13 @@
 import { contractorInvoiceLifecycle } from 'shared/contractor-invoice-review'
 import { DEFAULT_TZ } from 'shared/zoned-time'
 import { studioDateLabel } from './studio-zone'
+import { colors } from './colors.js'
 
 const TONE_STYLE = {
-  green: { tint: '#059669', bg: 'bg-green-500/20', text: 'text-green-700' },
-  amber: { tint: '#D97706', bg: 'bg-amber-500/20', text: 'text-amber-700' },
-  red:   { tint: '#DC2626', bg: 'bg-red-500/20',   text: 'text-red-700' },
-  slate: { tint: '#64748B', bg: 'bg-slate-500/20', text: 'text-slate-700' },
+  green: { tint: colors.accent, bg: 'bg-tone-mint', text: 'text-tone-mint-ink' },
+  amber: { tint: colors.tone.apricot.ink, bg: 'bg-tone-apricot', text: 'text-tone-apricot-ink' },
+  red:   { tint: colors.danger, bg: 'bg-tone-rose',   text: 'text-tone-rose-ink' },
+  slate: { tint: colors.subtle, bg: 'bg-tone-neutral', text: 'text-un1t-subtle' },
 }
 
 const KEY_ICON = {

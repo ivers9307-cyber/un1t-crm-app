@@ -1,8 +1,10 @@
 // mobile/components/ChoiceCard.jsx
 // Extracted from the Studio hub (HOME-LOC.6) — now shared by the hub, the
 // new Home tiles, and the manual controls launcher.
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
+import { colors } from '../lib/colors'
 
 export default function ChoiceCard({ icon, tint, title, subtitle, onPress }) {
   return (
@@ -19,7 +21,7 @@ export default function ChoiceCard({ icon, tint, title, subtitle, onPress }) {
         <Text className="text-base font-semibold text-un1t-text">{title}</Text>
         <Text className="text-sm text-un1t-subtle mt-0.5">{subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>
   )
 }

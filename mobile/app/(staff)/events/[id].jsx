@@ -20,7 +20,8 @@
 // and a failure hides the raffle link, never the screen. Only the one fact
 // (open or not) is kept in state.
 import { useState, useCallback } from 'react'
-import { View, Text, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
+import { Text } from '../../../components/ui/Text'
 import Constants from 'expo-constants'
 import { useLocalSearchParams, useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -35,12 +36,13 @@ import EventSalesCard from '../../../components/EventSalesCard'
 import { eventDateLabel, eventKindBadgeClasses } from '../../../lib/events-api'
 import { eventKindLabel, isRaceKind } from 'shared/events'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { colors } from '../../../lib/colors'
 
 function MetaRow({ icon, children }) {
   if (!children) return null
   return (
     <View className="flex-row items-center mb-2">
-      <Ionicons name={icon} size={15} color="#64748B" />
+      <Ionicons name={icon} size={15} color={colors.subtle} />
       <Text className="text-sm text-un1t-text ml-2">{children}</Text>
     </View>
   )
@@ -123,25 +125,25 @@ export default function EventDetail() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-xs text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
+          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
         </View>
       ) : loading && !data ? (
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color="#94A3B8" /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
       ) : error && !data ? (
         <View className="flex-1 items-center justify-center p-6">
-          <Text className="text-sm text-red-700 text-center">{error}</Text>
-          <Pressable onPress={() => router.back()} className="mt-4"><Text className="text-sm text-blue-600">Back</Text></Pressable>
+          <Text className="text-sm text-tone-rose-ink text-center">{error}</Text>
+          <Pressable onPress={() => router.back()} className="mt-4"><Text className="text-sm text-un1t-accent-hover">Back</Text></Pressable>
         </View>
       ) : event ? (
         <ScrollView
           contentContainerClassName="px-4 py-4 pb-12"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#111827" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
         >
           {/* Header: name + kind badge */}
           <View className="flex-row items-center mb-4">
             <Text className="text-xl font-bold text-un1t-text flex-1" numberOfLines={2}>{event.name}</Text>
             <View className={`px-2.5 py-1 rounded-full ml-2 ${badge.bg}`}>
-              <Text className={`text-[11px] uppercase tracking-wider ${badge.text}`}>{eventKindLabel(event.kind)}</Text>
+              <Text className={`text-[13px] ${badge.text}`}>{eventKindLabel(event.kind)}</Text>
             </View>
           </View>
 
@@ -160,15 +162,15 @@ export default function EventDetail() {
             </MetaRow>
             {event.slug ? (
               <Pressable onPress={openPublicPage} className="flex-row items-center mt-1 active:opacity-60">
-                <Ionicons name="open-outline" size={15} color="#2563EB" />
-                <Text className="text-sm text-blue-600 ml-2">Public signup page</Text>
+                <Ionicons name="open-outline" size={15} color={colors.accent} />
+                <Text className="text-sm text-un1t-accent-hover ml-2">Public signup page</Text>
               </Pressable>
             ) : null}
           </View>
 
           {/* Live attendance */}
           <View className="bg-white border border-un1t-border rounded-2xl p-4 mb-4">
-            <Text className="text-[11px] uppercase tracking-wider text-un1t-subtle mb-1">Checked in</Text>
+            <Text className="text-[13px] text-un1t-subtle mb-1">Checked in</Text>
             {counts && counts.expected > 0 ? (
               <Text className="text-2xl font-bold text-un1t-text">{counts.present} <Text className="text-base font-normal text-un1t-subtle">/ {counts.expected} people</Text></Text>
             ) : (
@@ -181,9 +183,9 @@ export default function EventDetail() {
           {/* Actions */}
           <Pressable
             onPress={() => router.push(`/races/checkin/${id}`)}
-            className="bg-blue-600 rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:opacity-80"
+            className="bg-un1t-accent rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:opacity-80"
           >
-            <Ionicons name="checkmark-done-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="checkmark-done-outline" size={18} color={colors.bg} />
             <Text className="text-base font-semibold text-white ml-2">Attendees & check in</Text>
           </Pressable>
 
@@ -192,7 +194,7 @@ export default function EventDetail() {
             accessibilityRole="button"
             className="border border-un1t-border rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
           >
-            <Ionicons name="list-outline" size={18} color="#111827" />
+            <Ionicons name="list-outline" size={18} color={colors.text} />
             <Text className="text-base font-semibold text-un1t-text ml-2">{canManage ? 'Entries: move or cancel' : 'Entries'}</Text>
           </Pressable>
 
@@ -205,7 +207,7 @@ export default function EventDetail() {
               accessibilityRole="button"
               className="border border-un1t-border rounded-2xl py-3.5 items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
             >
-              <Ionicons name="person-add-outline" size={18} color="#111827" />
+              <Ionicons name="person-add-outline" size={18} color={colors.text} />
               <Text className="text-base font-semibold text-un1t-text ml-2">{typeof solos === 'number' ? solosHeading(solos) : 'Solo entrants looking for a team'}</Text>
             </Pressable>
           ) : null}
@@ -216,7 +218,7 @@ export default function EventDetail() {
               accessibilityRole="button"
               className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
             >
-              <Ionicons name="qr-code-outline" size={18} color="#111827" />
+              <Ionicons name="qr-code-outline" size={18} color={colors.text} />
               <Text className="text-base font-semibold text-un1t-text ml-2">{WALK_UP_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
@@ -229,7 +231,7 @@ export default function EventDetail() {
               accessibilityRole="button"
               className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
             >
-              <Ionicons name="hourglass-outline" size={18} color="#111827" />
+              <Ionicons name="hourglass-outline" size={18} color={colors.text} />
               <Text className="text-base font-semibold text-un1t-text ml-2">{WAITLIST_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
@@ -241,7 +243,7 @@ export default function EventDetail() {
               accessibilityRole="button"
               className="border border-un1t-border rounded-2xl py-3.5 min-h-[48px] items-center flex-row justify-center mb-2 active:bg-un1t-border/40"
             >
-              <Ionicons name="ticket-outline" size={18} color="#111827" />
+              <Ionicons name="ticket-outline" size={18} color={colors.text} />
               <Text className="text-base font-semibold text-un1t-text ml-2">{RAFFLE_LINK_LABEL}</Text>
             </Pressable>
           ) : null}
@@ -251,7 +253,7 @@ export default function EventDetail() {
               onPress={() => router.push(`/races/${id}`)}
               className="border border-un1t-border rounded-2xl py-3.5 items-center flex-row justify-center active:bg-un1t-border/40"
             >
-              <Ionicons name="flag-outline" size={18} color="#111827" />
+              <Ionicons name="flag-outline" size={18} color={colors.text} />
               <Text className="text-base font-semibold text-un1t-text ml-2">Race-day control</Text>
             </Pressable>
           )}
