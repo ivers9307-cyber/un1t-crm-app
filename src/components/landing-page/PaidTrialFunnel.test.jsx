@@ -297,7 +297,7 @@ describe('TRIALSTUDIO.10 / CLASSFIRST.1 — PaidTrialFunnel', () => {
     pollClass = { name: 'RALLY', day_label: 'Wed, 7 Jan', time: '18:00' }
     const hatch = { ...HATCH, block: { ...HATCH.block, done_title: 'Welcome to Hatch', pending_body: 'Hang tight, un1t.online will email your receipt.' } }
     render(<PaidTrialFunnel studios={[STILLORGAN, hatch]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} />)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.getByText('Hang tight, un1t.online will email your receipt.')).toBeTruthy()
 
     // 40 polls: the first at 300ms, then every 3s. A resume never asks for the class list.
@@ -307,7 +307,7 @@ describe('TRIALSTUDIO.10 / CLASSFIRST.1 — PaidTrialFunnel', () => {
     expect(fetchMock).toHaveBeenLastCalledWith(`/api/public/trial-purchases/${PURCHASE_ID}`, { cache: 'no-store' })
     expect(screen.getByText('Almost there')).toBeTruthy()
     expect(screen.getByText('Hang tight, un1t.online will email your receipt.')).toBeTruthy()
-    expect(screen.queryByText('Confirming your payment')).toBeNull()
+    expect(screen.queryByText('Loading your booking')).toBeNull()
     expect(screen.queryByText(/Your first class/)).toBeNull() // not before the trial is theirs
     expect(fbq).not.toHaveBeenCalled()
 
@@ -327,7 +327,7 @@ describe('TRIALSTUDIO.10 / CLASSFIRST.1 — PaidTrialFunnel', () => {
     vi.stubGlobal('fbq', fbq)
     pollState = 'paid'
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} resumePurchaseId={PURCHASE_ID} />)
-    expect(screen.getByText('One moment while we check with the bank.')).toBeTruthy()
+    expect(screen.getByText('One moment please.')).toBeTruthy()
     await advance(300)
     expect(screen.getByText('Payment received')).toBeTruthy()
     await advance(3000) // still paid on the done screen
@@ -725,7 +725,7 @@ describe('TRIALLEAK.1 — persist, resume, fail back', () => {
     vi.useFakeTimers()
     pollData = { resumable: true, checkout: { provider: 'revolut', token: 'tok-resume', url: null }, product_name: 'The 14 Day Reset' }
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} resumePurchaseId={PURCHASE_ID} />)
-    expect(screen.getByText('One moment while we check with the bank.')).toBeTruthy()
+    expect(screen.getByText('One moment please.')).toBeTruthy()
     await advance(300) // the first poll: the money may be on its way
     expect(screen.queryByTestId('checkout')).toBeNull()
     await advance(3000) // the second: still unpaid
@@ -768,9 +768,9 @@ describe('TRIALLEAK.1 — persist, resume, fail back', () => {
     pollData = { resumable: false, checkout: { provider: 'revolut', token: 'tok', url: null } }
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} resumePurchaseId={PURCHASE_ID} />)
     await advance(300 + 3000 * 38)
-    expect(screen.getByText('One moment while we check with the bank.')).toBeTruthy()
+    expect(screen.getByText('One moment please.')).toBeTruthy()
     await advance(3000)
-    expect(screen.queryByText('One moment while we check with the bank.')).toBeNull()
+    expect(screen.queryByText('One moment please.')).toBeNull()
     expect(screen.getByRole('alert').textContent).toBe('We have not received a payment for that checkout. If you did pay, your confirmation email is on its way; otherwise please try again.')
     expect(screen.getByRole('heading', { name: 'Pick your first class' })).toBeTruthy()
     const polled = pollCalls().length
@@ -785,7 +785,7 @@ describe('TRIALLEAK.1 — persist, resume, fail back', () => {
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
     await advance(300 + 3000 * 3)
     expect(screen.queryByTestId('checkout')).toBeNull()
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
   })
 
   it('a cancelled Hatch checkout comes back to one step from payment, the class it kept shown; "different details" opens the filled form (HATCHTRACK.1)', async () => {
@@ -895,7 +895,7 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     pollData = { retryable: true }
     window.history.replaceState(null, '', `/trial?studio=hatch&purchase=${PURCHASE_ID}&utm_source=crm&utm_medium=email&utm_campaign=trial-abandoned`)
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     await advance(400)
     expect(screen.getByRole('button', { name: /Continue to payment · €39/ })).toBeTruthy()
     const note = screen.getByRole('status').textContent
@@ -912,7 +912,7 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     window.history.replaceState(null, '', `/trial?purchase=${PURCHASE_ID}&studio=hatch&paid=1`)
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
     await advance(10_000)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).toBeNull()
     await advance(41 * 3000)
     expect(screen.getByText('Almost there')).toBeTruthy()
@@ -984,7 +984,7 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     await advance(0)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue to payment/ })) })
     await advance(0)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).toBeNull()
     expect(assign).not.toHaveBeenCalled()
     // Still retryable by the status route's cheaper look: it must not bounce back to the button.
@@ -1002,7 +1002,7 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     await advance(0)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue to payment/ })) })
     await advance(0)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toMatch(/could not check your payment just now.*try again in a minute/)
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).toBeNull()
     expect(assign).not.toHaveBeenCalled()
@@ -1014,7 +1014,7 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     window.history.replaceState(null, '', `/trial?purchase=${PURCHASE_ID}&studio=hatch`)
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
     await advance(10_000)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).toBeNull()
     await advance(41 * 3000)
     expect(screen.getByText('Almost there')).toBeTruthy()
@@ -1027,7 +1027,7 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     window.sessionStorage.setItem('trial_checkout_draft', JSON.stringify({ studioKey: 'hatch', form: { first_name: 'Sam', last_name: 'Byrne', email: 'sam@example.com', phone: '0871234567', consent: true }, chosen: null }))
     render(<PaidTrialFunnel studios={[HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} cancelled hatchTerms={HATCH_TERMS} />)
     await advance(0)
-    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).toBeNull()
     expect(screen.queryByPlaceholderText('First name')).toBeNull()
   })
