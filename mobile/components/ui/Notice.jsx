@@ -18,7 +18,7 @@ export default function Notice({ tone = 'neutral', title, children, onAction, ac
   const bg = tagClasses(tone).box.split(' ').pop()
   return (
     <View className={`rounded-2xl p-4 ${bg} ${className}`.trim()} accessibilityRole={tone === 'rose' ? 'alert' : undefined}>
-      {title ? <Text className={`text-base font-semibold ${ink}`}>{title}</Text> : null}
+      {title ? <Text className={`text-row font-semibold ${ink}`}>{title}</Text> : null}
       {children ? <Text className={`text-[15px] leading-[21px] ${title ? 'mt-1' : ''} ${ink}`}>{children}</Text> : null}
       {onAction && actionLabel ? <Button label={actionLabel} variant="secondary" size="sm" onPress={onAction} className="mt-3 self-start" style={{ backgroundColor: colors.bg }} /> : null}
     </View>

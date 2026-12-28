@@ -57,7 +57,7 @@ export default function CoachPickerSheet({
                     className="flex-row items-center gap-3 min-h-[56px] py-3 border-b border-un1t-border active:bg-un1t-surface">
                     <Avatar name={c.full_name} size={40} />
                     <View className="flex-1">
-                      <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>{c.full_name}</Text>
+                      <Text className="text-row font-medium text-un1t-text" numberOfLines={2}>{c.full_name}</Text>
                       {c.reason ? (
                         <Text className={`text-[15px] mt-0.5 ${CANDIDATE_TONE_CLASS[c.tone] || CANDIDATE_TONE_CLASS.muted}`} numberOfLines={2}>{c.reason}</Text>
                       ) : null}

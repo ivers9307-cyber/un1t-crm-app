@@ -106,7 +106,7 @@ export default function HyroxList() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         ListHeaderComponent={
           <View className="mb-1">
-            <Text className="text-base font-semibold text-un1t-text">{block.title || 'Active block'}</Text>
+            <Text className="text-row font-semibold text-un1t-text">{block.title || 'Active block'}</Text>
             <Text className="text-[15px] text-un1t-subtle mt-0.5">{block.weeks} weeks · {block.sessions_per_week}/week · starts {dateOnlyLabel(block.starts_on)}</Text>
           </View>
         }

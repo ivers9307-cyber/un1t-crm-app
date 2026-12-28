@@ -7,7 +7,7 @@ import { colors } from '../../lib/colors'
 export default function SheetHeader({ title, onClose, disabled = false }) {
   return (
     <View className="flex-row items-center justify-between gap-3 mb-1">
-      <Text className="flex-1 text-lg font-semibold text-un1t-text" accessibilityRole="header">{title}</Text>
+      <Text className="flex-1 text-section font-semibold text-un1t-text" accessibilityRole="header">{title}</Text>
       <Pressable
         onPress={onClose}
         disabled={disabled}

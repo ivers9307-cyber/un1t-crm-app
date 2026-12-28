@@ -100,14 +100,14 @@ function DealRow({ deal, onPress }) {
     >
       <Avatar name={name} />
       <View className="flex-1">
-        <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{deal.title}</Text>
+        <Text className="text-row font-semibold text-un1t-text" numberOfLines={2}>{deal.title}</Text>
         {/* A card is usually titled with the person's name: say it once. */}
         <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={1}>
           {[name === deal.title ? null : name, sub].filter(Boolean).join(' · ')}
         </Text>
       </View>
       {deal.value > 0 && (
-        <Text className="text-base font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>€{deal.value}</Text>
+        <Text className="text-row font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>€{deal.value}</Text>
       )}
       <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
     </Pressable>

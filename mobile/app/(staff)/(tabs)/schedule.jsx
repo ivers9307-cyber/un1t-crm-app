@@ -86,7 +86,7 @@ function WeekStrip({ anchor, selected, onSelect, byDate }) {
             <Text maxFontSizeMultiplier={1.4} className={`text-[13px] font-medium ${isSel ? 'text-white' : 'text-un1t-subtle'}`}>
               {DAY_LABELS[i]}
             </Text>
-            <Text maxFontSizeMultiplier={1.6} className={`text-lg font-semibold ${isSel ? 'text-white' : 'text-un1t-text'}`}>
+            <Text maxFontSizeMultiplier={1.6} className={`text-section font-semibold ${isSel ? 'text-white' : 'text-un1t-text'}`}>
               {d.getDate()}
             </Text>
             {/* Always there, so the days keep one height. */}
@@ -178,7 +178,7 @@ function WeekGridView({ anchor, shiftsByDate, timeOff, todayIso, canAdjust, open
               <Text className={`text-[13px] font-medium ${isToday ? 'text-white' : 'text-un1t-subtle'}`}>
                 {DAY_LABELS[i]}
               </Text>
-              <Text className={`text-lg font-semibold ${isToday ? 'text-white' : 'text-un1t-text'}`}>
+              <Text className={`text-section font-semibold ${isToday ? 'text-white' : 'text-un1t-text'}`}>
                 {d.getDate()}
               </Text>
             </View>
@@ -260,7 +260,7 @@ function ShiftRow({ shift, onPress, onLongPress, onSwap, nowMs, arrivalStale }) 
     >
       <View className="flex-row items-start gap-3">
         <View className="flex-1">
-          <Text className="text-lg font-semibold text-un1t-text">
+          <Text className="text-section font-semibold text-un1t-text">
             {tpl?.name || 'Shift'}
           </Text>
           <Text className="text-[15px] text-un1t-text">
@@ -638,7 +638,7 @@ export default function Schedule() {
             accessibilityHint="Goes back to this week"
             className="min-h-[44px] flex-1 items-center justify-center rounded-[10px] active:bg-un1t-surface"
           >
-            <Text className="text-base font-semibold text-un1t-text text-center">
+            <Text className="text-row font-semibold text-un1t-text text-center">
               {shortDate(anchor)} – {shortDate(addDays(anchor, 6))}
             </Text>
           </Pressable>
@@ -721,7 +721,7 @@ export default function Schedule() {
           <>
             {todaysLeave.map(t => (
               <View key={t.id} className="bg-tone-apricot rounded-2xl p-4 mb-3">
-                <Text className="text-base font-semibold text-tone-apricot-ink">
+                <Text className="text-row font-semibold text-tone-apricot-ink">
                   {timeOffLeaveLabel(t.type)}
                   {t.expired ? ' · expired' : t.status === 'pending' ? ' · pending' : ''}
                 </Text>
@@ -907,7 +907,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
                 placeholderTextColor={colors.subtle}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
-                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
               />
             </View>
             <View className="flex-1">
@@ -920,7 +920,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
                 placeholderTextColor={colors.subtle}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
-                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
               />
             </View>
           </View>
@@ -933,7 +933,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
             placeholder="e.g. left early, sick"
             placeholderTextColor={colors.subtle}
             maxLength={200}
-            className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text mb-4"
+            className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text mb-4"
           />
 
           {error && (

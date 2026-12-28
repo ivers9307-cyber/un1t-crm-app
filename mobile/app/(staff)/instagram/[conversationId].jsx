@@ -268,7 +268,7 @@ export default function InstagramConversation() {
               placeholder="Message…"
               placeholderTextColor={colors.subtle}
               accessibilityLabel="Message"
-              className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-base text-un1t-text max-h-32"
+              className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-row text-un1t-text max-h-32"
               textAlignVertical="top"
             />
             <Pressable

@@ -103,7 +103,7 @@ function BookingRow({ b, studioName }) {
   return (
     <View className="flex-row items-center justify-between gap-3 border-t border-un1t-border py-3">
       <View className="min-w-0 flex-1">
-        <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>
+        <Text className="text-row font-medium text-un1t-text" numberOfLines={2}>
           {b.event_type?.name || 'Event'}
         </Text>
         <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
@@ -157,7 +157,7 @@ function WhatsAppThreadRow({ conversation, studioName, onPress }) {
     >
       <Ionicons name="logo-whatsapp" size={22} color={colors.accent} />
       <View className="min-w-0 flex-1">
-        <Text className="text-base text-un1t-text" numberOfLines={1}>
+        <Text className="text-row text-un1t-text" numberOfLines={1}>
           {conversation.last_message_direction === 'outbound' ? 'You: ' : ''}
           {conversation.last_message_preview || 'No messages yet'}
         </Text>

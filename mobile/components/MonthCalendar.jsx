@@ -110,7 +110,7 @@ export default function MonthCalendar({ startDate, endDate, minDate, maxDate, on
             color={canGoPrev ? colors.text : colors.border}
           />
         </Pressable>
-        <Text className="flex-1 text-base font-semibold text-un1t-text text-center">
+        <Text className="flex-1 text-row font-semibold text-un1t-text text-center">
           {monthLabel(monthStartIso)}
         </Text>
         <Pressable

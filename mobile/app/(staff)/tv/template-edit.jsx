@@ -41,7 +41,7 @@ const VALIGNS = [
   { value: 'top', label: 'Top' }, { value: 'middle', label: 'Middle' }, { value: 'bottom', label: 'Bottom' },
 ]
 const FIELD_LABEL = 'text-[15px] font-medium text-un1t-text mb-1.5'
-const FIELD = 'min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text'
+const FIELD = 'min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text'
 
 export default function TemplateEditScreen() {
   const params = useLocalSearchParams()
@@ -144,7 +144,7 @@ export default function TemplateEditScreen() {
   if (!allowed) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-base text-un1t-subtle text-center">TV displays aren&apos;t enabled for your role here.</Text>
+        <Text className="text-row text-un1t-subtle text-center">TV displays aren&apos;t enabled for your role here.</Text>
       </View>
     )
   }
@@ -290,7 +290,7 @@ function ZoneEditor({ zone, onChange, onRemove }) {
         className="min-h-[44px] flex-row items-center"
       >
         <Ionicons name={zone.uppercase ? 'checkbox' : 'square-outline'} size={24} color={zone.uppercase ? colors.accent : colors.subtle} />
-        <Text className="text-base text-un1t-text ml-2">Capital letters</Text>
+        <Text className="text-row text-un1t-text ml-2">Capital letters</Text>
       </Pressable>
     </View>
   )

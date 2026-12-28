@@ -40,8 +40,8 @@ import { normaliseBlocks, imageState, blockedImageCount, linkLabel } from '../..
 import { colors } from '../../lib/colors'
 
 const HEADING_SIZE = {
-  1: 'text-[19px]', 2: 'text-[17px]', 3: 'text-[16px]',
-  4: 'text-[15px]', 5: 'text-[14px]', 6: 'text-[13px]',
+  1: 'text-[19px]', 2: 'text-[18px]', 3: 'text-[16px]',
+  4: 'text-[16px]', 5: 'text-[15px]', 6: 'text-[13px]',
 }
 
 /**

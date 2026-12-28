@@ -92,7 +92,7 @@ export default function TodayChecklistCard() {
 
       <View className="flex-row items-center justify-between">
         <View className="min-w-0 flex-1">
-          <Text className="text-base font-semibold text-un1t-text">
+          <Text className="text-row font-semibold text-un1t-text">
             {done} / {total} done
           </Text>
           <Text className="text-[15px] text-un1t-subtle mt-0.5">

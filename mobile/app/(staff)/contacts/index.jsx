@@ -45,7 +45,7 @@ export default function ContactsIndex() {
 
       {!canView ? (
         <View className="items-center px-6 py-16">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Contacts isn’t enabled for your account here.</Text>
         </View>
       ) : (
@@ -62,7 +62,7 @@ export default function ContactsIndex() {
                 autoCorrect={false}
                 returnKeyType="search"
                 accessibilityLabel="Search contacts"
-                className="min-h-[44px] flex-1 px-2 py-0 text-base text-un1t-text"
+                className="min-h-[44px] flex-1 px-2 py-0 text-[16px] text-un1t-text"
               />
               {query.length > 0 && (
                 <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-[44px] w-[44px] items-center justify-center">
@@ -94,7 +94,7 @@ export default function ContactsIndex() {
                     onPress={() => router.push(`/contacts/${c.id}`)}
                     className="px-4"
                     left={<Avatar name={contactDisplayName(c)} />}
-                    title={<Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{contactDisplayName(c)}</Text>}
+                    title={<Text className="text-row font-semibold text-un1t-text" numberOfLines={1}>{contactDisplayName(c)}</Text>}
                     detail={(c.phone || c.pipeline_stage_slug) ? (
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={1}>
                         {[c.phone, prettyStage(c.pipeline_stage_slug)].filter(Boolean).join(' · ')}

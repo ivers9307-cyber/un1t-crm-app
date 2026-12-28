@@ -11,11 +11,13 @@ import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
 import Constants from 'expo-constants'
 import { colors } from '../lib/colors'
+import { useStaffFontLoaded } from '../lib/staff-font'
 
 const API_BASE = Constants.expoConfig?.extra?.apiBaseUrl
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del']
 
 export default function StudioPinPad({ deviceToken, onSuccess }) {
+  const fontLoaded = useStaffFontLoaded()
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -59,10 +61,10 @@ export default function StudioPinPad({ deviceToken, onSuccess }) {
   }, [busy, submit])
 
   return (
-    <View className="absolute inset-0 items-center justify-center bg-un1t-menu px-6">
+    <View key={fontLoaded ? 'figtree' : 'system'} className="absolute inset-0 items-center justify-center bg-un1t-menu px-6">
       <StatusBar style="light" />
       <Text className="mb-1 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Enter your PIN</Text>
-      <Text className="mb-8 text-base text-un1t-menu-text">Tap in to use Repset</Text>
+      <Text className="mb-8 text-row text-un1t-menu-text">Tap in to use Repset</Text>
 
       <View className="mb-6 flex-row gap-4" accessible accessibilityLabel={`${pin.length} of 4 digits entered`}>
         {[0, 1, 2, 3].map(i => (
@@ -70,7 +72,7 @@ export default function StudioPinPad({ deviceToken, onSuccess }) {
         ))}
       </View>
 
-      {error ? <Text className="mb-4 text-center text-base font-medium text-tone-rose" accessibilityRole="alert">{error}</Text> : null}
+      {error ? <Text className="mb-4 text-center text-row font-medium text-tone-rose" accessibilityRole="alert">{error}</Text> : null}
 
       {busy ? (
         <ActivityIndicator color={colors.bg} accessibilityLabel="Checking your PIN" />

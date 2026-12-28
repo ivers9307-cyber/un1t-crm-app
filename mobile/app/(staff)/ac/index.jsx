@@ -53,7 +53,7 @@ export default function AcScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
         <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />

@@ -109,7 +109,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
           accessibilityLabel="Note (optional)"
           placeholder="e.g. waiting on the quote"
           placeholderTextColor={colors.subtle}
-          className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text mb-3"
+          className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text mb-3"
         />
         {presets.map(p => (
           <Button

@@ -134,7 +134,7 @@ export default function TimerScreen() {
   if (!allowed) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
         <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
@@ -183,7 +183,7 @@ export default function TimerScreen() {
         <>
           {suggestion && (
             <View className="bg-tone-mint rounded-2xl p-4">
-              <Text className="text-base font-semibold text-tone-mint-ink">
+              <Text className="text-row font-semibold text-tone-mint-ink">
                 {suggestion.className} is on now
               </Text>
               <Text className="text-[15px] text-tone-mint-ink mt-0.5">
@@ -210,7 +210,7 @@ export default function TimerScreen() {
               templates.map((t, i) => (
                 <View key={t.id} className={`flex-row items-center gap-3 py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
                   <View className="flex-1">
-                    <Text className="text-base font-medium text-un1t-text">{t.name}</Text>
+                    <Text className="text-row font-medium text-un1t-text">{t.name}</Text>
                     <Text className="text-[15px] text-un1t-subtle mt-0.5">{fmtClock((t.total_seconds || 0) * 1000)} total</Text>
                   </View>
                   <Button
@@ -242,7 +242,7 @@ export default function TimerScreen() {
                   className={`min-h-[52px] flex-row items-center gap-3 py-3 active:bg-un1t-surface ${i > 0 ? 'border-t border-un1t-border' : ''}`}
                 >
                   <Ionicons name={exists ? 'checkmark-circle' : 'add-circle-outline'} size={22} color={busy || exists ? colors.subtle : colors.accent} />
-                  <Text className={`flex-1 text-base ${busy || exists ? 'text-un1t-subtle' : 'text-un1t-text'}`}>{p.name}</Text>
+                  <Text className={`flex-1 text-row ${busy || exists ? 'text-un1t-subtle' : 'text-un1t-text'}`}>{p.name}</Text>
                   {exists ? <Tag>Added</Tag> : null}
                 </Pressable>
               )
@@ -278,7 +278,7 @@ function RunControl({ run, busy, onControl }) {
         style={{ borderColor: `${tint}66`, backgroundColor: `${tint}14` }}
       >
         <View className="flex-row items-center justify-between gap-3">
-          <Text className="text-base font-semibold text-un1t-text flex-1">{run.name || 'Class timer'}</Text>
+          <Text className="text-row font-semibold text-un1t-text flex-1">{run.name || 'Class timer'}</Text>
           {paused ? <Tag tone="apricot">Paused</Tag> : st.finished ? null : <Tag tone="mint">Running</Tag>}
         </View>
 
@@ -289,7 +289,7 @@ function RunControl({ run, busy, onControl }) {
           {st.finished ? 'Done' : fmtClock(st.segmentRemainingMs)}
         </Text>
         {!st.finished && (
-          <Text className="text-lg font-medium text-un1t-text mt-1">{st.currentStep?.label}</Text>
+          <Text className="text-section font-medium text-un1t-text mt-1">{st.currentStep?.label}</Text>
         )}
         <Text className="text-[15px] text-un1t-subtle mt-1.5">
           {st.roundCount ? `Round ${st.roundIndex}/${st.roundCount}  ·  ` : ''}

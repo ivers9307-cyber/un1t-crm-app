@@ -31,7 +31,7 @@ export default function StaffTopBlock({ title, detail = null, right = null, chil
       <View className="min-h-[44px] flex-row items-center gap-3">
         <View className="flex-1">
           <Text className="text-[28px] leading-[34px] font-semibold text-white" numberOfLines={2} accessibilityRole="header">{title}</Text>
-          {typeof detail === 'string' ? <Text className="mt-1 text-base text-un1t-menu-text">{detail}</Text> : detail}
+          {typeof detail === 'string' ? <Text className="mt-1 text-row text-un1t-menu-text">{detail}</Text> : detail}
         </View>
         {right}
         <IdentitySwitcher side="staff" onDark />

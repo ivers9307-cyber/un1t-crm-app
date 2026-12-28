@@ -187,7 +187,7 @@ export default function NewCardReceiptScreen() {
                   color={colors.accent}
                 />
                 <View className="flex-1 ml-3 py-3">
-                  <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
+                  <Text className="text-row font-medium text-un1t-text" numberOfLines={1}>
                     {file.name}
                   </Text>
                   <Text className="text-[13px] text-un1t-subtle mt-0.5">
@@ -218,7 +218,7 @@ export default function NewCardReceiptScreen() {
               placeholder="e.g. 4321"
               placeholderTextColor={colors.subtle}
               maxLength={4}
-              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[16px] text-un1t-text"
             />
           </Field>
 
@@ -232,7 +232,7 @@ export default function NewCardReceiptScreen() {
               maxLength={500}
               placeholder="Anything accounts should know"
               placeholderTextColor={colors.subtle}
-              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text"
               style={{ minHeight: 80, textAlignVertical: 'top' }}
             />
           </Field>

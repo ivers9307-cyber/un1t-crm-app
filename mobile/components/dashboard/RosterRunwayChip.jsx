@@ -26,7 +26,7 @@ export default function RosterRunwayChip({ runway }) {
       accessibilityRole="button"
       className={`rounded-2xl p-4 mb-3 active:opacity-80 ${tone.box}`}
     >
-      <Text className={`text-base font-semibold ${tone.title}`}>{chip.title}</Text>
+      <Text className={`text-row font-semibold ${tone.title}`}>{chip.title}</Text>
       <Text className={`text-[15px] mt-1 ${tone.title}`}>{chip.detail}</Text>
     </Pressable>
   )

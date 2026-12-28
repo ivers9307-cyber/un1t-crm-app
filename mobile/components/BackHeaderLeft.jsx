@@ -41,7 +41,7 @@ export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/' }) {
       className="min-h-[44px] flex-row items-center -ml-1"
     >
       <Ionicons name="chevron-back" size={26} color={colors.accent} />
-      <Text className="text-base font-medium text-un1t-accent">{label}</Text>
+      <Text className="text-row font-medium text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }

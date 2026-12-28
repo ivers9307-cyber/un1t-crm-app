@@ -50,7 +50,7 @@ function ItemRow({ item, checked, busy, onToggle, isLast }) {
         ) : null}
       </View>
       <Text
-        className={`flex-1 text-base ${
+        className={`flex-1 text-row ${
           checked ? 'text-un1t-subtle line-through' : 'text-un1t-text'
         }`}
       >
@@ -134,7 +134,7 @@ export default function TodayChecklistScreen() {
       >
         <View className="items-center py-16 px-6">
           <Ionicons name="checkmark-circle-outline" size={42} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Nothing for today</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3 mb-1">Nothing for today</Text>
           <Text className="text-[15px] text-un1t-subtle text-center">
             You don&apos;t have a checklist today. You may not be on shift, or your role may not have one for today.
           </Text>

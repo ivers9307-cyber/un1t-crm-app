@@ -59,7 +59,7 @@ export default function RacesList() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Race-day control is manager+ and only where races are enabled.</Text>
         </View>
       ) : (
@@ -76,7 +76,7 @@ export default function RacesList() {
           ) : races.length === 0 ? (
             <View className="py-16 items-center px-6">
               <Ionicons name="flag-outline" size={30} color={colors.subtle} />
-              <Text className="text-base font-semibold text-un1t-text mt-3">No races</Text>
+              <Text className="text-row font-semibold text-un1t-text mt-3">No races</Text>
               <Text className="text-[15px] text-un1t-subtle text-center mt-1">Races at {activeLocation?.name || 'this studio'} show up here. Create them on the web.</Text>
             </View>
           ) : (
@@ -90,7 +90,7 @@ export default function RacesList() {
                   title={race.name || 'Race'}
                   detail={(
                     <>
-                      <Text className="mt-0.5 text-[15px] text-un1t-subtle">{raceDateLabel(race.race_date)}</Text>
+                      {race.race_date ? <Text className="mt-0.5 text-[15px] text-un1t-subtle">{raceDateLabel(race.race_date)}</Text> : null}
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle">{teams} team{teams === 1 ? '' : 's'} · {completed} finished</Text>
                     </>
                   )}

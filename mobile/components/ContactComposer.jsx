@@ -121,7 +121,7 @@ export default function ContactComposer({ contactId, contactName, onSent, sendLo
               accessibilityLabel="WhatsApp message"
               placeholder={`Message ${contactName || 'the customer'} on WhatsApp…`}
               placeholderTextColor={colors.subtle}
-              className="min-h-[96px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+              className="min-h-[96px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-row text-un1t-text"
               textAlignVertical="top"
             />
             <Text className="mt-1 text-[13px] text-un1t-subtle">

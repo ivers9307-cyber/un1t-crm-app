@@ -55,7 +55,7 @@ function BookingRow({ booking, onPress }) {
     >
       <View className="flex-row items-start gap-3">
         <View className="flex-1">
-          <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>
+          <Text className="text-row font-semibold text-un1t-text" numberOfLines={2}>
             {customer}
           </Text>
           <View className="mt-0.5 flex-row items-center gap-2">
@@ -66,7 +66,7 @@ function BookingRow({ booking, onPress }) {
             </Text>
           </View>
         </View>
-        <Text className="text-base font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>
+        <Text className="text-row font-semibold text-un1t-text" style={{ fontVariant: ['tabular-nums'] }}>
           {formatBookingTime(booking.start_time)}
         </Text>
       </View>
@@ -178,7 +178,7 @@ export default function Bookings() {
         ) : bookings.length === 0 ? (
           <View className="py-16 items-center px-6">
             <Ionicons name="calendar-clear-outline" size={32} color={colors.subtle} />
-            <Text className="mt-3 text-center text-base font-semibold text-un1t-text">
+            <Text className="mt-3 text-center text-row font-semibold text-un1t-text">
               No bookings in the next 24 hours
             </Text>
             <Text className="mt-1 text-center text-[15px] text-un1t-subtle">

@@ -27,10 +27,12 @@ function EventRow({ event, first, onPress }) {
       title={event.name || 'Event'}
       detail={(
         <>
-          <Text className="mt-0.5 text-[15px] text-un1t-subtle">
-            {eventDateLabel(event.race_date)}
-            {event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
-          </Text>
+          {event.race_date ? (
+            <Text className="mt-0.5 text-[15px] text-un1t-subtle">
+              {eventDateLabel(event.race_date)}
+              {event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
+            </Text>
+          ) : null}
           <Text className="mt-0.5 text-[15px] text-un1t-subtle">{event.signup_summary}</Text>
         </>
       )}
@@ -84,7 +86,7 @@ export default function EventsList() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Events are only shown where they're enabled for you.</Text>
         </View>
       ) : (
@@ -101,7 +103,7 @@ export default function EventsList() {
           ) : events.length === 0 ? (
             <View className="py-16 items-center px-6">
               <Ionicons name="calendar-outline" size={30} color={colors.subtle} />
-              <Text className="text-base font-semibold text-un1t-text mt-3">No events</Text>
+              <Text className="text-row font-semibold text-un1t-text mt-3">No events</Text>
               <Text className="text-[15px] text-un1t-subtle text-center mt-1">Events at {activeLocation?.name || 'this studio'} show up here. Create them on the web.</Text>
             </View>
           ) : (

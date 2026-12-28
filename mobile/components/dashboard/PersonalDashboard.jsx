@@ -70,7 +70,7 @@ import DueInspectionsCard from './DueInspectionsCard'
 // the web Today feed). Self-contained: renders nothing when the
 // viewer has no queue permissions or nothing is pending.
 import NeedsAttentionCard from './NeedsAttentionCard'
-import { dateOnlyLabel } from '../../lib/studio-zone'
+import { dateOnlyLabel, studioDateLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
 import { chipClasses } from '../../lib/ui-styles'
 
@@ -137,7 +137,7 @@ function DayRow({ weekday, day, isLast, children }) {
         <Text className={`text-[13px] font-medium ${day.isToday ? 'text-un1t-accent-hover' : 'text-un1t-subtle'}`}>
           {weekday}
         </Text>
-        <Text className={`text-lg font-semibold ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`}>
+        <Text className={`text-section font-semibold ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`}>
           {day.dayNum}
         </Text>
       </View>
@@ -159,7 +159,7 @@ function ShiftLine({ shift: s, day, first, showLocation, onShiftPress }) {
       className={`min-h-[44px] flex-row items-center gap-3 ${first ? '' : 'mt-2'} active:opacity-60`}
     >
       <View className="flex-1">
-        <Text className={`text-base font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={2}>
+        <Text className={`text-row font-medium ${day.isPast ? 'text-un1t-subtle' : 'text-un1t-text'}`} numberOfLines={2}>
           {s.shift_templates?.name || 'Shift'}
         </Text>
         <Text className="text-[15px] text-un1t-subtle">
@@ -730,7 +730,7 @@ export default function PersonalDashboard({ refreshKey }) {
         className="min-h-[56px] flex-row items-center gap-3 rounded-2xl bg-un1t-surface px-4 py-3 mt-4 active:bg-un1t-control-hover"
       >
         <Ionicons name={requestEntry.rowIcon} size={22} color={colors.accent} />
-        <Text className="flex-1 text-base font-semibold text-un1t-text">{requestEntry.label}</Text>
+        <Text className="flex-1 text-row font-semibold text-un1t-text">{requestEntry.label}</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
       </Pressable>
 
@@ -945,7 +945,7 @@ export default function PersonalDashboard({ refreshKey }) {
             const when = swapShiftWhen(postedSwapShift(s))
             const subtitle = shiftName && when
               ? `${shiftName} · ${when}`
-              : `Posted ${new Date(s.created_at).toLocaleDateString()}`
+              : `Posted ${studioDateLabel(s.created_at, tz)}`
             const isLast = i === (myPostedSwaps || []).length - 1 && !(myPendingTimeOff || []).length
             // CT-P3b — reflect the real status. awaiting_approval = a coach has
             // taken it and it's with a manager; pending = still open.

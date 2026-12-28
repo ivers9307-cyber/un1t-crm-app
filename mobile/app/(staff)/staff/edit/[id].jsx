@@ -69,7 +69,7 @@ export default function StaffEdit() {
 
       {!canEdit ? (
         <View className="items-center px-6 py-16">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Editing staff is owner-only.</Text>
         </View>
       ) : loading || !initial ? (

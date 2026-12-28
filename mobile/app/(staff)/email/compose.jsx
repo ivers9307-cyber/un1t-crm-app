@@ -479,7 +479,7 @@ export default function ComposeEmail() {
               accessibilityState={{ disabled: sending || (sent && !error) }}
               className="min-h-[44px] justify-center"
             >
-              <Text className="text-base font-medium text-un1t-accent">Cancel</Text>
+              <Text className="text-row font-medium text-un1t-accent">Cancel</Text>
             </Pressable>
           ),
           // Grey until there is something to send.
@@ -516,7 +516,7 @@ export default function ComposeEmail() {
             <ActivityIndicator size="small" color={colors.accent} />
           ) : (
             <>
-              <Text className="text-base text-un1t-text flex-1" numberOfLines={1}>
+              <Text className="text-row text-un1t-text flex-1" numberOfLines={1}>
                 {mailbox ? mailboxDisplay(mailbox) : 'No email account'}
               </Text>
               {mailboxes.length > 1 ? (
@@ -543,7 +543,7 @@ export default function ComposeEmail() {
           onPress={() => toInputRef.current?.focus()}
           className="min-h-[52px] flex-row items-start px-4 py-1 border-b border-un1t-border"
         >
-          <Text className="text-[15px] text-un1t-subtle min-w-[64px] mt-3">To</Text>
+          <Text className="text-[15px] text-un1t-subtle min-w-[64px] mt-[14px]">To</Text>
           <View className="flex-1 flex-row flex-wrap items-center">
             {pills.map(p => (
               <Pressable
@@ -577,7 +577,7 @@ export default function ComposeEmail() {
               autoCorrect={false}
               keyboardType="email-address"
               accessibilityLabel="To"
-              className="flex-1 min-w-[120px] min-h-[44px] text-base text-un1t-text py-1"
+              className="flex-1 min-w-[120px] min-h-[44px] text-[16px] text-un1t-text py-1"
             />
           </View>
         </Pressable>
@@ -604,7 +604,7 @@ export default function ComposeEmail() {
                     </Text>
                   </View>
                   <View className="flex-1">
-                    <Text className="text-base font-medium text-un1t-text" numberOfLines={1}>
+                    <Text className="text-row font-medium text-un1t-text" numberOfLines={1}>
                       {contactDisplayName(c)}
                     </Text>
                     <Text className="text-[15px] text-un1t-subtle" numberOfLines={1}>{c.email}</Text>
@@ -626,7 +626,7 @@ export default function ComposeEmail() {
             placeholderTextColor={colors.subtle}
             maxLength={200}
             accessibilityLabel="Subject"
-            className="flex-1 min-h-[44px] text-base font-medium text-un1t-text py-1"
+            className="flex-1 min-h-[44px] text-[16px] font-medium text-un1t-text py-1"
           />
         </View>
 
@@ -640,7 +640,7 @@ export default function ComposeEmail() {
           maxLength={10000}
           textAlignVertical="top"
           accessibilityLabel="Message"
-          className="px-4 py-3 text-base text-un1t-text min-h-[160px]"
+          className="px-4 py-3 text-row text-un1t-text min-h-[160px]"
         />
       </ScrollView>
 
@@ -734,7 +734,7 @@ export default function ComposeEmail() {
       <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
         <Pressable className="flex-1 bg-black/50 justify-end" accessible={false} onPress={() => setPickerOpen(false)}>
           <View className="bg-un1t-bg rounded-t-[22px] px-4 pt-5" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-            <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">
+            <Text className="text-section font-semibold text-un1t-text mb-1" accessibilityRole="header">
               Send from
             </Text>
             {/* MAIL-ALLLOC.1 — grouped by studio when 2+ studios brought a
@@ -755,7 +755,7 @@ export default function ComposeEmail() {
                     className="min-h-[56px] flex-row items-center py-3 border-b border-un1t-border active:bg-un1t-surface"
                   >
                     <View className="flex-1">
-                      <Text className={`text-base text-un1t-text ${m.id === mailboxId ? 'font-semibold' : 'font-medium'}`}>
+                      <Text className={`text-row text-un1t-text ${m.id === mailboxId ? 'font-semibold' : 'font-medium'}`}>
                         {mailboxDisplay(m)}
                       </Text>
                       {m.label && m.address ? (
@@ -784,7 +784,7 @@ export default function ComposeEmail() {
         <View className="absolute left-0 right-0 top-0 bottom-0 items-center justify-center bg-black/20">
           <View className="flex-row items-center bg-un1t-menu rounded-2xl px-5 py-4">
             <Ionicons name="checkmark-circle" size={22} color={colors.bg} style={{ marginRight: 8 }} />
-            <Text className="text-base font-semibold text-white">Email sent</Text>
+            <Text className="text-row font-semibold text-white">Email sent</Text>
           </View>
         </View>
       ) : null}

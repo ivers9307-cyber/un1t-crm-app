@@ -14,7 +14,7 @@ export default function EventSalesCard({ res, isRace = true }) {
   if (!res) {
     return (
       <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
-        <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">{SALES_TITLE}</Text>
+        <Text className="text-section font-semibold text-un1t-text mb-2" accessibilityRole="header">{SALES_TITLE}</Text>
         <ActivityIndicator color={colors.accent} />
       </View>
     )
@@ -25,7 +25,7 @@ export default function EventSalesCard({ res, isRace = true }) {
   if (view.state !== 'ok') {
     return (
       <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
-        <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">{SALES_TITLE}</Text>
+        <Text className="text-section font-semibold text-un1t-text mb-1" accessibilityRole="header">{SALES_TITLE}</Text>
         <Text className="text-[15px] text-un1t-subtle">{view.note}</Text>
       </View>
     )
@@ -33,7 +33,7 @@ export default function EventSalesCard({ res, isRace = true }) {
   const series = view.series
   return (
     <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
-      <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">{SALES_TITLE}</Text>
+      <Text className="text-section font-semibold text-un1t-text mb-1" accessibilityRole="header">{SALES_TITLE}</Text>
       <Text className="text-[15px] text-un1t-subtle">{view.peopleLabel}</Text>
       <Text className="text-[28px] leading-[34px] font-semibold text-un1t-text">{view.people}</Text>
       <Text className="text-[15px] text-un1t-subtle">{view.bookings}</Text>
@@ -45,7 +45,7 @@ export default function EventSalesCard({ res, isRace = true }) {
       {view.capped ? <Text className="text-[15px] text-un1t-subtle mt-2">{view.capped}</Text> : null}
 
       <View className="border-t border-un1t-border mt-3 pt-3">
-        <Text className="text-base font-semibold text-un1t-text mb-0.5">{SERIES_TITLE}</Text>
+        <Text className="text-row font-semibold text-un1t-text mb-0.5">{SERIES_TITLE}</Text>
         {series.state !== 'ok' ? (
           <Text className="text-[15px] text-un1t-subtle">{series.note}</Text>
         ) : (

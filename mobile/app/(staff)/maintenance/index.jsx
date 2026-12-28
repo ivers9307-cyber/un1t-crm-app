@@ -98,7 +98,7 @@ export default function MaintenanceDueScreen() {
   if (!canView) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
-        <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+        <Text className="text-row font-semibold text-un1t-text">Not available</Text>
         <Text className="text-[15px] text-un1t-subtle text-center mt-1">
           Equipment inspections aren&apos;t enabled for your account.
         </Text>
@@ -128,7 +128,7 @@ export default function MaintenanceDueScreen() {
       {!data?.enabled ? (
         <View className="items-center py-16 px-6">
           <Ionicons name="settings-outline" size={42} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Not set up yet</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3 mb-1">Not set up yet</Text>
           <Text className="text-[15px] text-un1t-subtle text-center">
             An admin needs to add equipment types and register assets on the web before inspections show up here.
           </Text>
@@ -139,7 +139,7 @@ export default function MaintenanceDueScreen() {
           {due.length === 0 ? (
             <View className="items-center py-10 px-6 mb-2">
               <Ionicons name="checkmark-circle-outline" size={36} color={colors.subtle} />
-              <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Nothing due</Text>
+              <Text className="text-row font-semibold text-un1t-text mt-3 mb-1">Nothing due</Text>
               <Text className="text-[15px] text-un1t-subtle text-center">
                 Every in-service asset here is inspected and up to date.
               </Text>

@@ -24,7 +24,7 @@ export default function ChoiceCard({ icon, title, subtitle, onPress, badge = nul
     >
       <Ionicons name={icon} size={22} color={colors.accent} />
       <View className="flex-1">
-        <Text className={compact ? 'text-[15px] font-semibold text-un1t-text' : 'text-base font-semibold text-un1t-text'}>{title}</Text>
+        <Text className={compact ? 'text-[15px] font-semibold text-un1t-text' : 'text-row font-semibold text-un1t-text'}>{title}</Text>
         {!compact && subtitle ? <Text className="mt-0.5 text-[15px] text-un1t-subtle">{subtitle}</Text> : null}
         {badge ? <Tag tone="apricot" className="mt-1.5">{badge}</Tag> : null}
       </View>

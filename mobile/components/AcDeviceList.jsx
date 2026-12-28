@@ -264,7 +264,7 @@ function DeviceCard({ device, locationId }) {
       <View className="flex-row items-start gap-3 mb-3">
         <Ionicons name="snow-outline" size={22} color={colors.accent} />
         <View className="flex-1">
-          <Text className="text-base font-semibold text-un1t-text">{device.label}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{device.label}</Text>
           <Text className="text-[13px] text-un1t-subtle mt-0.5">{providerLabel} · {presetLabel}</Text>
         </View>
         <Tag tone={isOn ? 'mint' : 'neutral'}>{stateWord}</Tag>
@@ -273,7 +273,7 @@ function DeviceCard({ device, locationId }) {
       {isOn && (controlSource === 'app' || minsLeft != null) && (
         <View className="flex-row items-center gap-1.5 mb-3">
           <Ionicons name="time-outline" size={18} color={colors.accentHover} />
-          <Text className="flex-1 text-base font-semibold text-un1t-accent-hover">
+          <Text className="flex-1 text-row font-semibold text-un1t-accent-hover">
             {minsLeft != null ? `Turns off in ${minsLeft} min` : 'No auto-off time'}
           </Text>
         </View>

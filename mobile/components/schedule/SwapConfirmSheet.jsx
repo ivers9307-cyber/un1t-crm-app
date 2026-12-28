@@ -37,7 +37,7 @@ export default function SwapConfirmSheet({ visible, copy, sending, onConfirm, on
         <View className="bg-un1t-bg rounded-t-[22px] px-5 pt-3 pb-8">
           <SheetHeader title={copy.title} onClose={onClose} disabled={sending} />
 
-          <Text className="text-base text-un1t-text mb-4">{copy.message}</Text>
+          <Text className="text-row text-un1t-text mb-4">{copy.message}</Text>
 
           <Text className="text-[15px] font-medium text-un1t-text mb-1">Reason (optional)</Text>
           <TextInput
@@ -49,7 +49,7 @@ export default function SwapConfirmSheet({ visible, copy, sending, onConfirm, on
             multiline
             editable={!sending}
             accessibilityLabel="Reason, optional"
-            className="bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-3 text-base text-un1t-text"
+            className="bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-3 text-row text-un1t-text"
             style={{ minHeight: 72, textAlignVertical: 'top' }}
           />
           <Text className="text-[13px] text-un1t-subtle mt-1 mb-4">{copy.reasonHint}</Text>

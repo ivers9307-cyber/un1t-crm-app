@@ -211,7 +211,7 @@ export default function RaceTab() {
         <Stack.Screen options={screenOptions} />
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="flag-outline" size={30} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             Race-day control is only on where races are enabled for you.
           </Text>
@@ -235,7 +235,7 @@ export default function RaceTab() {
         <Stack.Screen options={screenOptions} />
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="flag-outline" size={30} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3">No race today</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">No race today</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             This tab opens the control board on race day at {activeLocation?.name || 'this studio'}.
           </Text>

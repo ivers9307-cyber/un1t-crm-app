@@ -138,7 +138,7 @@ export default function CalendarSubscribeRow() {
     >
       <Ionicons name="calendar-outline" size={22} color={colors.accent} />
       <View className="flex-1">
-        <Text className="text-base font-medium text-un1t-text">{model.title}</Text>
+        <Text className="text-row font-medium text-un1t-text">{model.title}</Text>
         <Text className="text-[15px] text-un1t-subtle mt-0.5">{model.subtitle}</Text>
       </View>
       {busy ? <ActivityIndicator color={colors.accent} /> : <Ionicons name="chevron-forward" size={18} color={colors.subtle} />}

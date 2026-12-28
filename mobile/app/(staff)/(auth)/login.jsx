@@ -37,7 +37,7 @@ import { EMAIL_OTP_LENGTH, OTP_PLACEHOLDER, normalizeOtpInput, isCompleteOtp } f
 import { normalizeGateCode, isCompleteGateCode } from '../../../lib/review-login'
 import { colors } from '../../../lib/colors'
 
-const INPUT = 'min-h-[50px] rounded-[10px] border border-un1t-disabled-text bg-white px-3.5 py-2 text-base text-un1t-text'
+const INPUT = 'min-h-[50px] rounded-[10px] border border-un1t-disabled-text bg-white px-3.5 py-2 text-row text-un1t-text'
 
 export default function Login() {
   const insets = useSafeAreaInsets()
@@ -160,7 +160,7 @@ export default function Login() {
           style={{ paddingTop: insets.top + (roomy ? 96 : 24) }}
         >
           <Text className="text-[40px] leading-[46px] font-bold text-white" accessibilityRole="header">Repset</Text>
-          <Text className="text-lg text-un1t-menu-text">Sign in to continue</Text>
+          <Text className="text-section text-un1t-menu-text">Sign in to continue</Text>
         </View>
         <ScrollView
           className="flex-1"

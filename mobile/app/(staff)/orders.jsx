@@ -86,7 +86,7 @@ export default function OrdersScreen() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Orders is manager, owner and master only.</Text>
         </View>
       ) : (
@@ -121,7 +121,7 @@ export default function OrdersScreen() {
             ) : orders.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="cash-outline" size={30} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">No orders</Text>
+                <Text className="text-row font-semibold text-un1t-text mt-3">No orders</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">Revenue at {activeLocation?.name || 'this studio'} shows up here.</Text>
               </View>
             ) : (
@@ -134,7 +134,7 @@ export default function OrdersScreen() {
                       first={i === 0}
                       title={o.contact_name || o.contact_email || 'Customer'}
                       detail={`${orderSourceLabel(o.source_type)} · ${orderDateLabel(o.created_at)}`}
-                      right={<Text className="text-base font-semibold text-un1t-text">{formatMoney(o.amount_cents, o.currency)}</Text>}
+                      right={<Text className="text-row font-semibold text-un1t-text">{formatMoney(o.amount_cents, o.currency)}</Text>}
                       tags={<Tag tone={st.tone}>{st.label}</Tag>}
                     />
                   )

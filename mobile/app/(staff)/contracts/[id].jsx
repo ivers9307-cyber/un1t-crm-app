@@ -227,7 +227,7 @@ export default function ContractDetail() {
         {/* Sign sheet — only when pending */}
         {pending && !showDecline && (
           <View className="rounded-2xl border border-un1t-border p-4">
-            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Your signature</Text>
+            <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Your signature</Text>
             <Text className="mb-3 mt-1 text-[15px] text-un1t-subtle">
               Type your full name as it appears on the contract. By signing, you agree to the terms above.
             </Text>
@@ -261,7 +261,7 @@ export default function ContractDetail() {
         {/* Decline sheet */}
         {showDecline && (
           <View className="rounded-2xl border border-un1t-border p-4">
-            <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">Decline this contract</Text>
+            <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">Decline this contract</Text>
             <Text className="mb-3 mt-1 text-[15px] text-un1t-subtle">
               {companyName || 'Your studio'} will be notified by email.
             </Text>
@@ -273,7 +273,7 @@ export default function ContractDetail() {
               placeholderTextColor={colors.subtle}
               multiline
               numberOfLines={3}
-              className="rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+              className="rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-row text-un1t-text"
               style={{ minHeight: 80, textAlignVertical: 'top' }}
             />
             <View className="mt-4 flex-row flex-wrap gap-2">

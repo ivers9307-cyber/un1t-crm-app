@@ -26,7 +26,7 @@ import {
 } from '../../../../lib/event-door-tools'
 import { colors } from '../../../../lib/colors'
 
-const FIELD = 'bg-white border border-un1t-border rounded-[10px] px-3 py-2 min-h-[48px] text-base text-un1t-text'
+const FIELD = 'bg-white border border-un1t-border rounded-[10px] px-3 py-2 min-h-[48px] text-row text-un1t-text'
 
 function Choice({ label, selected, onPress, disabled = false }) {
   return (
@@ -38,7 +38,7 @@ function Choice({ label, selected, onPress, disabled = false }) {
       className={`min-h-[48px] px-4 py-2 mr-2 mb-2 rounded-[10px] flex-row items-center justify-center border ${selected ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-un1t-bg'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
     >
       {selected ? <Ionicons name="checkmark" size={16} color={colors.accentHover} /> : null}
-      <Text className={`shrink text-base ${selected ? 'text-un1t-accent-hover font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
+      <Text className={`shrink text-row ${selected ? 'text-un1t-accent-hover font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
 }
@@ -196,13 +196,13 @@ export default function MobileEventWalkUp() {
 
       {!canUse ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">A walk-up is added by a manager where events are enabled for them.</Text>
         </View>
       ) : step === 'result' && result ? (
         <ScrollView contentContainerClassName="px-4 pb-12">
           <View className="bg-un1t-surface rounded-2xl p-4 items-center">
-            <Text className="text-lg font-semibold text-un1t-text text-center" accessibilityRole="header">
+            <Text className="text-section font-semibold text-un1t-text text-center" accessibilityRole="header">
               {result.title}
             </Text>
             {result.existing ? <Text className="text-[15px] text-un1t-text text-center mt-1">{result.existing}</Text> : null}
@@ -217,7 +217,7 @@ export default function MobileEventWalkUp() {
             ) : (
               <Text className="text-[15px] text-un1t-text text-center mt-3">The QR code could not be drawn. Share the link with them instead.</Text>
             )}
-            {result.qr ? <Text className="text-base text-un1t-text text-center mt-3">{WALK_UP_SCAN_LINE}</Text> : null}
+            {result.qr ? <Text className="text-row text-un1t-text text-center mt-3">{WALK_UP_SCAN_LINE}</Text> : null}
             {result.holdNote ? <Text className="text-[15px] text-un1t-subtle text-center mt-2">{result.holdNote}</Text> : null}
             {result.again ? <Text className="text-[15px] text-un1t-text text-center mt-2">{result.again}</Text> : null}
             {result.differs ? (
@@ -280,7 +280,7 @@ export default function MobileEventWalkUp() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
-          {form.eventName ? <Text className="text-lg font-semibold text-un1t-text mb-3" numberOfLines={2} accessibilityRole="header">{form.eventName}</Text> : null}
+          {form.eventName ? <Text className="text-section font-semibold text-un1t-text mb-3" numberOfLines={2} accessibilityRole="header">{form.eventName}</Text> : null}
 
           {form.times.length > 1 ? (
             <View className="mb-2" accessibilityRole="radiogroup">

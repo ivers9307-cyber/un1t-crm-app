@@ -27,7 +27,7 @@ export function Notice({ notice, onDismiss }) {
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" className={`mx-4 mt-3 pl-4 rounded-2xl flex-row items-center ${look.box}`}>
       <Ionicons name={look.icon} size={22} color={look.color} />
       <View className="flex-1 ml-2 py-3">
-        <Text className={`text-base font-semibold ${look.text}`}>{notice.title}</Text>
+        <Text className={`text-row font-semibold ${look.text}`}>{notice.title}</Text>
         {notice.detail ? <Text className={`text-[15px] mt-0.5 ${look.text}`}>{notice.detail}</Text> : null}
       </View>
       {onDismiss ? (
@@ -54,9 +54,9 @@ export function ConfirmBlock({ confirm, busy = false, onConfirm, onBack, childre
   const lines = Array.isArray(confirm.lines) ? confirm.lines : []
   return (
     <View className="bg-un1t-surface rounded-2xl p-4">
-      <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">{confirm.title}</Text>
+      <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">{confirm.title}</Text>
       {lines.map((line, i) => (
-        <Text key={`${i}:${line}`} className="text-base text-un1t-text mt-2">{line}</Text>
+        <Text key={`${i}:${line}`} className="text-row text-un1t-text mt-2">{line}</Text>
       ))}
       {children}
       <Button

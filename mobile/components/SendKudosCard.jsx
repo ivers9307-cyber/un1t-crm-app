@@ -59,7 +59,7 @@ export default function SendKudosCard({ contactId }) {
           maxLength={MAX}
           placeholder="Great work today, you smashed that session!"
           placeholderTextColor={colors.muted}
-          className="min-h-[80px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+          className="min-h-[80px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-row text-un1t-text"
           textAlignVertical="top"
           accessibilityLabel="Kudos message"
         />

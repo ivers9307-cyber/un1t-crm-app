@@ -39,7 +39,7 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
   const isFail = result?.state === 'fail'
   return (
     <View className={`bg-un1t-surface border rounded-2xl p-4 mb-3 ${missing ? 'border-tone-apricot-ink' : 'border-un1t-surface'}`}>
-      <Text className="text-base text-un1t-text">{item.label}</Text>
+      <Text className="text-row text-un1t-text">{item.label}</Text>
       <View className="flex-row gap-2 mt-3">
         <Pressable
           onPress={onPass}
@@ -91,7 +91,7 @@ function ItemRow({ item, result, busy, editing, noteDraft, error, missing, onPas
             accessibilityLabel={`What is wrong, ${item.label}`}
             placeholder="What's wrong? (required)"
             placeholderTextColor={colors.subtle}
-            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text"
             style={{ minHeight: 72, textAlignVertical: 'top' }}
           />
           <View className="flex-row flex-wrap justify-end gap-2 mt-2">
@@ -280,7 +280,7 @@ export default function InspectionRunScreen() {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ title: 'Inspection' }} />
-        <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+        <Text className="text-row font-semibold text-un1t-text">Not available</Text>
         <Text className="text-[15px] text-un1t-subtle text-center mt-1">
           Equipment inspections aren&apos;t enabled for your account.
         </Text>
@@ -375,7 +375,7 @@ export default function InspectionRunScreen() {
                 placeholderTextColor={colors.subtle}
                 multiline
                 maxLength={1000}
-                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text mb-3"
                 style={{ minHeight: 70, textAlignVertical: 'top' }}
               />
 
@@ -396,7 +396,7 @@ export default function InspectionRunScreen() {
                   {takeOutOfService && <Ionicons name="checkmark" size={16} color={colors.bg} />}
                 </View>
                 <View className="flex-1">
-                  <Text className={`text-base ${anyFail ? 'text-un1t-text' : 'text-un1t-subtle'}`}>Take out of service</Text>
+                  <Text className={`text-row ${anyFail ? 'text-un1t-text' : 'text-un1t-subtle'}`}>Take out of service</Text>
                   {!anyFail ? <Text className="text-[13px] text-un1t-subtle">Only available once a check has failed.</Text> : null}
                 </View>
               </Pressable>

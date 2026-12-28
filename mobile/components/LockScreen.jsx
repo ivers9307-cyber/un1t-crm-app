@@ -10,6 +10,7 @@
 //
 // APPLOOK.2: the surface stays ink for that reason, and because this lock also
 // covers the member side. The words and the button are the staff app's.
+import { Fragment } from 'react'
 import { View, Pressable, StyleSheet } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { Text } from './ui/Text'
@@ -18,9 +19,11 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'
 import RepsetLoader, { REPSET_INK } from './RepsetLoader'
 import { colors } from '../lib/colors'
+import { useStaffFontLoaded } from '../lib/staff-font'
 
 export default function LockScreen({ typeLabel, checking, onUnlock }) {
   const { signOut } = useAuth()
+  const fontLoaded = useStaffFontLoaded()
   return (
     <View
       style={[StyleSheet.absoluteFill, { backgroundColor: REPSET_INK }]}
@@ -30,9 +33,9 @@ export default function LockScreen({ typeLabel, checking, onUnlock }) {
       {checking ? (
         <RepsetLoader size={104} />
       ) : (
-        <>
+        <Fragment key={fontLoaded ? 'figtree' : 'system'}>
           <Text className="mb-2 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Repset</Text>
-          <Text className="mb-8 text-center text-base text-un1t-menu-text">
+          <Text className="mb-8 text-center text-row text-un1t-menu-text">
             Locked. Unlock with {typeLabel} to continue.
           </Text>
           <Button
@@ -44,7 +47,7 @@ export default function LockScreen({ typeLabel, checking, onUnlock }) {
           <Pressable onPress={signOut} accessibilityRole="button" className="mt-3 min-h-[44px] justify-center px-4 active:opacity-70">
             <Text className="text-[15px] font-semibold text-un1t-menu-text">Sign out</Text>
           </Pressable>
-        </>
+        </Fragment>
       )}
     </View>
   )

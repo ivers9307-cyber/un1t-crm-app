@@ -162,7 +162,7 @@ export default function InvoiceDetailScreen() {
           {data.invoice_number ? (
             <>
               <Text className="text-[13px] text-un1t-subtle mb-0.5">Your reference</Text>
-              <Text className="text-base text-un1t-text mb-3">{data.invoice_number}</Text>
+              <Text className="text-row text-un1t-text mb-3">{data.invoice_number}</Text>
             </>
           ) : null}
 
@@ -172,7 +172,7 @@ export default function InvoiceDetailScreen() {
         {/* Decline reason banner */}
         {data.status === 'declined' && data.decline_reason && (
           <View className="bg-tone-rose p-4 mb-4 rounded-2xl">
-            <Text className="text-base font-semibold text-tone-rose-ink mb-1" accessibilityRole="header">Reason for decline</Text>
+            <Text className="text-row font-semibold text-tone-rose-ink mb-1" accessibilityRole="header">Reason for decline</Text>
             <Text className="text-[15px] leading-[21px] text-tone-rose-ink">{data.decline_reason}</Text>
             <Button
               label="Resubmit a corrected invoice"
@@ -196,7 +196,7 @@ export default function InvoiceDetailScreen() {
               : <Ionicons name="document-text" size={20} color={colors.accent} />}
           </View>
           <View className="flex-1 ml-3">
-            <Text className="text-base font-semibold text-un1t-text">View attachment</Text>
+            <Text className="text-row font-semibold text-un1t-text">View attachment</Text>
             <Text className="text-[15px] text-un1t-subtle">Opens in your browser</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.subtle} />
@@ -242,7 +242,7 @@ export default function InvoiceDetailScreen() {
                   placeholderTextColor={colors.subtle}
                   multiline
                   accessibilityLabel="Reason for declining"
-                  className="rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+                  className="rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text mb-3"
                   style={{ minHeight: 88, textAlignVertical: 'top' }}
                 />
                 <Button
@@ -265,13 +265,13 @@ export default function InvoiceDetailScreen() {
 
         {/* Audit timeline */}
         <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
-          <Text className="text-lg font-semibold text-un1t-text mb-2" accessibilityRole="header">Audit trail</Text>
+          <Text className="text-section font-semibold text-un1t-text mb-2" accessibilityRole="header">Audit trail</Text>
           <Timeline data={data} />
         </View>
 
         {data.notes ? (
           <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
-            <Text className="text-lg font-semibold text-un1t-text mb-1" accessibilityRole="header">Your notes</Text>
+            <Text className="text-section font-semibold text-un1t-text mb-1" accessibilityRole="header">Your notes</Text>
             <Text className="text-[15px] text-un1t-text">{data.notes}</Text>
           </View>
         ) : null}
@@ -311,7 +311,7 @@ function Timeline({ data }) {
         <View key={i} className="flex-row gap-3">
           <View className={`w-2 h-2 rounded-full mt-2 ${dotColor(e.tone)}`} />
           <View className="flex-1">
-            <Text className="text-base font-medium text-un1t-text">{e.label}</Text>
+            <Text className="text-row font-medium text-un1t-text">{e.label}</Text>
             {e.sub ? <Text className="text-[15px] text-un1t-subtle mt-0.5">{e.sub}</Text> : null}
             <Text className="text-[13px] text-un1t-subtle mt-0.5">{formatTs(e.ts)}</Text>
           </View>

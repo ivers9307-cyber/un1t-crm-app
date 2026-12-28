@@ -191,7 +191,7 @@ export default function LocationGate() {
       <Text className="mb-3 text-center text-[28px] leading-[34px] font-semibold text-un1t-text" accessibilityRole="header">
         Automatic shift attendance needs your location
       </Text>
-      <Text className="mb-8 text-center text-base text-un1t-subtle">{config.gate_copy}</Text>
+      <Text className="mb-8 text-center text-row text-un1t-subtle">{config.gate_copy}</Text>
       <Button
         size="lg"
         label={denied ? 'Open Settings' : 'Allow location access'}

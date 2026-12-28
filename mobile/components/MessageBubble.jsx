@@ -89,9 +89,9 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
             </View>
           )}
           {bodyText ? (
-            <Text className={`text-base ${look.text}`}>{bodyText}</Text>
+            <Text className={`text-row ${look.text}`}>{bodyText}</Text>
           ) : (!media && !showMedia) ? (
-            <Text className={`text-base ${look.text}`}>—</Text>
+            <Text className={`text-row ${look.text}`}>—</Text>
           ) : null}
           <View className="flex-row items-center justify-end mt-1">
             {/* C6 — react to a customer message (👍 ❤️ 🔥); the route logs

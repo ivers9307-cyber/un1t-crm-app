@@ -182,23 +182,23 @@ export default function MobileEventCheckin() {
         headerRight: () => (canView ? (
           <Pressable onPress={() => router.push('/races/scan')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Scan a ticket" className="min-h-[44px] min-w-[44px] active:opacity-60 flex-row items-center justify-center">
             <Ionicons name="scan-outline" size={20} color={colors.accent} />
-            <Text className="text-un1t-accent text-base font-medium ml-1">Scan</Text>
+            <Text className="text-un1t-accent text-row font-medium ml-1">Scan</Text>
           </Pressable>
         ) : null),
       }} />
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Check-in is only available where events are enabled for you.</Text>
         </View>
       ) : (
         <>
           <View className="px-4 pb-3 flex-row items-center justify-between">
-            <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={2}>{event?.name || 'Event'}</Text>
+            <Text className="text-row font-semibold text-un1t-text flex-1" numberOfLines={2}>{event?.name || 'Event'}</Text>
             <View className="flex-row items-center ml-3" accessible accessibilityLabel={`${view.present} of ${view.expected} checked in`}>
               <Ionicons name="people-outline" size={18} color={colors.subtle} />
-              <Text className="text-lg font-semibold text-un1t-text ml-1.5">{view.present} / {view.expected}</Text>
+              <Text className="text-section font-semibold text-un1t-text ml-1.5">{view.present} / {view.expected}</Text>
             </View>
           </View>
 
@@ -209,7 +209,7 @@ export default function MobileEventCheckin() {
               placeholder={isRace ? 'Search name, email or team…' : 'Search name or email…'}
               placeholderTextColor={colors.subtle}
               accessibilityLabel="Search attendees"
-              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-[16px] text-un1t-text"
             />
             <View className="flex-row mt-2" accessibilityRole="tablist">
               {DOOR_FILTERS.map((f, i) => {
@@ -237,7 +237,7 @@ export default function MobileEventCheckin() {
             >
               <Ionicons name={noticeLook.icon} size={26} color={noticeLook.color} />
               <View className="flex-1 ml-2 py-3">
-                <Text className={`text-lg font-semibold ${noticeLook.text}`}>{notice.title}</Text>
+                <Text className={`text-section font-semibold ${noticeLook.text}`}>{notice.title}</Text>
                 {notice.detail ? <Text className={`text-[15px] mt-0.5 ${noticeLook.text}`}>{notice.detail}</Text> : null}
               </View>
               <Pressable onPress={() => setNotice(null)} accessibilityRole="button" accessibilityLabel="Dismiss" className="w-[48px] min-h-[48px] items-center justify-center active:opacity-60">
@@ -272,7 +272,7 @@ export default function MobileEventCheckin() {
                 <View key={g.key}>
                   {view.grouped ? (
                     <View className="flex-row items-center justify-between mt-3 mb-1" accessibilityRole="header">
-                      <Text className="text-lg font-semibold text-un1t-text flex-1" numberOfLines={2}>{g.title}</Text>
+                      <Text className="text-section font-semibold text-un1t-text flex-1" numberOfLines={2}>{g.title}</Text>
                       <Text className={`text-[15px] ml-2 ${done ? 'font-semibold text-tone-mint-ink' : 'text-un1t-subtle'}`}>
                         {done ? `All ${g.expected} in` : `${g.present} of ${g.expected} in`}
                       </Text>
@@ -287,7 +287,7 @@ export default function MobileEventCheckin() {
                       <View key={reg.id} className="border-b border-un1t-border pt-2 pb-3">
                         <View className="flex-row items-center justify-between mb-1">
                           <View className="flex-1 min-w-0">
-                            {showName ? <Text className="text-base font-semibold text-un1t-text" numberOfLines={2}>{reg.team?.name}</Text> : null}
+                            {showName ? <Text className="text-row font-semibold text-un1t-text" numberOfLines={2}>{reg.team?.name}</Text> : null}
                             {!view.grouped && reg.wave_label ? <Text className="text-[15px] text-un1t-subtle">{reg.wave_label}</Text> : null}
                           </View>
                           {everyone.length > 1 ? (
@@ -314,7 +314,7 @@ export default function MobileEventCheckin() {
                               accessibilityLabel={[m.name, m.checked_in ? 'checked in' : 'not checked in', chip?.label].filter(Boolean).join(', ')}
                               className={`flex-row items-center justify-between px-3 py-2 min-h-[52px] rounded-[10px] mt-1.5 active:opacity-70 ${m.checked_in ? 'bg-tone-mint' : 'bg-un1t-surface'}`}
                             >
-                              <Text className={`flex-1 text-base font-medium ${m.checked_in ? 'text-tone-mint-ink' : 'text-un1t-text'}`} numberOfLines={2}>{m.name}</Text>
+                              <Text className={`flex-1 text-row font-medium ${m.checked_in ? 'text-tone-mint-ink' : 'text-un1t-text'}`} numberOfLines={2}>{m.name}</Text>
                               {chip ? <Chip label={chip.label} tone={chip.tone} /> : null}
                               <View className={`w-7 h-7 rounded-full items-center justify-center ml-2 ${m.checked_in ? 'bg-un1t-accent' : 'border-2 border-un1t-subtle bg-white'}`}>
                                 {m.checked_in ? <Ionicons name="checkmark" size={18} color={colors.bg} /> : null}
@@ -336,7 +336,7 @@ export default function MobileEventCheckin() {
                 {notOnList.map(({ key, reg, member, label }) => (
                   <View key={key} className="flex-row items-center py-2 min-h-[52px] border-t border-un1t-border">
                     <View className="flex-1 min-w-0">
-                      <Text className="text-base text-un1t-text" numberOfLines={2}>{member.name}</Text>
+                      <Text className="text-row text-un1t-text" numberOfLines={2}>{member.name}</Text>
                       {isRace && reg.team?.name && reg.team.name !== member.name ? <Text className="text-[15px] text-un1t-subtle" numberOfLines={1}>{reg.team.name}</Text> : null}
                     </View>
                     <Chip label={label} tone="bad" />

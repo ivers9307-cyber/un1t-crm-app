@@ -39,7 +39,7 @@ export default function CustomerApprovalCard({ item, busy, onApprove, onDecline,
         {isFailed ? <Tag tone="rose">Failed</Tag> : null}
         {chip.label ? <Tag tone={CHIP_TONES[chip.tone] || 'neutral'} className="ml-auto">{chip.label}</Tag> : null}
       </View>
-      <Text className="text-lg font-semibold text-un1t-text" numberOfLines={2}>{item.contactName || 'Customer'}</Text>
+      <Text className="text-section font-semibold text-un1t-text" numberOfLines={2}>{item.contactName || 'Customer'}</Text>
       {summary ? <Text className="text-[15px] text-un1t-text mt-0.5" numberOfLines={3}>{summary}</Text> : null}
       {isFailed && item.failedWhy ? (
         <Text className="text-[15px] text-tone-rose-ink mt-0.5" numberOfLines={4}>{item.failedWhy}</Text>

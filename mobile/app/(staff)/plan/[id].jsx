@@ -37,7 +37,7 @@ const TONES = {
 function Card({ title, note, children }) {
   return (
     <View className="bg-un1t-surface rounded-2xl p-4 mb-3">
-      {title ? <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">{title}</Text> : null}
+      {title ? <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">{title}</Text> : null}
       {note ? <Text className="text-[15px] text-un1t-subtle mt-0.5">{note}</Text> : null}
       <View className={title || note ? 'mt-2' : ''}>{children}</View>
     </View>
@@ -123,7 +123,7 @@ function Kpis({ kpis, terms, studios, unknown }) {
         const kpi = { ...(termsByKey.get(k.key) || k), key: k.key }
         return (
           <View key={k.key} className="border-t border-un1t-border pt-2 mt-2">
-            <Text className="text-base font-semibold text-un1t-text">{kpiLabel(k.key)}</Text>
+            <Text className="text-row font-semibold text-un1t-text">{kpiLabel(k.key)}</Text>
             {k.left_out ? (
               <Text className="text-[15px] text-un1t-subtle mt-1">No events this quarter</Text>
             ) : perStudio ? (
@@ -158,19 +158,19 @@ function PayDue({ months, yearBonusDue }) {
       {list.map((m) => (
         <View key={m.month} className="flex-row justify-between items-center py-2.5 border-t border-un1t-border">
           <View className="flex-1 mr-2">
-            <Text className="text-base font-medium text-un1t-text">{monthLabel(m.month)}</Text>
+            <Text className="text-row font-medium text-un1t-text">{monthLabel(m.month)}</Text>
             <Text className="text-[15px] text-un1t-subtle">{payDueMonthNote(m)}</Text>
           </View>
-          <Text className="text-base font-semibold text-un1t-text">{euro(m.pay?.total) ?? NOT_KNOWN}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{euro(m.pay?.total) ?? NOT_KNOWN}</Text>
         </View>
       ))}
       {yearBonusDue ? (
         <View className="flex-row justify-between items-center py-2.5 border-t border-un1t-border">
           <View className="flex-1 mr-2">
-            <Text className="text-base font-medium text-un1t-text">{`KPI bonus for ${yearBonusDue.year}`}</Text>
+            <Text className="text-row font-medium text-un1t-text">{`KPI bonus for ${yearBonusDue.year}`}</Text>
             <Text className="text-[15px] text-un1t-subtle">All its quarters are signed off.</Text>
           </View>
-          <Text className="text-base font-semibold text-un1t-text">{euro(yearBonusDue.amount) ?? NOT_KNOWN}</Text>
+          <Text className="text-row font-semibold text-un1t-text">{euro(yearBonusDue.amount) ?? NOT_KNOWN}</Text>
         </View>
       ) : null}
     </Card>
@@ -185,10 +185,10 @@ function Quarters({ year, quarters, yearBonus }) {
       {quarters.map((q) => (
         <View key={q.key} className="py-2.5 border-t border-un1t-border">
           <View className="flex-row justify-between items-center">
-            <Text className="text-base font-medium text-un1t-text flex-1 mr-2">
+            <Text className="text-row font-medium text-un1t-text flex-1 mr-2">
               {`${quarterLabel(q.key)}${q.closed ? '' : ' (so far, provisional)'}${q.status === 'locked' ? ' · Locked' : ''}`}
             </Text>
-            <Text className="text-base font-semibold text-un1t-text">{quarterTotalWords(q)}</Text>
+            <Text className="text-row font-semibold text-un1t-text">{quarterTotalWords(q)}</Text>
           </View>
           <Text className="text-[15px] text-un1t-subtle">{`Profit check: ${profitCheckWords(q.profit_gate?.passed ?? null)}`}</Text>
         </View>

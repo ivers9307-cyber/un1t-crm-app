@@ -37,7 +37,7 @@ export default function StaffStackHeader({ back, options, route, navigation, com
       <View className="min-h-[44px] flex-row items-center gap-3">
         {left}
         {compact ? (
-          <Text className="flex-1 text-lg font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">{title}</Text>
+          <Text className="flex-1 text-section font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">{title}</Text>
         ) : <View className="flex-1" />}
         {right}
       </View>

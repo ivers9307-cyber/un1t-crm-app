@@ -20,7 +20,7 @@ export default function MyAvailabilityRow({ onPress }) {
     >
       <Ionicons name="time-outline" size={22} color={colors.accent} />
       <View className="flex-1">
-        <Text className="text-base font-medium text-un1t-text">{AVAILABILITY_ROW.title}</Text>
+        <Text className="text-row font-medium text-un1t-text">{AVAILABILITY_ROW.title}</Text>
         <Text className="text-[15px] text-un1t-subtle mt-0.5">{AVAILABILITY_ROW.subtitle}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.subtle} />

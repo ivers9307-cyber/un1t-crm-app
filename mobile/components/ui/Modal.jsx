@@ -27,7 +27,7 @@ export default function Modal({ open, onClose, title, footer, dismissable = true
           <Pressable className="absolute inset-0" onPress={() => onClose?.()} accessibilityRole="button" accessibilityLabel="Close" />
         ) : null}
         <View className={modalPanelClasses({ isTablet })}>
-          {title != null && <Text accessibilityRole="header" className="mb-3 text-lg font-semibold text-un1t-text">{title}</Text>}
+          {title != null && <Text accessibilityRole="header" className="mb-3 text-section font-semibold text-un1t-text">{title}</Text>}
           {children}
           {footer != null && <View className="mt-4 flex-row justify-end gap-2">{footer}</View>}
         </View>

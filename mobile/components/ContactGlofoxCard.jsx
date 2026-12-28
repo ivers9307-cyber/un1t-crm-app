@@ -24,7 +24,7 @@ function GlofoxBookingRow({ b, when }) {
     <View className="flex-row items-center justify-between gap-3 border-t border-un1t-border py-2.5">
       <View className="flex-1 min-w-0">
         <Text
-          className={`text-base font-medium ${cancelled ? 'text-un1t-subtle line-through' : 'text-un1t-text'}`}
+          className={`text-row font-medium ${cancelled ? 'text-un1t-subtle line-through' : 'text-un1t-text'}`}
           numberOfLines={2}
         >
           {b.event_name || b.model_name || 'Class'}
@@ -68,7 +68,7 @@ export default function ContactGlofoxCard({ contact, view }) {
   return (
     <View className="mt-5 rounded-2xl bg-un1t-surface p-4">
       <View className="mb-3 flex-row flex-wrap items-center justify-between gap-x-3">
-        <Text className="text-lg font-semibold text-un1t-text" accessibilityRole="header">
+        <Text className="text-section font-semibold text-un1t-text" accessibilityRole="header">
           {view?.title || 'Glofox membership'}
         </Text>
         {linked && (
@@ -98,7 +98,7 @@ export default function ContactGlofoxCard({ contact, view }) {
           {/* Plan */}
           {contact.glofox_membership_plan && (
             <View className="mt-3">
-              <Text className="text-lg font-semibold text-un1t-text">{contact.glofox_membership_plan}</Text>
+              <Text className="text-section font-semibold text-un1t-text">{contact.glofox_membership_plan}</Text>
               {contact.glofox_membership_plan_full
                 && contact.glofox_membership_plan_full !== contact.glofox_membership_plan && (
                 <Text className="mt-0.5 text-[15px] text-un1t-subtle">{contact.glofox_membership_plan_full}</Text>

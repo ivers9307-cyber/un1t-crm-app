@@ -86,7 +86,7 @@ export default function NewExpenseClaimScreen() {
             numberOfLines={3}
             maxLength={2000}
             accessibilityLabel="Notes, optional"
-            className="rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+            className="rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text"
             style={{ minHeight: 80, textAlignVertical: 'top' }}
           />
         </Field>

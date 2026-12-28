@@ -61,11 +61,11 @@ export default function StaffDetail() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      <Stack.Screen options={{ title: staff?.full_name || 'Staff', headerLeft: () => <BackHeaderLeft label="Staff" fallbackHref="/staff" />, headerRight: () => (canEdit && staff ? <Pressable onPress={() => router.push(`/staff/edit/${id}`)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit staff" className="min-h-[44px] min-w-[44px] items-end justify-center"><Text className="text-base font-semibold text-un1t-accent">Edit</Text></Pressable> : null) }} />
+      <Stack.Screen options={{ title: staff?.full_name || 'Staff', headerLeft: () => <BackHeaderLeft label="Staff" fallbackHref="/staff" />, headerRight: () => (canEdit && staff ? <Pressable onPress={() => router.push(`/staff/edit/${id}`)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit staff" className="min-h-[44px] min-w-[44px] items-end justify-center"><Text className="text-row font-semibold text-un1t-accent">Edit</Text></Pressable> : null) }} />
 
       {!isAdmin ? (
         <View className="items-center px-6 py-16">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
         </View>
       ) : loading ? (
         <View className="py-16 items-center"><ActivityIndicator color={colors.accent} /></View>
@@ -92,7 +92,7 @@ export default function StaffDetail() {
                   ? <Text className="py-2 text-[15px] text-un1t-subtle">No studio assignments.</Text>
                   : assignments.map((pl, i) => (
                       <View key={pl.location_id || i} className={`py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
-                        <Text className="text-base font-medium text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
+                        <Text className="text-row font-medium text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
                         <Text className="mt-0.5 text-[15px] text-un1t-subtle">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
                       </View>
                     ))}

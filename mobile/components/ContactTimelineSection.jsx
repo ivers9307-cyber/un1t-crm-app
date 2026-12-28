@@ -59,7 +59,7 @@ function NoteComposer({ contactId, syncsToGlofox, onCreated, noteLocationId, stu
         multiline
         placeholder="Add a note…"
         placeholderTextColor={colors.muted}
-        className="min-h-[80px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+        className="min-h-[80px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-row text-un1t-text"
         textAlignVertical="top"
         accessibilityLabel="Note text"
       />

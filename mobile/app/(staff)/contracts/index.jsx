@@ -98,7 +98,7 @@ export default function ContractsList() {
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
         <Stack.Screen options={{ ...headerOptions, title: 'Your contracts' }} />
         <Ionicons name="document-text-outline" size={32} color={colors.subtle} />
-        <Text className="mt-3 text-center text-base font-semibold text-un1t-text">
+        <Text className="mt-3 text-center text-row font-semibold text-un1t-text">
           No contracts on file yet.
         </Text>
         <Text className="mt-1 text-center text-[15px] text-un1t-subtle">

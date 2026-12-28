@@ -63,14 +63,14 @@ export default function StaffDirectory() {
           title: 'Staff',
           headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" />,
           headerRight: () => (isAdmin && canCreate
-            ? <Pressable onPress={() => router.push('/staff/new')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Add staff" className="min-h-[44px] min-w-[44px] items-end justify-center"><Text className="text-base font-semibold text-un1t-accent">Add</Text></Pressable>
+            ? <Pressable onPress={() => router.push('/staff/new')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Add staff" className="min-h-[44px] min-w-[44px] items-end justify-center"><Text className="text-row font-semibold text-un1t-accent">Add</Text></Pressable>
             : null),
         }}
       />
 
       {!isAdmin ? (
         <View className="items-center px-6 py-16">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Staff management is owner/manager only.</Text>
         </View>
       ) : loading ? (
@@ -92,7 +92,7 @@ export default function StaffDirectory() {
                 onPress={() => router.push(`/staff/${staff.id}`)}
                 className="px-4"
                 left={<Avatar name={staff.full_name} />}
-                title={<Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{staff.full_name}</Text>}
+                title={<Text className="text-row font-semibold text-un1t-text" numberOfLines={1}>{staff.full_name}</Text>}
                 detail={(
                   <Text className="mt-0.5 text-[15px] text-un1t-subtle" numberOfLines={2}>
                     {formatRole(staff.role)} · {locationsLabel(staff)}

@@ -11,6 +11,7 @@
 // covers every row here. No per-row location-features query needed —
 // unlike host_events (org-scoped, can return rows from OTHER locations).
 
+import { dayWords } from '@shared/approval-cards'
 import { viewerActiveLocationId } from '../registry'
 
 export const shiftSwapsProvider = {
@@ -52,7 +53,7 @@ export const shiftSwapsProvider = {
       const blk = r.requester_shift?.shift_blocks
       const tplName = blk?.shift_templates?.name
       const date = blk?.block_date
-      const shift = date ? `${tplName ? `${tplName} · ` : ''}${date}` : null
+      const shift = date ? `${tplName ? `${tplName} · ` : ''}${dayWords(date)}` : null
       const claimed = r.status === 'awaiting_approval'
       const base = target ? `${requester} ↔ ${target}` : `${requester} (drop)`
       return {

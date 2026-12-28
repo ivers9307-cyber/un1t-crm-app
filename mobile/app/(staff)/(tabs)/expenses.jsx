@@ -111,7 +111,7 @@ export default function ExpensesScreen() {
                 )}
                 tags={<Tag tone={badge.tag}>{badge.label}</Tag>}
                 right={(
-                  <Text className="text-base font-semibold text-un1t-text">
+                  <Text className="text-row font-semibold text-un1t-text">
                     €{Number(c.total_amount).toFixed(2)}
                   </Text>
                 )}

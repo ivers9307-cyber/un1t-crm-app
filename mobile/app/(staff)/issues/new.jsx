@@ -139,7 +139,7 @@ export default function NewIssueScreen() {
           placeholderTextColor={colors.subtle}
           multiline
           textAlignVertical="top"
-          className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+          className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text"
           style={{ minHeight: 140 }}
         />
         {description.length > DESCRIPTION_HINT_AT && (

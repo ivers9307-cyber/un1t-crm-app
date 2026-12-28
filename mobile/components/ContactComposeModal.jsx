@@ -52,10 +52,11 @@ export default function ContactComposeModal({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View className="flex-1 bg-black/50 justify-end">
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View className="bg-un1t-bg rounded-t-[22px] max-h-[88%]">
+        {/* Full height, so 88% is of the screen: measured against its own content, the sheet lost its bottom. */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 justify-end">
+          <View className="bg-un1t-bg rounded-t-[22px] max-h-[88%] shrink">
             <View className="flex-row items-center justify-between px-4 pt-3">
-              <Text className="flex-1 text-lg font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">
+              <Text className="flex-1 text-section font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">
                 {TITLES[channel] || 'Message'} {contactName || ''}
               </Text>
               <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="-mr-2 h-[44px] w-[44px] items-center justify-center">
@@ -182,7 +183,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         placeholder="Subject"
         accessibilityLabel="Subject"
         placeholderTextColor={colors.subtle}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-base text-un1t-text"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-[16px] text-un1t-text"
       />
       <TextInput
         value={text}
@@ -191,7 +192,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         accessibilityLabel="Message"
         placeholder={`Email ${contactName || 'the contact'}…`}
         placeholderTextColor={colors.subtle}
-        className="mt-3 min-h-[120px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-base text-un1t-text"
+        className="mt-3 min-h-[120px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-3 text-row text-un1t-text"
         textAlignVertical="top"
       />
       {/* From — the address the member hears from, or the company wording.
@@ -223,7 +224,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
       <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
         <Pressable className="flex-1 bg-black/50 justify-end" accessible={false} onPress={() => setPickerOpen(false)}>
           <View className="rounded-t-[22px] bg-un1t-bg px-4 pt-5 pb-8">
-            <Text className="mb-1 text-lg font-semibold text-un1t-text" accessibilityRole="header">Send from</Text>
+            <Text className="mb-1 text-section font-semibold text-un1t-text" accessibilityRole="header">Send from</Text>
             {(Array.isArray(mailboxes) ? mailboxes : []).filter(Boolean).map(m => (
               <Pressable
                 key={m.id}
@@ -234,7 +235,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
                 className="min-h-[56px] flex-row items-center border-b border-un1t-border py-3 active:bg-un1t-surface"
               >
                 <View className="flex-1">
-                  <Text className={`text-base text-un1t-text ${m.id === mailboxId ? 'font-semibold' : 'font-medium'}`}>
+                  <Text className={`text-row text-un1t-text ${m.id === mailboxId ? 'font-semibold' : 'font-medium'}`}>
                     {mailboxDisplay(m)}
                   </Text>
                   {m.label && m.address ? (

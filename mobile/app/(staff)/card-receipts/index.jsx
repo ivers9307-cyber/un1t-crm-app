@@ -78,7 +78,7 @@ export default function CardReceiptsList() {
       {!canView ? (
         <View className="py-16 items-center px-6">
           <Ionicons name="card-outline" size={32} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text mt-3">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">
             Company-card receipts aren&rsquo;t enabled for you at {activeLocation?.name || 'this studio'}.
           </Text>

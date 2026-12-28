@@ -70,7 +70,7 @@ export default function BookingDetail() {
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
         <Stack.Screen options={{ ...headerOptions, title: 'Booking' }} />
         <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
-        <Text className="mt-2 text-center text-base text-un1t-text">{error || 'Booking not found'}</Text>
+        <Text className="mt-2 text-center text-row text-un1t-text">{error || 'Booking not found'}</Text>
         <Button variant="secondary" label="Go back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
@@ -90,7 +90,7 @@ export default function BookingDetail() {
       }
     >
       <Stack.Screen options={{ ...headerOptions, title: evt?.name || 'Booking' }} />
-      <Text className="text-lg font-semibold text-un1t-text">{customer}</Text>
+      <Text className="text-section font-semibold text-un1t-text">{customer}</Text>
 
       <View className="mt-3 rounded-2xl bg-un1t-surface px-4">
         <ListRow

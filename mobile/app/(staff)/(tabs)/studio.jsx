@@ -42,7 +42,7 @@ export default function StudioHub() {
   if (!canStudio && !canTimer && !canTv && !canDevices) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-base text-un1t-subtle text-center">
+        <Text className="text-row text-un1t-subtle text-center">
           Studio features aren&apos;t enabled for your role at this location.
         </Text>
       </View>

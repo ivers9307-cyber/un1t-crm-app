@@ -76,7 +76,7 @@ export function PendingRow({ icon, title, subtitle, time, onPress, isLast }) {
     >
       {icon ? <Ionicons name={icon} size={22} color={colors.accent} /> : null}
       <View className="flex-1">
-        <Text className="text-base font-medium text-un1t-text" numberOfLines={2}>
+        <Text className="text-row font-medium text-un1t-text" numberOfLines={2}>
           {title}
         </Text>
         {subtitle ? (
@@ -109,7 +109,7 @@ export function RequestRow({ icon, title, details = [], tags = null, actions = n
     <View className={`flex-row items-start gap-3 py-3 ${!isLast ? 'border-b border-un1t-border' : ''}`}>
       <Ionicons name={icon} size={22} color={colors.accent} />
       <View className="flex-1">
-        <Text className="text-base font-medium text-un1t-text">{title}</Text>
+        <Text className="text-row font-medium text-un1t-text">{title}</Text>
         {details.filter(Boolean).map((line, i) => (
           <Text key={i} className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={3}>{line}</Text>
         ))}

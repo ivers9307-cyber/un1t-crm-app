@@ -250,7 +250,7 @@ export default function Home() {
           <StaffTopBlock title="Home" />
           <View className="flex-1 items-center justify-center p-6">
             <Ionicons name="cloud-offline-outline" size={28} color={colors.subtle} />
-            <Text className="mt-3 text-lg font-semibold text-un1t-text">Couldn’t load your profile</Text>
+            <Text className="mt-3 text-section font-semibold text-un1t-text">Couldn’t load your profile</Text>
             <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Check your connection and try again.</Text>
             <Button
               label="Try again"
@@ -385,7 +385,7 @@ export default function Home() {
         // commanding another studio is the offsite "Studio controls" route.
         <View className="mt-1 flex-row items-center gap-1.5">
           <Ionicons name="location-outline" size={16} color={colors.menuText} />
-          <Text className="flex-1 text-base text-un1t-menu-text">{topDetail}</Text>
+          <Text className="flex-1 text-row text-un1t-menu-text">{topDetail}</Text>
         </View>
       ) : topDetail}
     >
@@ -398,7 +398,7 @@ export default function Home() {
         >
           <View className="flex-1">
             <Text className="text-[15px] text-un1t-subtle">{upcoming.inProgress ? 'On now' : 'Your next shift'}</Text>
-            <Text className="text-lg font-semibold text-un1t-text">{upcoming.dayLabel}, {upcoming.time}</Text>
+            <Text className="text-section font-semibold text-un1t-text">{upcoming.dayLabel}, {upcoming.time}</Text>
             <Text className="text-[15px] text-un1t-subtle">{upcoming.shift.shift_templates?.name || 'Shift'}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
@@ -502,7 +502,7 @@ export default function Home() {
                   return (
                     <ListRow
                       key={s.id || i}
-                      title={<Text className="text-base font-semibold text-un1t-text">{s.shift_templates?.name || 'Shift'}</Text>}
+                      title={<Text className="text-row font-semibold text-un1t-text">{s.shift_templates?.name || 'Shift'}</Text>}
                       detail={shiftTimeLabel(s) || null}
                       onPress={() => openDay(g.iso)}
                       accessibilityLabel={`${s.shift_templates?.name || 'Shift'}, ${g.label} ${shiftTimeLabel(s)}. Opens the day in Schedule`}
@@ -526,7 +526,7 @@ export default function Home() {
               className="mt-2 min-h-[56px] flex-row items-center gap-3 rounded-2xl bg-un1t-surface px-4 py-3 active:bg-un1t-control-hover"
             >
               <Ionicons name="business-outline" size={22} color={colors.accent} />
-              <Text className="flex-1 text-base font-semibold text-un1t-text">Studio controls</Text>
+              <Text className="flex-1 text-row font-semibold text-un1t-text">Studio controls</Text>
               <Text className="text-[15px] text-un1t-subtle">Remote</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
             </Pressable>

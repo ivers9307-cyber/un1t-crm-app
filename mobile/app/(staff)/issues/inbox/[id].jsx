@@ -122,7 +122,7 @@ export default function IssueInboxDetail() {
 
       {!canTriage ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Triage is owner/master only.</Text>
         </View>
       ) : error ? (
@@ -144,7 +144,7 @@ export default function IssueInboxDetail() {
 
           <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
             <SectionTitle className="mb-1">The report</SectionTitle>
-            <Text className="text-base text-un1t-text">{issue.description}</Text>
+            <Text className="text-row text-un1t-text">{issue.description}</Text>
           </View>
 
           {Array.isArray(issue.issue_attachments) && issue.issue_attachments.length > 0 && (
@@ -191,7 +191,7 @@ export default function IssueInboxDetail() {
                 placeholder="What did you do to fix it?"
                 placeholderTextColor={colors.subtle}
                 multiline
-                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-row text-un1t-text mb-3"
                 style={{ minHeight: 88, textAlignVertical: 'top' }}
               />
               <Button label={busy === 'resolve' ? 'Resolving…' : 'Resolve and notify submitter'} onPress={doResolve} disabled={!!busy || !notes.trim()} loading={busy === 'resolve'} />

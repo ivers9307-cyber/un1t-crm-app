@@ -55,7 +55,7 @@ export default function CarsList() {
 
       {!canView ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-row font-semibold text-un1t-text">Not available</Text>
           <Text className="text-[15px] text-un1t-subtle text-center mt-1">Car processing isn’t enabled for you at {activeLocation?.name || 'this studio'}.</Text>
         </View>
       ) : (
@@ -82,7 +82,7 @@ export default function CarsList() {
             ) : cars.length === 0 ? (
               <View className="py-16 items-center px-6">
                 <Ionicons name="car-sport-outline" size={42} color={colors.subtle} />
-                <Text className="text-base font-semibold text-un1t-text mt-3">No cars</Text>
+                <Text className="text-row font-semibold text-un1t-text mt-3">No cars</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">Imports at {activeLocation?.name || 'this studio'} show up here.</Text>
               </View>
             ) : (
@@ -97,8 +97,8 @@ export default function CarsList() {
                     className="bg-un1t-surface rounded-2xl p-4 mb-3 active:bg-un1t-control"
                   >
                     <View className="flex-row items-start justify-between mb-1.5">
-                      <Text className="text-base font-semibold text-un1t-text flex-1" numberOfLines={2}>{carTitle(car)}</Text>
-                      {price ? <Text className="text-base font-semibold text-un1t-text ml-2">{price}</Text> : null}
+                      <Text className="text-row font-semibold text-un1t-text flex-1" numberOfLines={2}>{carTitle(car)}</Text>
+                      {price ? <Text className="text-row font-semibold text-un1t-text ml-2">{price}</Text> : null}
                     </View>
                     <View className="flex-row items-center justify-between gap-3">
                       <Text className="shrink text-[15px] text-un1t-subtle">{carReg(car)}</Text>
