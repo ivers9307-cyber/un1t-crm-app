@@ -14,7 +14,7 @@ import { colors } from '../../lib/colors'
  * @param {object} props
  * @param {string} [props.label]                visible label (also the default a11y label)
  * @param {() => void} props.onPress
- * @param {'primary'|'secondary'|'ghost'|'danger'} [props.variant]
+ * @param {'primary'|'secondary'|'ghost'|'danger'|'quietDanger'} [props.variant]
  * @param {'sm'|'md'|'lg'|'icon'} [props.size]   use 'icon' for icon-only buttons
  * @param {boolean} [props.loading]
  * @param {boolean} [props.disabled]

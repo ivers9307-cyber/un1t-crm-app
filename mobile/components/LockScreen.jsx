@@ -8,45 +8,41 @@
 // continuous moment instead of splash → white flash → app. The `checking`
 // state is the branded <RepsetLoader /> rather than a stock ActivityIndicator.
 //
-// COLOURS ARE EXPLICIT HEX ON PURPOSE: the mobile Tailwind palette is a LIGHT
-// theme (`un1t-bg` is #FFFFFF, `un1t-text` is near-black), so those tokens are
-// exactly wrong on an ink surface — using them here would render white-on-white.
+// APPLOOK.2: the surface stays ink for that reason, and because this lock also
+// covers the member side. The words and the button are the staff app's.
 import { View, Pressable, StyleSheet } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
 import { Text } from './ui/Text'
+import Button from './ui/Button'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../lib/auth-context'
 import RepsetLoader, { REPSET_INK } from './RepsetLoader'
 import { colors } from '../lib/colors'
-
-const BONE = '#F2F0EB' // primary text on ink
-const BONE_SUBTLE = colors.menuText // secondary text on ink
-const VOLT = '#D6F84C' // primary action
 
 export default function LockScreen({ typeLabel, checking, onUnlock }) {
   const { signOut } = useAuth()
   return (
     <View
       style={[StyleSheet.absoluteFill, { backgroundColor: REPSET_INK }]}
-      className="items-center justify-center px-8"
+      className="items-center justify-center px-6"
     >
+      <StatusBar style="light" />
       {checking ? (
         <RepsetLoader size={104} />
       ) : (
         <>
-          <Text style={{ color: BONE }} className="text-3xl font-bold mb-2">Repset</Text>
-          <Text style={{ color: BONE_SUBTLE }} className="text-sm mb-8 text-center">
+          <Text className="mb-2 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Repset</Text>
+          <Text className="mb-8 text-center text-base text-un1t-menu-text">
             Locked. Unlock with {typeLabel} to continue.
           </Text>
-          <Pressable onPress={onUnlock}
-            style={{ backgroundColor: VOLT }}
-            className="flex-row items-center justify-center rounded-2xl px-6 py-3.5 active:opacity-80">
-            <Ionicons name="lock-open-outline" size={18} color={REPSET_INK} />
-            <Text style={{ color: REPSET_INK }} className="text-base font-semibold ml-2">
-              Unlock with {typeLabel}
-            </Text>
-          </Pressable>
-          <Pressable onPress={signOut} className="mt-4 py-2 active:opacity-70">
-            <Text style={{ color: BONE_SUBTLE }} className="text-sm">Sign out</Text>
+          <Button
+            size="lg"
+            label={`Unlock with ${typeLabel}`}
+            icon={<Ionicons name="lock-open-outline" size={20} color={colors.bg} />}
+            onPress={onUnlock}
+          />
+          <Pressable onPress={signOut} accessibilityRole="button" className="mt-3 min-h-[44px] justify-center px-4 active:opacity-70">
+            <Text className="text-[15px] font-semibold text-un1t-menu-text">Sign out</Text>
           </Pressable>
         </>
       )}

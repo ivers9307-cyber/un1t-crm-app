@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { View, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native'
+import { View, ScrollView, Pressable, Alert } from 'react-native'
 import { Text } from '../../components/ui/Text'
+import Button from '../../components/ui/Button'
 import { Stack, useRouter } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { resolveLayoutForUser } from '../../lib/mobile-layout'
 import { saveBarLayout } from '../../lib/layout-api'
 import { MOBILE_NAV_FEATURES } from 'shared/mobile-nav'
 import BackHeaderLeft from '../../components/BackHeaderLeft'
-import { colors } from '../../lib/colors'
 
-const LABEL = Object.fromEntries(MOBILE_NAV_FEATURES.map(f => [f.key, f.label]))
+// The WhatsApp and Instagram inbox is called Messages in the bar and on More.
+const LABEL = { ...Object.fromEntries(MOBILE_NAV_FEATURES.map(f => [f.key, f.label])), whatsapp: 'Messages' }
 
 export default function CustomiseBar() {
   const { profile, activeLocation, refresh } = useAuth()
@@ -38,39 +39,39 @@ export default function CustomiseBar() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      <Stack.Screen options={{ title: 'Customise bar', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" /> }} />
-      <ScrollView contentContainerClassName="p-4">
-        <Text className="text-sm text-un1t-subtle mb-4">
+      <Stack.Screen options={{ title: 'Customise bar', headerLeft: () => <BackHeaderLeft label="App settings" fallbackHref="/settings/app" /> }} />
+      <ScrollView contentContainerClassName="px-4 pb-4">
+        <Text className="text-[15px] text-un1t-subtle mb-5">
           Choose up to 3 features for your bottom bar, in order. Home, Dashboard and More always stay.
           {allowed.length === 0 ? '\n\nNothing to arrange here yet.' : ''}
         </Text>
         {[0, 1, 2].map(i => (
-          <View key={i} className="mb-4">
-            <Text className="text-[13px] text-un1t-subtle mb-1.5">Slot {i + 1}</Text>
+          <View key={i} className="mb-6">
+            <Text className="mb-2 text-lg font-semibold text-un1t-text" accessibilityRole="header">Slot {i + 1}</Text>
             <View className="flex-row flex-wrap gap-2">
-              <SlotChip label="— empty —" active={!slots[i]} onPress={() => setSlot(i, '')} />
+              <SlotChip label="Empty" slot={i + 1} active={!slots[i]} onPress={() => setSlot(i, '')} />
               {allowed.map(key => (
-                <SlotChip key={key} label={LABEL[key] || key} active={slots[i] === key} onPress={() => setSlot(i, key)} />
+                <SlotChip key={key} slot={i + 1} label={LABEL[key] || key} active={slots[i] === key} onPress={() => setSlot(i, key)} />
               ))}
             </View>
           </View>
         ))}
       </ScrollView>
       <View className="p-4 border-t border-un1t-border">
-        <Pressable onPress={save} disabled={saving || allowed.length === 0}
-          className="bg-un1t-accent rounded-xl py-3.5 items-center active:opacity-80 disabled:opacity-50">
-          {saving ? <ActivityIndicator color={colors.bg} /> : <Text className="text-un1t-bg font-semibold">Save layout</Text>}
-        </Pressable>
+        <Button label="Save layout" size="lg" onPress={save} loading={saving} disabled={allowed.length === 0} />
       </View>
     </View>
   )
 }
 
-function SlotChip({ label, active, onPress }) {
+function SlotChip({ label, slot, active, onPress }) {
   return (
     <Pressable onPress={onPress}
-      className={`px-3 py-2 rounded-full border ${active ? 'bg-un1t-accent border-un1t-accent' : 'bg-un1t-surface border-un1t-border'}`}>
-      <Text className={`text-sm ${active ? 'text-un1t-bg font-semibold' : 'text-un1t-text'}`}>{label}</Text>
+      accessibilityRole="button"
+      accessibilityLabel={`Slot ${slot}: ${label}`}
+      accessibilityState={{ selected: active }}
+      className={`min-h-[44px] justify-center rounded-[10px] border px-4 py-2 ${active ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-white active:bg-un1t-surface'}`}>
+      <Text className={`text-[15px] ${active ? 'font-semibold text-un1t-accent-hover' : 'font-medium text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
 }

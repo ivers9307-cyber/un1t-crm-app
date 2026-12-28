@@ -12,6 +12,8 @@ export const BUTTON_VARIANTS = Object.freeze({
   secondary: 'bg-un1t-control active:bg-un1t-control-hover',
   ghost: 'bg-transparent active:bg-un1t-surface',
   danger: 'bg-un1t-danger active:bg-un1t-danger-hover',
+  // Grey with rose words: leaves or declines, and asks before it does.
+  quietDanger: 'bg-un1t-control active:bg-un1t-control-hover',
 })
 
 // Every size is at least 44 high, and grows with the phone's text size.
@@ -38,6 +40,7 @@ const BUTTON_TEXT_VARIANTS = Object.freeze({
   secondary: 'text-un1t-text',
   ghost: 'text-un1t-accent',
   danger: 'text-white',
+  quietDanger: 'text-tone-rose-ink',
 })
 
 const BUTTON_TEXT_SIZES = Object.freeze({ sm: 'text-[15px]', md: 'text-[15px]', lg: 'text-base', icon: 'text-[15px]' })

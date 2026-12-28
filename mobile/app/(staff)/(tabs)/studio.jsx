@@ -25,7 +25,6 @@ import { useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import ChoiceCard from '../../../components/ChoiceCard'
-import { colors } from '../../../lib/colors'
 
 export default function StudioHub() {
   const { profile, activeLocation } = useAuth()
@@ -59,7 +58,6 @@ export default function StudioHub() {
         {canStudio && (
           <ChoiceCard
             icon="snow-outline"
-            tint={colors.accent}
             title="Air conditioning"
             subtitle="Sensibo gym floor + LG ThinQ units"
             onPress={() => router.push('/ac')}
@@ -68,7 +66,6 @@ export default function StudioHub() {
         {canStudio && (
           <ChoiceCard
             icon="key-outline"
-            tint={colors.tone.plum.ink}
             title="Door unlock"
             subtitle="UniFi Access doors"
             onPress={() => router.push('/doors')}
@@ -77,7 +74,6 @@ export default function StudioHub() {
         {canTimer && (
           <ChoiceCard
             icon="stopwatch-outline"
-            tint={colors.accent}
             title="Class timer"
             subtitle="Run a Myzone-style interval timer on the TV"
             onPress={() => router.push('/timer')}
@@ -86,16 +82,14 @@ export default function StudioHub() {
         {canTv && (
           <ChoiceCard
             icon="tv-outline"
-            tint={colors.accent}
             title="TV displays"
-            subtitle="What's on the studio TVs — view & clear"
+            subtitle="What's on the studio TVs: view and clear"
             onPress={() => router.push('/tv')}
           />
         )}
         {canDevices && (
           <ChoiceCard
             icon="musical-notes-outline"
-            tint={colors.tone.apricot.ink}
             title="Studio music"
             subtitle="Play, pause, volume, favourites"
             onPress={() => router.push('/sonos')}
@@ -104,7 +98,6 @@ export default function StudioHub() {
         {canDevices && (
           <ChoiceCard
             icon="flash-outline"
-            tint={colors.tone.plum.ink}
             title="Smart plugs"
             subtitle="Switch an adopted Shelly relay on or off"
             onPress={() => router.push('/shelly')}

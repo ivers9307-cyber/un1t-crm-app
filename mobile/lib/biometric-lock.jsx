@@ -2,7 +2,9 @@
 // wraps the Stack, and renders the LockScreen overlay on top when locked —
 // the app underneath is never unmounted (root-layout navigation-context race).
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
-import { AppState, View, Text, Pressable, Modal } from 'react-native'
+import { AppState, View, Modal } from 'react-native'
+import { Text } from '../components/ui/Text'
+import Button from '../components/ui/Button'
 import { useAuth } from './auth-context'
 import {
   getBiometricCapability, runBiometricAuth, isLockEnabled, setLockEnabledPref,
@@ -116,17 +118,12 @@ export function BiometricLockProvider({ children }) {
         <LockScreen typeLabel={typeLabel} checking={lockState === 'checking'} onUnlock={promptUnlock} />
       )}
       <Modal visible={promptVisible} animationType="fade" transparent onRequestClose={onDeclinePrompt}>
-        <View className="flex-1 items-center justify-center bg-black/50 px-8">
-          <View className="bg-un1t-bg rounded-3xl p-6 w-full max-w-[340px]">
-            <Text className="text-lg font-bold text-un1t-text mb-1">Protect Repset with {typeLabel}?</Text>
-            <Text className="text-sm text-un1t-subtle mb-5">Require {typeLabel} to open the app and after 5 minutes away. You can change this any time in More.</Text>
-            <Pressable onPress={onEnableFromPrompt}
-              className="bg-un1t-text rounded-2xl py-3.5 items-center active:opacity-80">
-              <Text className="text-base font-semibold text-un1t-bg">Enable {typeLabel}</Text>
-            </Pressable>
-            <Pressable onPress={onDeclinePrompt} className="py-3 items-center mt-1 active:opacity-70">
-              <Text className="text-sm text-un1t-subtle">Not now</Text>
-            </Pressable>
+        <View className="flex-1 items-center justify-center bg-black/50 px-6">
+          <View className="w-full max-w-lg rounded-2xl bg-white p-5">
+            <Text className="mb-1 text-lg font-semibold text-un1t-text" accessibilityRole="header">Protect Repset with {typeLabel}?</Text>
+            <Text className="mb-5 text-[15px] text-un1t-subtle">Require {typeLabel} to open the app and after 5 minutes away. You can change this any time in More, under App settings.</Text>
+            <Button label={`Enable ${typeLabel}`} onPress={onEnableFromPrompt} />
+            <Button label="Not now" variant="ghost" onPress={onDeclinePrompt} className="mt-1" />
           </View>
         </View>
       </Modal>

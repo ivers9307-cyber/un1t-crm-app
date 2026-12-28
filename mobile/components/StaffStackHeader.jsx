@@ -7,6 +7,7 @@ import { Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text } from './ui/Text'
 import BackHeaderLeft from './BackHeaderLeft'
+import { useTopInset } from './TopInset'
 import { colors } from '../lib/colors'
 
 // A sheet starts below the status bar. The first page of a stack is never a
@@ -18,6 +19,7 @@ function isSheet({ navigation, route, options }) {
 
 export default function StaffStackHeader({ back, options, route, navigation, compact = false }) {
   const insets = useSafeAreaInsets()
+  const top = useTopInset()
   const sheet = isSheet({ navigation, route, options })
   const left = options.headerLeft
     ? options.headerLeft({ canGoBack: Boolean(back), tintColor: colors.accent })
@@ -28,7 +30,7 @@ export default function StaffStackHeader({ back, options, route, navigation, com
   return (
     <View
       className={`bg-un1t-bg px-4 ${compact ? 'border-b border-un1t-border' : ''}`}
-      style={{ paddingTop: sheet ? 12 : insets.top, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }}
+      style={{ paddingTop: sheet ? 12 : top, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }}
     >
       <View className="min-h-[44px] flex-row items-center gap-3">
         {left}

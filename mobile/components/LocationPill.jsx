@@ -51,11 +51,11 @@ export default function LocationPill({ location, source, pickable = [], onPick, 
 
   // Full literal class strings per branch, never interpolated fragments —
   // NativeWind's compiler only sees classes that appear whole in the source.
-  const fg = detecting ? colors.text : detected ? colors.accent : colors.tone.apricot.ink
+  const fg = detecting ? colors.tone.neutral.ink : detected ? colors.tone.mint.ink : colors.tone.apricot.ink
   const chipClassName = detecting
-    ? 'bg-tone-neutral border-un1t-border'
-    : detected ? 'bg-tone-mint border-tone-mint' : 'bg-tone-apricot border-tone-apricot'
-  const textClassName = detecting ? 'text-un1t-subtle' : detected ? 'text-tone-mint-ink' : 'text-tone-apricot-ink'
+    ? 'bg-tone-neutral'
+    : detected ? 'bg-tone-mint' : 'bg-tone-apricot'
+  const textClassName = detecting ? 'text-tone-neutral-ink' : detected ? 'text-tone-mint-ink' : 'text-tone-apricot-ink'
   const iconName = detecting ? 'locate-outline' : detected ? 'navigate' : 'hand-left-outline'
   const stateLabel = detecting ? 'detecting…' : detected ? 'detected' : 'manual'
   const layoutClassName = className || 'self-start mb-4'
@@ -63,18 +63,19 @@ export default function LocationPill({ location, source, pickable = [], onPick, 
     <Pressable
       onPress={openPicker}
       disabled={!canPick}
+      hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={location
         ? `Controlling ${displayName}, ${detecting ? 'detecting' : detected ? 'detected' : 'manual'}`
         : 'No studio selected'}
       className={`${layoutClassName} ${canPick ? 'active:opacity-70' : ''}`}
     >
-      <View className={`flex-row items-center rounded-full px-3 py-1.5 border ${chipClassName}`}>
-        <Ionicons name={iconName} size={12} color={fg} />
-        <Text className={`text-[13px] font-semibold ml-1.5 ${textClassName}`}>
+      <View className={`flex-row items-center rounded-[7px] px-2.5 py-1.5 ${chipClassName}`}>
+        <Ionicons name={iconName} size={14} color={fg} />
+        <Text className={`shrink text-[13px] font-medium ml-1.5 ${textClassName}`}>
           {displayName} · {stateLabel}
         </Text>
-        {canPick ? <Ionicons name="chevron-down" size={12} color={fg} style={{ marginLeft: 4 }} /> : null}
+        {canPick ? <Ionicons name="chevron-down" size={14} color={fg} style={{ marginLeft: 4 }} /> : null}
       </View>
     </Pressable>
   )

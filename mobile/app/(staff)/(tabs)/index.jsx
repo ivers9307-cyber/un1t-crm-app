@@ -17,8 +17,12 @@
 // Dashboards live on the Dashboard tab since HOME-LOC.7.
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { View, ScrollView, ActivityIndicator, Pressable, RefreshControl } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Pressable, RefreshControl, useWindowDimensions } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import ListRow from '../../../components/ui/ListRow'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
@@ -26,7 +30,7 @@ import { hasAnyMobileFeature } from '../../../lib/permissions'
 import { usePhysicalLocation } from '../../../lib/use-physical-location'
 import { pickerLocations } from '../../../lib/control-location'
 import { promptLocationPick } from '../../../lib/pick-location-alert'
-import { shiftWindow, shiftTimeLabel, groupShiftsByDay, safeHomeTiles, nextShift } from '../../../lib/home-logic'
+import { shiftWindow, shiftTimeLabel, groupShiftsByDay, safeHomeTiles, nextShift, homeTopDetail } from '../../../lib/home-logic'
 import { getMyShifts, getTeamShifts } from '../../../lib/schedule-api'
 import { readShiftsCache, writeShiftsCache } from '../../../lib/physical-cache'
 import { isoDate } from '../../../lib/dates'
@@ -35,6 +39,7 @@ import { groupTeamShiftsByCoach, coachSpanLabel } from 'shared/team-today'
 import * as SecureStore from 'expo-secure-store'
 import { shouldShowLocationNudge, hasOnSiteFeatures } from '../../../lib/location-nudge'
 import EnableLocationCard from '../../../components/EnableLocationCard'
+import StaffTopBlock from '../../../components/StaffTopBlock'
 import ChoiceCard from '../../../components/ChoiceCard'
 import LocationPill from '../../../components/LocationPill'
 import { colors } from '../../../lib/colors'
@@ -240,22 +245,30 @@ export default function Home() {
   if (!profile) {
     if (authError) {
       return (
-        <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-          <Ionicons name="cloud-offline-outline" size={28} color={colors.subtle} />
-          <Text className="text-base font-semibold text-un1t-text mt-3">Couldn’t load your profile</Text>
-          <Text className="text-sm text-un1t-subtle mt-1 text-center">Check your connection and try again.</Text>
-          <Pressable
-            onPress={() => { refreshAuth().catch(() => {}) }}
-            accessibilityRole="button"
-            accessibilityLabel="Try loading your profile again"
-            className="mt-4 px-4 py-2 rounded-full bg-un1t-accent active:opacity-70"
-          >
-            <Text className="text-sm font-semibold text-white">Try again</Text>
-          </Pressable>
+        <View className="flex-1 bg-un1t-bg">
+          <StaffTopBlock title="Home" />
+          <View className="flex-1 items-center justify-center p-6">
+            <Ionicons name="cloud-offline-outline" size={28} color={colors.subtle} />
+            <Text className="mt-3 text-lg font-semibold text-un1t-text">Couldn’t load your profile</Text>
+            <Text className="mt-1 text-center text-[15px] text-un1t-subtle">Check your connection and try again.</Text>
+            <Button
+              label="Try again"
+              onPress={() => { refreshAuth().catch(() => {}) }}
+              accessibilityLabel="Try loading your profile again"
+              className="mt-4"
+            />
+          </View>
         </View>
       )
     }
-    return <View className="flex-1 bg-un1t-bg items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
+    return (
+      <View className="flex-1 bg-un1t-bg">
+        <StaffTopBlock title="Home" />
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
+        </View>
+      </View>
+    )
   }
   const firstName = profile.full_name?.split(' ')[0] || 'there'
 
@@ -279,16 +292,15 @@ export default function Home() {
     : hasAnyMobileFeature(profile, null)
   if (!anyLocationHasFeatures) {
     return (
-      <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-6">
-        <Text className="text-3xl font-bold text-un1t-text mb-1">Hi {firstName}</Text>
-        <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-5 mt-4">
-          <Text className="text-base font-semibold text-un1t-text mb-1">Mobile features off</Text>
-          <Text className="text-sm text-un1t-subtle">
+      <View className="flex-1 bg-un1t-bg">
+        <StaffTopBlock title={`Hi ${firstName}`} />
+        <ScrollView className="flex-1" contentContainerClassName="p-4">
+          <Notice title="Mobile features off">
             An admin hasn&apos;t enabled any mobile features for your account yet. Ask the gym
             manager to turn on Schedule, Pipeline, or WhatsApp from your profile in the web app.
-          </Text>
-        </View>
-      </ScrollView>
+          </Notice>
+        </ScrollView>
+      </View>
     )
   }
 
@@ -358,14 +370,45 @@ export default function Home() {
     : []
   const showChips = (locations || []).length > 1
 
-  return (
-    <ScrollView
-      className="flex-1 bg-un1t-bg"
-      contentContainerClassName="px-4 pt-4 pb-24"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
-    >
-      <Text className="text-3xl font-bold text-un1t-text">Hi {firstName}</Text>
+  const topDetail = homeTopDetail({
+    physStatus,
+    studioName: onSite ? physLocation?.name : optimisticLocation?.name,
+  })
 
+  return (
+    <View className="flex-1 bg-un1t-bg">
+    <StaffTopBlock
+      title={`Hi ${firstName}`}
+      detail={onSite ? (
+        // The studio you are standing in. Information only, no picker:
+        // commanding another studio is the offsite "Studio controls" route.
+        <View className="mt-1 flex-row items-center gap-1.5">
+          <Ionicons name="location-outline" size={16} color={colors.menuText} />
+          <Text className="flex-1 text-base text-un1t-menu-text">{topDetail}</Text>
+        </View>
+      ) : topDetail}
+    >
+      {onSite && upcoming ? (
+        <Pressable
+          onPress={() => openDay(upcoming.shift.shift_date)}
+          accessibilityRole="button"
+          accessibilityLabel={`Your ${upcoming.inProgress ? 'current' : 'next'} shift, ${upcoming.dayLabel} ${upcoming.time}. Opens the day in Schedule`}
+          className="mt-4 flex-row items-center gap-3 rounded-2xl bg-white px-4 py-3 active:bg-un1t-surface"
+        >
+          <View className="flex-1">
+            <Text className="text-[15px] text-un1t-subtle">{upcoming.inProgress ? 'On now' : 'Your next shift'}</Text>
+            <Text className="text-lg font-semibold text-un1t-text">{upcoming.dayLabel}, {upcoming.time}</Text>
+            <Text className="text-[15px] text-un1t-subtle">{upcoming.shift.shift_templates?.name || 'Shift'}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
+        </Pressable>
+      ) : null}
+    </StaffTopBlock>
+    <ScrollView
+      className="flex-1"
+      contentContainerClassName="px-4 pt-4 pb-24"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
+    >
       {physStatus === 'loading' ? (
         optimisticLocation ? (
           <>
@@ -389,89 +432,38 @@ export default function Home() {
                 simply wrong, and the offsite layout is the right answer. */}
             <LocationPill location={optimisticLocation} source="manual" detecting />
             {optimisticTiles.length > 0 && (
-              <View className="gap-3">
-                {optimisticTiles.map((t) => (
-                  <ChoiceCard
-                    key={t.key}
-                    icon={t.icon}
-                    tint={t.tint}
-                    title={t.title}
-                    subtitle={t.subtitle}
-                    onPress={() => router.push(t.href)}
-                  />
-                ))}
-              </View>
+              <ControlTiles tiles={optimisticTiles} onOpen={(t) => router.push(t.href)} />
             )}
             {/* Inline, not full-screen: the point is that the screen is
-                already usable while this spins. */}
-            <View className="flex-row items-center justify-center py-4">
-              <ActivityIndicator color={colors.subtle} size="small" />
-              <Text className="text-[13px] text-un1t-subtle ml-2">Checking where you are</Text>
+                already usable while this spins. The top block says what
+                it is waiting for. */}
+            <View className="items-center py-4">
+              <ActivityIndicator color={colors.accent} size="small" accessibilityLabel="Checking where you are" />
             </View>
           </>
         ) : (
-          <View className="py-10 items-center"><ActivityIndicator color={colors.subtle} /></View>
+          <View className="py-10 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
         )
       ) : onSite ? (
         <>
-          {/* ON-SITE — the studio you are standing in, unmissable. The pill is
-              informational here (no picker): Home shows where you ARE, and
-              commanding a different studio is the offsite "Studio controls"
-              route, which is explicit about being remote. */}
-          <Text className="text-xl font-semibold text-un1t-text mt-1 mb-1">{physLocation.name}</Text>
-          <LocationPill location={physLocation} source="detected" />
-
-          {upcoming && (
-            <Pressable
-              onPress={() => openDay(upcoming.shift.shift_date)}
-              accessibilityRole="button"
-              accessibilityLabel={`Your ${upcoming.inProgress ? 'current' : 'next'} shift, ${upcoming.dayLabel} ${upcoming.time}. Opens the day in Schedule`}
-              className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-3 active:opacity-70"
-            >
-              <Ionicons name="time-outline" size={18} color={colors.subtle} />
-              <View className="flex-1 ml-3">
-                <Text className="text-[13px] text-un1t-subtle">{upcoming.inProgress ? 'On now' : 'Your next shift'}</Text>
-                <Text className="text-sm font-medium text-un1t-text mt-0.5">
-                  {upcoming.dayLabel} · {upcoming.time} · {upcoming.shift.shift_templates?.name || 'Shift'}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
-            </Pressable>
-          )}
-
+          {/* ON-SITE — the top block names the studio and holds the next shift. */}
           {tiles.length > 0 ? (
-            <View className="gap-3">
-              {tiles.map((t) => (
-                <ChoiceCard
-                  key={t.key}
-                  icon={t.icon}
-                  tint={t.tint}
-                  title={t.title}
-                  subtitle={t.subtitle}
-                  onPress={() => router.push(t.href)}
-                />
-              ))}
-            </View>
+            <ControlTiles tiles={tiles} onOpen={(t) => router.push(t.href)} />
           ) : (
-            <Text className="text-sm text-un1t-subtle">No studio controls are enabled for you here.</Text>
+            <Text className="text-[15px] text-un1t-subtle">No studio controls are enabled for you here.</Text>
           )}
 
           {rosterToday.length > 0 && (
             <>
-              <Text className="text-base font-semibold text-un1t-text mt-6 mb-2">
-                Today at {physLocation.name}
-              </Text>
-              <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-1">
-                {rosterToday.map((c, i) => (
-                  <View
-                    key={c.profileId}
-                    className={`flex-row items-center justify-between py-2.5 ${i > 0 ? 'border-t border-un1t-border' : ''}`}
-                  >
-                    <Text className="text-sm text-un1t-text flex-1 mr-2">{c.name}</Text>
-                    <Text className="text-[13px] text-un1t-subtle">{coachSpanLabel(c)}</Text>
-                  </View>
-                ))}
-              </View>
+              <SectionTitle className="mt-6 mb-1">Today at {physLocation.name}</SectionTitle>
+              {rosterToday.map((c, i) => (
+                <ListRow
+                  key={c.profileId}
+                  first={i === 0}
+                  title={c.name}
+                  right={<Text className="text-[15px] text-un1t-subtle">{coachSpanLabel(c)}</Text>}
+                />
+              ))}
             </>
           )}
         </>
@@ -485,56 +477,42 @@ export default function Home() {
               onDismiss={dismissNudge}
             />
           )}
-          <Text className="text-sm text-un1t-subtle mb-4">Your next 7 days</Text>
-
           {/* The banner sits ABOVE the list rather than replacing it: once a
               good list has been painted, a later failure means "this may be
               stale", not "you have no shifts". Only a failure with nothing
               painted yet (myShifts === null) owns the whole space. */}
           {shiftsError ? (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-4 flex-row items-start">
-              <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
-              <Text className="text-[13px] text-tone-rose-ink ml-2 flex-1">{shiftsError}</Text>
-            </View>
+            <Notice tone="rose" className="mb-2">{shiftsError}</Notice>
           ) : null}
 
           {myShifts === null ? (
             shiftsError ? null : (
-              <View className="py-6 items-center"><ActivityIndicator color={colors.subtle} /></View>
+              <View className="py-6 items-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading your shifts" /></View>
             )
           ) : groups.length === 0 ? (
-            <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-              <Text className="text-sm text-un1t-subtle">No shifts this week.</Text>
-            </View>
+            <Text className="py-3 text-[15px] text-un1t-subtle">No shifts this week.</Text>
           ) : (
             groups.map((g) => (
-              <View key={g.iso} className="mb-4">
-                <Text className="text-[13px] font-semibold text-un1t-subtle mb-1.5">{g.label}</Text>
-                <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 py-1">
-                  {g.shifts.map((s, i) => {
-                    const name = showChips ? shiftLocationName(s, locations) : null
-                    const c = name ? pickLocationColor(shiftLocationId(s)) : null
-                    return (
-                      <Pressable
-                        key={s.id || i}
-                        onPress={() => openDay(g.iso)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${s.shift_templates?.name || 'Shift'}, ${g.label} ${shiftTimeLabel(s)}. Opens the day in Schedule`}
-                        className={`flex-row items-center justify-between py-2.5 active:opacity-70 ${i > 0 ? 'border-t border-un1t-border' : ''}`}
-                      >
-                        <View className="flex-1 mr-2">
-                          <Text className="text-sm font-medium text-un1t-text">{s.shift_templates?.name || 'Shift'}</Text>
-                          <Text className="text-[13px] text-un1t-subtle mt-0.5">{shiftTimeLabel(s)}</Text>
+              <View key={g.iso} className="mb-3">
+                <Text className="pb-2 pt-1 text-[15px] font-semibold text-un1t-text" accessibilityRole="header">{g.label}</Text>
+                {g.shifts.map((s, i) => {
+                  const name = showChips ? shiftLocationName(s, locations) : null
+                  const c = name ? pickLocationColor(shiftLocationId(s)) : null
+                  return (
+                    <ListRow
+                      key={s.id || i}
+                      title={<Text className="text-base font-semibold text-un1t-text">{s.shift_templates?.name || 'Shift'}</Text>}
+                      detail={shiftTimeLabel(s) || null}
+                      onPress={() => openDay(g.iso)}
+                      accessibilityLabel={`${s.shift_templates?.name || 'Shift'}, ${g.label} ${shiftTimeLabel(s)}. Opens the day in Schedule`}
+                      right={c ? (
+                        <View className={`rounded-[7px] px-2 py-0.5 ${c.bg}`} style={{ maxWidth: '45%' }}>
+                          <Text className="text-[13px] font-medium text-un1t-text">{name}</Text>
                         </View>
-                        {c ? (
-                          <View className={`rounded-full px-2 py-0.5 ${c.bg}`}>
-                            <Text className={`text-[13px] font-semibold ${c.text}`}>{name}</Text>
-                          </View>
-                        ) : null}
-                      </Pressable>
-                    )
-                  })}
-                </View>
+                      ) : null}
+                    />
+                  )
+                })}
               </View>
             ))
           )}
@@ -544,16 +522,36 @@ export default function Home() {
               onPress={openManualControls}
               accessibilityRole="button"
               accessibilityLabel="Studio controls, remote"
-              className="flex-row items-center bg-un1t-surface border border-un1t-border rounded-2xl p-4 mt-2 active:opacity-70"
+              className="mt-2 min-h-[56px] flex-row items-center gap-3 rounded-2xl bg-un1t-surface px-4 py-3 active:bg-un1t-control-hover"
             >
-              <Ionicons name="options-outline" size={18} color={colors.subtle} />
-              <Text className="text-sm text-un1t-text ml-3 flex-1">Studio controls</Text>
-              <Text className="text-[13px] text-un1t-subtle mr-1">remote</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
+              <Ionicons name="business-outline" size={22} color={colors.accent} />
+              <Text className="flex-1 text-base font-semibold text-un1t-text">Studio controls</Text>
+              <Text className="text-[15px] text-un1t-subtle">Remote</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
             </Pressable>
           )}
         </>
       )}
     </ScrollView>
+    </View>
+  )
+}
+
+// The studio's controls, two to a line; one to a line at large text sizes, where
+// two would break a name in the middle of a word.
+function ControlTiles({ tiles, onOpen }) {
+  const { fontScale } = useWindowDimensions()
+  const width = fontScale > 1.15 ? '100%' : '48.5%'
+  return (
+    <>
+      <SectionTitle className="mb-2">Studio controls</SectionTitle>
+      <View className="flex-row flex-wrap justify-between gap-y-2.5">
+        {tiles.map((t) => (
+          <View key={t.key} style={{ width }}>
+            <ChoiceCard compact icon={t.icon} title={t.title} subtitle={t.subtitle} onPress={() => onOpen(t)} />
+          </View>
+        ))}
+      </View>
+    </>
   )
 }

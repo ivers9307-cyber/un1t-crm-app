@@ -20,8 +20,9 @@
 // sees this card anyway (they granted more than it needs to get in).
 
 import { useEffect, useRef } from 'react'
-import { View, Pressable, AppState, Linking } from 'react-native'
+import { View, AppState, Linking } from 'react-native'
 import { Text } from './ui/Text'
+import Button from './ui/Button'
 import { Ionicons } from '@expo/vector-icons'
 import * as Location from 'expo-location'
 import { colors } from '../lib/colors'
@@ -54,36 +55,20 @@ export default function EnableLocationCard({ mode, onChanged, onDismiss }) {
   }, [onChanged])
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-      <View className="flex-row items-start">
-        <View className="w-9 h-9 rounded-full items-center justify-center mr-3" style={{ backgroundColor: '#2563EB1A' }}>
-          <Ionicons name="location-outline" size={18} color={colors.accent} />
-        </View>
+    <View className="mb-2 rounded-2xl bg-un1t-surface p-4">
+      <View className="flex-row items-start gap-3">
+        <Ionicons name="location-outline" size={22} color={colors.accent} />
         <View className="flex-1">
-          <Text className="text-sm font-semibold text-un1t-text">Enable location</Text>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5">
-            Home becomes your studio&apos;s remote — controls and today&apos;s roster appear
+          <Text className="text-base font-semibold text-un1t-text">Enable location</Text>
+          <Text className="mt-0.5 text-[15px] text-un1t-subtle">
+            Home becomes your studio&apos;s remote: controls and today&apos;s roster appear
             the moment you walk in. Location is only read while you&apos;re using the app.
           </Text>
         </View>
       </View>
-      <View className="flex-row items-center mt-3">
-        <Pressable
-          onPress={enable}
-          accessibilityRole="button"
-          className="bg-un1t-accent rounded-xl px-4 py-2 active:opacity-70"
-        >
-          <Text className="text-sm font-semibold text-un1t-bg">
-            {mode === 'settings' ? 'Open Settings' : 'Enable location'}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={onDismiss}
-          accessibilityRole="button"
-          className="px-4 py-2 ml-1 active:opacity-70"
-        >
-          <Text className="text-sm text-un1t-subtle">Not now</Text>
-        </Pressable>
+      <View className="mt-3 flex-row flex-wrap items-center gap-2">
+        <Button label={mode === 'settings' ? 'Open Settings' : 'Enable location'} size="sm" onPress={enable} />
+        <Button label="Not now" variant="ghost" size="sm" onPress={onDismiss} />
       </View>
     </View>
   )

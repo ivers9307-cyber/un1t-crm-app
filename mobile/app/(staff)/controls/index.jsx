@@ -87,7 +87,7 @@ export default function ControlsLauncher() {
       />
       <View className="gap-3">
         {tiles.map((t) => (
-          <ChoiceCard key={t.key} icon={t.icon} tint={t.tint} title={t.title} subtitle={t.subtitle}
+          <ChoiceCard key={t.key} icon={t.icon} title={t.title} subtitle={t.subtitle}
             onPress={() => router.push({ pathname: t.href, params: { loc: location.id } })} />
         ))}
       </View>

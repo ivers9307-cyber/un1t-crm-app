@@ -6,6 +6,8 @@
 // route — it authenticates by device token + PIN, not a Bearer).
 import { useState, useCallback } from 'react'
 import { View, Pressable, ActivityIndicator } from 'react-native'
+import { StatusBar } from 'expo-status-bar'
+import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
 import Constants from 'expo-constants'
 import { colors } from '../lib/colors'
@@ -57,31 +59,38 @@ export default function StudioPinPad({ deviceToken, onSuccess }) {
   }, [busy, submit])
 
   return (
-    <View className="absolute inset-0 bg-un1t-bg items-center justify-center px-8">
-      <Text className="text-2xl font-bold text-un1t-text mb-2">Enter your PIN</Text>
-      <Text className="text-sm text-un1t-subtle mb-8">Tap in to use Repset</Text>
+    <View className="absolute inset-0 items-center justify-center bg-un1t-menu px-6">
+      <StatusBar style="light" />
+      <Text className="mb-1 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Enter your PIN</Text>
+      <Text className="mb-8 text-base text-un1t-menu-text">Tap in to use Repset</Text>
 
-      <View className="flex-row gap-3 mb-8">
+      <View className="mb-6 flex-row gap-4" accessible accessibilityLabel={`${pin.length} of 4 digits entered`}>
         {[0, 1, 2, 3].map(i => (
-          <View key={i} className={`w-4 h-4 rounded-full ${i < pin.length ? 'bg-un1t-accent' : 'bg-un1t-border'}`} />
+          <View key={i} className={`h-4 w-4 rounded-full border-2 border-un1t-menu-text ${i < pin.length ? 'bg-un1t-menu-text' : ''}`} />
         ))}
       </View>
 
-      {error ? <Text className="text-un1t-danger text-sm mb-4">{error}</Text> : null}
+      {error ? <Text className="mb-4 text-center text-base font-medium text-tone-rose" accessibilityRole="alert">{error}</Text> : null}
 
       {busy ? (
-        <ActivityIndicator color={colors.text} />
+        <ActivityIndicator color={colors.bg} accessibilityLabel="Checking your PIN" />
       ) : (
-        <View className="w-64 flex-row flex-wrap">
+        <View className="w-72 flex-row flex-wrap">
           {KEYS.map((k, i) => (
-            <Pressable
-              key={i}
-              onPress={() => press(k)}
-              disabled={k === ''}
-              className="w-1/3 h-16 items-center justify-center active:opacity-50"
-            >
-              <Text className="text-2xl text-un1t-text">{k === 'del' ? '⌫' : k}</Text>
-            </Pressable>
+            <View key={i} className="h-20 w-1/3 items-center justify-center">
+              {k === '' ? null : (
+                <Pressable
+                  onPress={() => press(k)}
+                  accessibilityRole="button"
+                  accessibilityLabel={k === 'del' ? 'Delete the last digit' : k}
+                  className={`h-[68px] w-[68px] items-center justify-center rounded-full active:opacity-60 ${k === 'del' ? '' : 'bg-un1t-menu-raised'}`}
+                >
+                  {k === 'del'
+                    ? <Ionicons name="backspace-outline" size={26} color={colors.bg} />
+                    : <Text className="text-[28px] leading-[34px] font-medium text-white" maxFontSizeMultiplier={1.4}>{k}</Text>}
+                </Pressable>
+              )}
+            </View>
           ))}
         </View>
       )}

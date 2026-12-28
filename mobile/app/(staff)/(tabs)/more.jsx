@@ -1,57 +1,51 @@
-// More tab — tiled app-launcher grid (MOBILE-MORE-TILES). Each enabled
-// surface is a tile (icon + label) in a flat 3-across grid, so everything
-// fits on one screen with little/no scrolling. Replaces the older scrolling
-// sectioned list. The account + active location sit in a compact header on
-// top; Sign out is a clear row at the bottom.
+// More tab: every surface that is not in the bottom bar, as rows in three
+// groups, with Approvals and Briefs above them (APPLOOK.2; it was a grid of
+// tiles). The person and the studio sit in the dark green top; Face ID, the
+// bar, widgets and signing out are on App settings (settings/app.jsx).
 //
-// Which tiles appear is driven by the SAME gates as before: the resolved
+// Which rows appear is driven by the SAME gates as before: the resolved
 // layout's `more` set (so a feature promoted into the bottom bar drops out
-// of here automatically) + `allowed` for the Customise-bar tile + the master
-// gate for View-as-user. ScrollView is kept as a safety net for the rare
-// many-tiles case; for typical users the grid fits without scrolling.
+// of here automatically) + the master gate for View-as-user
+// (tests/mobile-more-conditions.test.js). Which group a row sits in is
+// lib/more-groups.js.
 
 import { useState, useCallback } from 'react'
-import { View, ScrollView, Pressable, Alert, Switch } from 'react-native'
+import { View, ScrollView, Pressable, Alert } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import ListRow from '../../../components/ui/ListRow'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
+import StaffTopBlock from '../../../components/StaffTopBlock'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { resolveLayoutForUser } from '../../../lib/mobile-layout'
 import { getOutstandingPolicyCount } from '../../../lib/policies-api'
 import { canMobile, canDashboard } from '../../../lib/permissions'
-import { canManageWidgets } from '../../../lib/widget-tokens'
+import { groupMoreItems } from '../../../lib/more-groups'
 import { getPendingApprovals } from '../../../lib/approvals-api'
 import { approvalsBadgeCount } from '../../../lib/approvals'
 import { listInboxIssues } from '../../../lib/issues-api'
 import { listInvoices } from '../../../lib/invoices-api'
 import { listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel } from '../../../lib/incentive-plans-api'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
-import { buildSummary } from '../../../lib/build-info'
-import { useBiometricLock } from '../../../lib/biometric-lock'
 import { useStudioPin } from '../../../lib/studio-pin'
 import { colors } from '../../../lib/colors'
 
-function Tile({ icon, label, badge, onPress }) {
+function MoreRow({ icon, label, badge, onPress, first }) {
   return (
-    <View style={{ width: '33.333%' }} className="p-1.5">
-      <Pressable
-        onPress={onPress}
-        style={{ minHeight: 92 }}
-        className="bg-un1t-surface border border-un1t-border rounded-2xl py-4 px-2 items-center justify-center active:bg-un1t-border/40"
-      >
-        <View>
-          <Ionicons name={icon} size={26} color={colors.text} />
-          {badge ? (
-            <View className="absolute -top-2 -right-3.5 bg-un1t-accent rounded-full min-w-[20px] min-h-[20px] px-1 items-center justify-center">
-              <Text className="text-[13px] text-white font-bold">{badge}</Text>
-            </View>
-          ) : null}
-        </View>
-        <Text numberOfLines={2} className="text-[13px] text-un1t-text text-center mt-2 leading-tight">
-          {label}
-        </Text>
-      </Pressable>
-    </View>
+    <ListRow
+      first={first}
+      onPress={onPress}
+      title={label}
+      left={<Ionicons name={icon} size={22} color={colors.accent} />}
+      right={
+        <>
+          {badge ? <Tag tone="apricot" className="self-center">{badge}</Tag> : null}
+          <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
+        </>
+      }
+    />
   )
 }
 
@@ -62,7 +56,6 @@ export default function More() {
     locations,
     activeLocation,
     setActiveLocationId,
-    signOut,
     impersonatingFrom,
   } = useAuth()
   // Master gate — when impersonating, the visible profile.role is the
@@ -70,27 +63,8 @@ export default function More() {
   // is then implicitly a master).
   const canImpersonate = profile?.role === 'master' || profile?.isMaster || !!impersonatingFrom
 
-  // FACE-ID — biometric app-lock toggle (shown only when biometrics are
-  // available + enrolled). Enabling/disabling both re-auth first.
-  const biometric = useBiometricLock()
-  const { paired, lock: studioLock, unpair } = useStudioPin()
-  function confirmUnpair() {
-    Alert.alert(
-      'Forget this studio device?',
-      'This iPad will go back to normal email + password sign-in. Staff PINs will no longer work here until it is paired again.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Forget device', style: 'destructive', onPress: unpair },
-      ],
-    )
-  }
-  async function onToggleBiometric(next) {
-    const res = await biometric.setEnabled(next)
-    if (!res.success) {
-      Alert.alert('Couldn’t confirm', `${biometric.typeLabel} wasn’t confirmed, so the setting wasn’t changed.`)
-    }
-  }
-  const { more, allowed } = resolveLayoutForUser(profile, activeLocation)
+  const { paired, lock: studioLock } = useStudioPin()
+  const { more } = resolveLayoutForUser(profile, activeLocation)
   const inMore = new Set(more)
 
   // POLICIES-VIEWS.1 — outstanding policies the user hasn't opened yet.
@@ -179,19 +153,18 @@ export default function More() {
     ])
   }
 
-  function confirmSignOut() {
-    Alert.alert('Sign out?', 'You can sign back in any time with your email and password.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: signOut },
-    ])
+  if (!profile) {
+    return (
+      <View className="flex-1 bg-un1t-bg">
+        <StaffTopBlock title="More" />
+      </View>
+    )
   }
 
-  if (!profile) return null
-
-  // Tile list — built from the same per-user gates as the old sectioned list.
+  // The rows, built from the same per-user gates as the old sectioned list.
   const tiles = []
   if (inMore.has('schedule'))  tiles.push({ key: 'schedule', icon: 'calendar-outline', label: 'Schedule', onPress: () => router.push('/schedule') })
-  if (inMore.has('whatsapp'))  tiles.push({ key: 'whatsapp', icon: 'chatbubble-outline', label: 'WhatsApp', onPress: () => router.push('/whatsapp') })
+  if (inMore.has('whatsapp'))  tiles.push({ key: 'whatsapp', icon: 'chatbubble-outline', label: 'Messages', onPress: () => router.push('/whatsapp') })
   // INBOX-SPLIT.M1 — the studio email queue is its own surface now, so it
   // gets its own tile rather than hiding inside Messages. /email resolves to
   // the (tabs) screen; /email/[ticketId] is the thread stack.
@@ -271,80 +244,66 @@ export default function More() {
   // W1 — per-location feature toggles (master only; matches the web
   // canEditLocationFeatures gate). Flip which features this studio shows.
   if (profile?.isMaster || profile?.role === 'master') tiles.push({ key: 'features', icon: 'options-outline', label: 'Location features', onPress: () => router.push('/location-features') })
-  // WIDGET.1 (Phase 2, Task 5) — mint/revoke the iOS home-screen widget's
-  // per-device credential. Gated on canManageWidgets: a widget can show
-  // doors + AC (studio_management) or Sonos + Shelly (device_control), same
-  // composite the Studio hub itself gates on, so this never offers a mint
-  // screen for a studio the widget would then have nothing to show.
-  if (canManageWidgets(profile, activeLocation)) tiles.push({ key: 'widgets', icon: 'apps-outline', label: 'Widgets', onPress: () => router.push('/settings/widgets') })
-  if (allowed.length > 0)      tiles.push({ key: 'customise', icon: 'grid-outline', label: 'Customise bar', onPress: () => router.push('/customise-bar') })
-  if (canImpersonate)          tiles.push({ key: 'impersonate', icon: 'eye-outline', label: 'View as user', badge: impersonatingFrom ? '•' : null, onPress: () => router.push('/impersonate') })
+  // (Widgets and Customise bar are on App settings, behind their own gates.)
+  if (canImpersonate)          tiles.push({ key: 'impersonate', icon: 'eye-outline', label: 'View as user', badge: impersonatingFrom ? 'On' : null, onPress: () => router.push('/impersonate') })
+
+  const { top, groups } = groupMoreItems(tiles)
 
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4 pb-8">
-      {/* Account + active location (compact header) */}
-      <View className="mb-5">
-        <Text className="text-2xl font-bold text-un1t-text">{profile.full_name || 'Account'}</Text>
-        {profile.email ? <Text className="text-sm text-un1t-subtle mt-0.5">{profile.email}</Text> : null}
-        <Pressable
-          onPress={locations.length > 1 ? pickLocation : undefined}
-          className="flex-row items-center mt-2 active:opacity-70"
-        >
-          <Ionicons name="location-outline" size={15} color={colors.subtle} />
-          <Text className="text-sm text-un1t-text ml-1.5">{activeLocation?.name || 'No location'}</Text>
-          {locations.length > 1 && <Text className="text-sm text-un1t-accent-hover ml-2">Change</Text>}
-        </Pressable>
-      </View>
-
-      {/* Tile grid */}
-      {tiles.length > 0 ? (
-        <View className="flex-row flex-wrap -m-1.5">
-          {tiles.map(t => <Tile key={t.key} {...t} />)}
-        </View>
-      ) : (
-        <Text className="text-sm text-un1t-subtle">No quick links enabled for you yet.</Text>
-      )}
-
-      {biometric.available && (
-        <View className="flex-row items-center justify-between mt-6 bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-          <View className="flex-1 mr-3">
-            <Text className="text-base text-un1t-text">Require {biometric.typeLabel} to unlock</Text>
-            <Text className="text-[13px] text-un1t-subtle mt-0.5">Locks the app on open and after 5 min away.</Text>
+    <View className="flex-1 bg-un1t-bg">
+      <StaffTopBlock
+        title={profile.full_name || 'Account'}
+        detail={locations.length > 1 ? (
+          <Pressable
+            onPress={pickLocation}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={`${activeLocation?.name || 'No location'}. Switch location`}
+            className="mt-1 flex-row items-center gap-1.5 self-start active:opacity-70"
+          >
+            <Ionicons name="location-outline" size={16} color={colors.menuText} />
+            <Text className="shrink text-base text-un1t-menu-text">{activeLocation?.name || 'No location'}</Text>
+            <Ionicons name="chevron-down" size={16} color={colors.menuText} />
+          </Pressable>
+        ) : (
+          <View className="mt-1 flex-row items-center gap-1.5">
+            <Ionicons name="location-outline" size={16} color={colors.menuText} />
+            <Text className="flex-1 text-base text-un1t-menu-text">{activeLocation?.name || 'No location'}</Text>
           </View>
-          <Switch trackColor={{ false: colors.menuText, true: colors.accent }} value={biometric.enabled} onValueChange={onToggleBiometric} />
-        </View>
-      )}
-
-      {paired && (
-        <View className="mt-4">
+        )}
+        right={
           <Pressable
+            onPress={() => router.push('/settings/app')}
+            accessibilityRole="button"
+            accessibilityLabel="App settings"
+            className="h-[46px] w-[46px] items-center justify-center rounded-full bg-un1t-menu-raised active:opacity-70"
+          >
+            <Ionicons name="options-outline" size={22} color={colors.bg} />
+          </Pressable>
+        }
+      />
+      <ScrollView className="flex-1" contentContainerClassName="px-4 pt-2 pb-8">
+        {/* Used all day on a shared studio phone, so it comes first. */}
+        {paired && (
+          <ListRow
+            first
             onPress={studioLock}
-            className="flex-row items-center justify-between bg-un1t-surface rounded-2xl border border-un1t-border px-4 py-3.5 active:opacity-80"
-          >
-            <Text className="text-base text-un1t-text">Return to PIN</Text>
-            <Text className="text-sm text-un1t-subtle">Hand off to the next staffer</Text>
-          </Pressable>
-          <Pressable
-            onPress={confirmUnpair}
-            className="flex-row items-center justify-between bg-un1t-surface rounded-2xl border border-un1t-border px-4 py-3.5 mt-2 active:opacity-80"
-          >
-            <Text className="text-base text-un1t-danger">Forget this studio device</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {/* Sign out */}
-      <Pressable
-        onPress={confirmSignOut}
-        className="mt-6 flex-row items-center justify-center py-3.5 rounded-2xl border border-un1t-border active:bg-un1t-border/40"
-      >
-        <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-        <Text className="text-base text-un1t-danger ml-2 font-medium">Sign out</Text>
-      </Pressable>
-
-      <Text className="text-[13px] text-un1t-muted text-center mt-4">
-        Repset · {buildSummary()}
-      </Text>
-    </ScrollView>
+            left={<Ionicons name="keypad-outline" size={22} color={colors.accent} />}
+            title="Return to PIN"
+            detail="Hand off to the next staffer"
+          />
+        )}
+        {top.map((t, i) => <MoreRow key={t.key} first={i === 0 && !paired} {...t} />)}
+        {groups.map((g) => (
+          <View key={g.title}>
+            <SectionTitle className="mt-6 mb-1">{g.title}</SectionTitle>
+            {g.items.map((t, i) => <MoreRow key={t.key} first={i === 0} {...t} />)}
+          </View>
+        ))}
+        {tiles.length === 0 && (
+          <Text className="py-3 text-[15px] text-un1t-subtle">No quick links enabled for you yet.</Text>
+        )}
+      </ScrollView>
+    </View>
   )
 }

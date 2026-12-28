@@ -1,27 +1,31 @@
 // mobile/components/ChoiceCard.jsx
-// Extracted from the Studio hub (HOME-LOC.6) — now shared by the hub, the
-// new Home tiles, and the manual controls launcher.
+// Extracted from the Studio hub (HOME-LOC.6): shared by the hub, the Home
+// controls, the manual controls launcher and the Accounting and Reports hubs.
 import { View, Pressable } from 'react-native'
 import { Text } from './ui/Text'
 import { Ionicons } from '@expo/vector-icons'
 import { colors } from '../lib/colors'
 
-export default function ChoiceCard({ icon, tint, title, subtitle, onPress }) {
+/**
+ * @param {object} props
+ * @param {boolean} [props.compact]  the icon and the name only, two to a line;
+ *   the description is then read out as the hint
+ */
+export default function ChoiceCard({ icon, title, subtitle, onPress, compact = false }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center active:opacity-70"
+      accessibilityHint={subtitle}
+      className={`flex-row items-center gap-3 rounded-2xl bg-un1t-surface active:bg-un1t-control-hover ${compact ? 'min-h-[60px] px-3 py-2' : 'min-h-[64px] p-4'}`}
     >
-      <View className="w-12 h-12 rounded-full items-center justify-center mr-4" style={{ backgroundColor: `${tint}1A` }}>
-        <Ionicons name={icon} size={24} color={tint} />
-      </View>
+      <Ionicons name={icon} size={22} color={colors.accent} />
       <View className="flex-1">
-        <Text className="text-base font-semibold text-un1t-text">{title}</Text>
-        <Text className="text-sm text-un1t-subtle mt-0.5">{subtitle}</Text>
+        <Text className={compact ? 'text-[15px] font-semibold text-un1t-text' : 'text-base font-semibold text-un1t-text'}>{title}</Text>
+        {!compact && subtitle ? <Text className="mt-0.5 text-[15px] text-un1t-subtle">{subtitle}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
+      {compact ? null : <Ionicons name="chevron-forward" size={18} color={colors.subtle} />}
     </Pressable>
   )
 }

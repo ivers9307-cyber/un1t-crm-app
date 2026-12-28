@@ -5,7 +5,7 @@
 // AC + doors on `studio_management`, timer on `class_timer`, TV on
 // `tv_displays`, music + plugs on the ONE `device_control` key —
 // deliberately the same resolution, not parallel checks that could drift.
-// Icon/tint/subtitle strings are copied verbatim from that hub too, so the
+// Icon/subtitle strings are copied verbatim from that hub too, so the
 // Home tile and the Studio hub tile for the same feature read identically.
 // TILES order does NOT follow the hub, though — it follows plan §3
 // (music first). TODO(HOME-LOC): when studio.jsx is next touched, have the
@@ -59,7 +59,16 @@ export function groupShiftsByDay(shifts, todayIso, days = 7) {
   return out
 }
 
-// Order + copy: icon/tint/title/subtitle deliberately match
+// APPLOOK.2: the line under Home's title. Only a confirmed answer says where the
+// person is: a remembered studio is still being checked.
+/** @param {{ physStatus?: string, studioName?: string | null }} args */
+export function homeTopDetail({ physStatus, studioName }) {
+  if (physStatus === 'at_studio' && studioName) return `You’re at ${studioName}`
+  if (physStatus === 'loading' && studioName) return 'Checking where you are'
+  return 'Your next 7 days'
+}
+
+// Order + copy: icon/title/subtitle deliberately match
 // mobile/app/(staff)/(tabs)/studio.jsx's ChoiceCard list verbatim for the
 // four tiles that already exist there — Home is a second entry point onto
 // the same features, not a re-imagining of them. The ORDER here follows
@@ -71,12 +80,12 @@ export function groupShiftsByDay(shifts, todayIso, days = 7) {
 // ignores it is a false affordance: the header names one studio, the
 // screen commands another. Timer/TV are not yet loc-aware (follow-up).
 const TILES = [
-  { key: 'sonos',  href: '/sonos',  perm: 'device_control',    icon: 'musical-notes-outline', tint: '#F59E0B', title: 'Studio music',     subtitle: 'Play, pause, volume, favourites', locAware: true },
-  { key: 'shelly', href: '/shelly', perm: 'device_control',    icon: 'flash-outline',         tint: '#EC4899', title: 'Smart plugs',      subtitle: 'Switch an adopted Shelly relay on or off', locAware: true },
-  { key: 'ac',     href: '/ac',     perm: 'studio_management', icon: 'snow-outline',          tint: '#2563EB', title: 'Air conditioning', subtitle: 'Sensibo gym floor + LG ThinQ units', locAware: true },
-  { key: 'doors',  href: '/doors',  perm: 'studio_management', icon: 'key-outline',           tint: '#A855F7', title: 'Door unlock',      subtitle: 'UniFi Access doors', locAware: true },
-  { key: 'timer',  href: '/timer',  perm: 'class_timer',       icon: 'stopwatch-outline',     tint: '#10B981', title: 'Class timer',      subtitle: 'Run a Myzone-style interval timer on the TV' },
-  { key: 'tv',     href: '/tv',     perm: 'tv_displays',       icon: 'tv-outline',            tint: '#0EA5E9', title: 'TV displays',      subtitle: "What's on the studio TVs — view & clear" },
+  { key: 'sonos',  href: '/sonos',  perm: 'device_control',    icon: 'musical-notes-outline', title: 'Studio music',     subtitle: 'Play, pause, volume, favourites', locAware: true },
+  { key: 'shelly', href: '/shelly', perm: 'device_control',    icon: 'flash-outline',         title: 'Smart plugs',      subtitle: 'Switch an adopted Shelly relay on or off', locAware: true },
+  { key: 'ac',     href: '/ac',     perm: 'studio_management', icon: 'snow-outline',          title: 'Air conditioning', subtitle: 'Sensibo gym floor + LG ThinQ units', locAware: true },
+  { key: 'doors',  href: '/doors',  perm: 'studio_management', icon: 'key-outline',           title: 'Door unlock',      subtitle: 'UniFi Access doors', locAware: true },
+  { key: 'timer',  href: '/timer',  perm: 'class_timer',       icon: 'stopwatch-outline',     title: 'Class timer',      subtitle: 'Run a Myzone-style interval timer on the TV' },
+  { key: 'tv',     href: '/tv',     perm: 'tv_displays',       icon: 'tv-outline',            title: 'TV displays',      subtitle: "What's on the studio TVs: view and clear" },
 ]
 
 export function homeTiles(profile, location) {

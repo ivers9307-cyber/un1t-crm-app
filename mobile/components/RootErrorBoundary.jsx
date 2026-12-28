@@ -75,16 +75,17 @@ export default class RootErrorBoundary extends React.Component {
         style={{ flex: 1, backgroundColor: colors.bg }}
       >
         <View>
-          <Text style={{ fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 8 }}>
+          <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: '600', color: colors.text, marginBottom: 8 }} accessibilityRole="header">
             Something went wrong
           </Text>
-          <Text style={{ fontSize: 15, color: colors.subtle, marginBottom: 20, lineHeight: 21 }}>
-            The app hit an error while loading. Try again, or check for an update — a fix may already be available.
+          <Text style={{ fontSize: 16, color: colors.subtle, marginBottom: 20, lineHeight: 22 }}>
+            The app hit an error while loading. Try again, or check for an update. A fix may already be available.
           </Text>
 
           <Pressable
             onPress={this.handleRetry}
-            style={{ backgroundColor: colors.text, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 12 }}
+            accessibilityRole="button"
+            style={{ backgroundColor: colors.accent, borderRadius: 10, minHeight: 52, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}
           >
             <Text style={{ color: colors.bg, fontSize: 16, fontWeight: '600' }}>Try again</Text>
           </Pressable>
@@ -92,9 +93,11 @@ export default class RootErrorBoundary extends React.Component {
           <Pressable
             onPress={this.handleCheckForUpdate}
             disabled={this.state.checking}
-            style={{ borderWidth: 1, borderColor: colors.subtle, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 24, opacity: this.state.checking ? 0.5 : 1 }}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: this.state.checking, busy: this.state.checking }}
+            style={{ backgroundColor: colors.control, borderRadius: 10, minHeight: 52, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 24 }}
           >
-            <Text style={{ color: colors.text, fontSize: 16, fontWeight: '600' }}>
+            <Text style={{ color: this.state.checking ? colors.subtle : colors.text, fontSize: 16, fontWeight: '600' }}>
               {this.state.checking ? 'Checking…' : 'Check for update'}
             </Text>
           </Pressable>

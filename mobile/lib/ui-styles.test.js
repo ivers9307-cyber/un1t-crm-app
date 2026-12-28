@@ -51,6 +51,7 @@ describe('buttonTextClasses', () => {
     expect(buttonTextClasses({ variant: 'danger' })).toContain('text-white')
     expect(buttonTextClasses({ variant: 'secondary' })).toContain('text-un1t-text')
     expect(buttonTextClasses({ variant: 'ghost' })).toContain('text-un1t-accent')
+    expect(buttonTextClasses({ variant: 'quietDanger' })).toContain('text-tone-rose-ink')
   })
 })
 
