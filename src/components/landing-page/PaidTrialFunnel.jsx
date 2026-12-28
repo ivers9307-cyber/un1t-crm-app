@@ -253,6 +253,9 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   // HATCHTRACK.1 — back from un1t.online's checkout without paying: one step to payment.
   const retryOnLoad = Boolean(resumePurchaseId) && cancelled && preselected === 'hatch' && !preview
   const [step, setStep] = useState(resuming ? 'confirming' : retryOnLoad ? 'retry' : (preselected ? 'pick' : 'choose')) // choose | pick | form | payment | retry | confirming | done | refused | help_sent
+  // TRIALTOP.1 — the studio choice counts as a step only for a visitor who saw
+  // it: an ad link that names the studio opens on "Step 1 of 2", not on 2 of 3.
+  const [sawChoice, setSawChoice] = useState(step === 'choose')
   const [retryNote, setRetryNote] = useState(retryOnLoad ? INCOMPLETE_TEXT : null)
   const [confirmNote, setConfirmNote] = useState(null) // the CRM could not check the payment: try again in a minute
   const [chosen, setChosen] = useState(null) // the public class picked, or null (skipped)
@@ -422,6 +425,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   function backToStart(msg) {
     setUrlPurchase(null)
     setPayment(null)
+    if (!studio?.sellable) setSawChoice(true)
     setStep(!studio?.sellable ? 'choose' : hasDetails(formRef.current) ? 'form' : 'pick')
     setError(msg)
   }
@@ -808,13 +812,21 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     const cta = chosen ? ctaLabelFor(stepCopy.pick_cta_label, chosen) : stepCopy.pick_cta_label.replace(/\{day\}|\{time\}/g, '').replace(/\s+/g, ' ').trim()
     return (
       <div className={TRIAL_CARD}>
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <p className={`text-xs uppercase tracking-[0.25em] font-semibold ${TRIAL_MUTED}`}>{studio?.label}</p>
-          {list.length > 1 && (
-            <button type="button" disabled={preview} onClick={() => { setError(null); setStep('choose') }} className={`text-xs ${TRIAL_MUTED} ${TRIAL_LINK}`}>
-              Change studio
-            </button>
-          )}
+        {/* TRIALTOP.1 — the price beside the studio, before the class list
+            (it was one small line under it). */}
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <p className={`text-xs uppercase tracking-[0.25em] font-semibold ${TRIAL_MUTED}`}>{studio?.label}</p>
+            {list.length > 1 && (
+              <button type="button" disabled={preview} onClick={() => { setError(null); setSawChoice(true); setStep('choose') }} className={`text-xs ${TRIAL_MUTED} ${TRIAL_LINK}`}>
+                Change studio
+              </button>
+            )}
+          </div>
+          <div className="text-right shrink-0">
+            <div className="font-display font-extrabold text-3xl leading-none">{price}</div>
+            <div className="text-xs text-black/55 mt-1">once, for {studio.durationDays || 14} days</div>
+          </div>
         </div>
         <ClassPickStep
           list={classList}
@@ -824,12 +836,11 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           onContinue={toForm}
           onSkip={skipClass}
           showClassName
-          stepLabel={list.length > 1 ? 'Step 2 of 3' : 'Step 1 of 2'}
+          stepLabel={list.length > 1 && sawChoice ? 'Step 2 of 3' : 'Step 1 of 2'}
           ctaLabel={cta}
           error={error}
           title={stepCopy.pick_title}
           body={stepCopy.pick_body}
-          reassurance={`${price} once, for ${studio?.durationDays || 14} days`}
         />
       </div>
     )
@@ -967,7 +978,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         <p className={`text-xs uppercase tracking-[0.25em] font-semibold ${TRIAL_MUTED}`}>{studio?.label}</p>
         {/* One studio (a studio page's hero) has nothing to change to. */}
         {list.length > 1 && (
-          <button type="button" disabled={preview} onClick={() => { setError(null); setStep('choose') }} className={`text-xs ${TRIAL_MUTED} ${TRIAL_LINK}`}>
+          <button type="button" disabled={preview} onClick={() => { setError(null); setSawChoice(true); setStep('choose') }} className={`text-xs ${TRIAL_MUTED} ${TRIAL_LINK}`}>
             Change studio
           </button>
         )}
@@ -985,7 +996,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       <div className="mb-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.3em] font-semibold text-black/55 mb-2">{list.length > 1 ? 'Step 3 of 3' : 'Step 2 of 2'}</p>
+            <p className="text-[11px] uppercase tracking-[0.3em] font-semibold text-black/55 mb-2">{list.length > 1 && sawChoice ? 'Step 3 of 3' : 'Step 2 of 2'}</p>
             <h1 className="font-display font-extrabold uppercase text-2xl leading-tight">{block.heading}</h1>
           </div>
           <div className="text-right shrink-0">

@@ -275,14 +275,14 @@ export default function CookieConsent() {
     <div ref={barRef} className="fixed inset-x-0 bottom-0 z-[9999]">
       {!prefsOpen ? (
         <div className="border-t-2 border-white bg-black text-white">
-          {/* STARTCONV.1 — tighter on a phone. Wording is unchanged (it is
-              consent copy); only the spacing and control size move, which is
-              what made the bar tall enough to bury the page's own CTA. */}
-          <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-4 sm:flex-row sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
-            <p className="max-w-2xl text-[13px] leading-relaxed text-white/75 sm:text-sm">
+          {/* STARTCONV.1, TRIALTOP.1 — short on a phone, so the bar does not
+              bury the page's own CTA. What the cookies are for and the policy
+              link stay; the sentence that only named the three buttons went.
+              Reject is the same size as Accept and one tap, as before. */}
+          <div className="mx-auto flex max-w-6xl flex-col items-center gap-2.5 px-4 py-3 sm:flex-row sm:justify-between sm:gap-4 sm:px-6 sm:py-5">
+            <p className="max-w-2xl text-xs leading-snug text-white/75 sm:text-sm sm:leading-relaxed">
               We use cookies to run our site, understand how it is used, and show
-              you relevant ads. You can accept all, reject non-essential, or
-              choose your preferences. See our{' '}
+              you relevant ads. See our{' '}
               <a href="/privacy/members" className="underline hover:text-white">privacy policy</a>.
             </p>
             <div className="flex w-full shrink-0 gap-2 sm:w-auto sm:flex-wrap">

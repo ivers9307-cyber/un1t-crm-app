@@ -187,3 +187,18 @@ describe('CampaignHero layout on phones (MOBILEFUNNEL.1)', () => {
     expect(grid.className).toContain('lg:grid-cols-[1.3fr_1fr]')
   })
 })
+
+describe('TRIALTOP.1 — the price line and the button to the card', () => {
+  it('shows both when given, the button below lg only', () => {
+    const { container } = render(<CampaignHero heading="The 14 Day Reset" offerLine="€39 for 14 days" cta={{ href: '#trial', label: 'Start my 14 Day Reset' }} />)
+    expect(container.querySelector('[data-hero-offer]').textContent).toBe('€39 for 14 days')
+    const button = container.querySelector('[data-hero-cta]')
+    expect(button.getAttribute('href')).toBe('#trial')
+    expect(button.className).toContain('lg:hidden')
+  })
+  it('a page that passes neither has neither', () => {
+    const { container } = render(<CampaignHero heading="The 50+ Club" />)
+    expect(container.querySelector('[data-hero-offer]')).toBeNull()
+    expect(container.querySelector('[data-hero-cta]')).toBeNull()
+  })
+})

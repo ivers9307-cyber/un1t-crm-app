@@ -59,7 +59,7 @@ import { layoutFor, redirectTarget, pageSubpath } from '@/lib/landing-page-rende
 import { trialEntryFromRow, TRIAL_STUDIOS } from '@/lib/trial-studios'
 import { trialStudioView } from '@/lib/trial-studio-view'
 import { parseTrialReturn } from '@/lib/trial-return-path'
-import { paidTrialCopyFromBlock } from '@/lib/paid-trial'
+import { formatTrialPrice, paidTrialCopyFromBlock } from '@/lib/paid-trial'
 import { un1tTermsPayload } from '@/lib/un1t-online-funnel-copy'
 import { resolveGymSiteName } from '@/lib/default-site-name'
 import { campaignFunnelCopy, campaignFunnelClientCopy } from '@/lib/campaign-funnel'
@@ -339,6 +339,15 @@ async function offerElementFor({ db, page, sp, sub, studio, merged, mergedOffer,
     // poster (else the page's hero photo) and the expect strip, from the lead
     // studio's block (its words name that studio's product).
     const { hero, expect } = oneClassPresentation(lead?.entry.block || mergedOffer || { type: 'paid_trial' }, { heroImageUrl })
+    // TRIALTOP.1 — the price and a way to the card on the first screen. The
+    // price is the named studio's product, else the one every studio on sale
+    // shares (two prices: no line, the choice shows them). A buyer coming back
+    // from a checkout gets no button asking them to start.
+    const onSale = views.filter((v) => v.sellable)
+    const priced = chosen?.view.sellable ? [chosen.view] : onSale
+    const lines = [...new Set(priced.map((v) => `${formatTrialPrice(v.priceCents, v.currency)} for ${v.durationDays || 14} days`))]
+    hero.offerLine = lines.length === 1 ? lines[0] : null
+    hero.cta = onSale.length > 0 && !resumePurchaseId ? cta : null
     const offerProps = {
       anchorId: 'trial', studios: views, initialStudio, resumePurchaseId, cancelled, hatchTerms,
       returnPath: `/${page.slug}`, page: page.slug, ...(preview ? { preview: true } : {}),

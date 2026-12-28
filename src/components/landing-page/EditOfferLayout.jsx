@@ -124,7 +124,8 @@ function OneClassRegion({ layout, pinned, heroBlock, onEditField }) {
   // The live words off the pinned block, whatever its type; the page's hero
   // photo stands in for a missing poster as on the public page.
   const live = pinned ? oneClassPresentation(pinned, { heroImageUrl: str(heroBlock?.image_url) || layout.heroImageUrl || null }) : null
-  const hero = live ? live.hero : (layout.hero || {})
+  // TRIALTOP.1 — the price line and the button are the server's, not the block's words.
+  const hero = live ? { ...live.hero, offerLine: layout.hero?.offerLine, cta: layout.hero?.cta } : (layout.hero || {})
   const strip = live ? live.expect : (layout.expect || {})
   const editable = (path, value, multiline) => (
     <EditableText value={value || ''} multiline={multiline} onChange={(v) => onEditField(path, v)} />
