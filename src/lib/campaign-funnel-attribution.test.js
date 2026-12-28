@@ -2,7 +2,7 @@
 // class funnel, as pure functions: what the landing URL carries, what the
 // booking POST sends, and the per-visit session id.
 import { describe, it, expect } from 'vitest'
-import { readAttributionFromUrl, buildAttribution, funnelSessionId, isUnfilledAdMacro, cleanAdValue, cleanAttribution, AD_VALUE_MAX } from './campaign-funnel-attribution'
+import { adProviderFor, readAttributionFromUrl, buildAttribution, funnelSessionId, isUnfilledAdMacro, cleanAdValue, cleanAttribution, AD_VALUE_MAX } from './campaign-funnel-attribution'
 
 describe('readAttributionFromUrl', () => {
   it('reads the ad params and leaves the rest undefined', () => {
@@ -88,5 +88,23 @@ describe('funnelSessionId', () => {
     expect(store.get('campaign_sid')).toBe(first)
     const throwing = { getItem: () => { throw new Error('private') }, setItem: () => { throw new Error('private') } }
     expect(typeof funnelSessionId(throwing)).toBe('string')
+  })
+})
+
+describe('ADPROVIDER.1 — the ad network comes from the source tag', () => {
+  it('a TikTok or Google link is no longer stamped Meta', () => {
+    expect(adProviderFor({ utm_source: 'tiktok', utm_campaign: 'c' })).toBe('tiktok')
+    expect(adProviderFor({ utm_source: ' TikTok ', utm_campaign: 'c' })).toBe('tiktok')
+    expect(adProviderFor({ utm_source: 'google', utm_campaign: 'c' })).toBe('google')
+    expect(buildAttribution({ utm_source: 'tiktok', utm_medium: 'paid_social', utm_campaign: 'c', utm_content: 'v1' }, null)).toMatchObject({ ad_provider: 'tiktok', utm_source: 'tiktok', utm_content: 'v1' })
+  })
+  it("Meta's own ids always mean Meta, and every other source stays Meta as before", () => {
+    expect(adProviderFor({ utm_source: 'tiktok', meta_ad_id: '1' })).toBe('meta')
+    expect(adProviderFor({ utm_source: 'tiktok', fbclid: 'f' })).toBe('meta')
+    for (const s of ['ig', 'facebook', 'instagram', 'newsletter', '', undefined, 12, '__proto__', 'constructor']) expect(adProviderFor({ utm_source: s, utm_campaign: 'c' })).toBe('meta')
+    expect(adProviderFor(null)).toBe('meta')
+  })
+  it('a source tag alone still makes nobody an ad lead', () => {
+    expect(buildAttribution({ utm_source: 'tiktok' }, null)).toEqual({ utm_source: 'tiktok' })
   })
 })

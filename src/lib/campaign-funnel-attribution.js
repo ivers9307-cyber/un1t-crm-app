@@ -69,6 +69,24 @@ export function readAttributionFromUrl(search) {
   return out
 }
 
+// ADPROVIDER.1 — which ad network an ad signal belongs to. Every tagged link
+// was once a Meta ad, so any campaign tag meant Meta; a TikTok or Google ad's
+// link carries the same tags and was being stamped Meta too. Meta's own ids
+// (the ad id, fbclid) always mean Meta. Otherwise a `utm_source` that names
+// another network wins, and anything else stays Meta as before.
+const SOURCE_PROVIDER = Object.freeze({
+  tiktok: 'tiktok', 'tiktok.com': 'tiktok', tiktok_ads: 'tiktok',
+  google: 'google', googleads: 'google', google_ads: 'google', adwords: 'google', youtube: 'google',
+})
+
+/** The ad network for a visit's ad parameters: 'meta', 'tiktok' or 'google'. */
+export function adProviderFor(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {}
+  if (p.meta_ad_id || p.fbclid) return 'meta'
+  const source = typeof p.utm_source === 'string' ? p.utm_source.trim().toLowerCase().slice(0, 40) : ''
+  return Object.hasOwn(SOURCE_PROVIDER, source) ? SOURCE_PROVIDER[source] : 'meta'
+}
+
 /** What the booking POST sends as `attribution`, or undefined when there is nothing to say. */
 export function buildAttribution(raw, fbp) {
   const p = raw && typeof raw === 'object' ? raw : {}
@@ -77,7 +95,7 @@ export function buildAttribution(raw, fbp) {
   return {
     ...(hasSignal ? {
       utm_campaign: p.utm_campaign, utm_content: p.utm_content, utm_term: p.utm_term,
-      ad_provider: 'meta', ad_external_id: p.meta_ad_id,
+      ad_provider: adProviderFor(p), ad_external_id: p.meta_ad_id,
       fbclid: p.fbclid,
     } : {}),
     ...(p.utm_source ? { utm_source: p.utm_source } : {}),
