@@ -925,11 +925,13 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     )
   }
 
+  // TRIALLOADING.1 — says nothing about a payment: the follow-up email's link
+  // opens here too, before its reader has paid anything.
   if (step === 'confirming') {
     return (
       <div className={`${TRIAL_CARD} text-center`}>
-        <p className="font-display font-extrabold text-2xl text-black mb-2">Confirming your payment</p>
-        <p className={TRIAL_MUTED}>{isHatch ? (block.pending_body || PAID_TRIAL_PENDING_BODY) : 'One moment while we check with the bank.'}</p>
+        <p className="font-display font-extrabold text-2xl text-black mb-2">Loading your booking</p>
+        <p className={TRIAL_MUTED}>{isHatch ? (block.pending_body || PAID_TRIAL_PENDING_BODY) : 'One moment please.'}</p>
         {confirmNote ? <p className={`mt-3 ${TRIAL_MUTED}`} role="status">{confirmNote}</p> : null}
       </div>
     )
