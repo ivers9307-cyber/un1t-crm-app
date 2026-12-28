@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { fireTikTokInitiateCheckout, fireTikTokPurchase, tiktokMatchKeys, identifyTikTokVisitor } from './tiktok-pixel.js'
+import { readFileSync } from 'node:fs'
+import { fireTikTokInitiateCheckout, fireTikTokPurchase, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady, TIKTOK_READY_EVENT, tiktokMatchKeys, identifyTikTokVisitor } from './tiktok-pixel.js'
 
 const sha = (v) => createHash('sha256').update(v).digest('hex')
 
@@ -76,5 +77,71 @@ describe('TIKTOKPIXEL.1 — manual matching', () => {
     const stuck = { digest: () => new Promise(() => {}) }
     expect(await identifyTikTokVisitor({ ttq, email: 'sam@example.com', subtle: stuck })).toBe(false)
     expect(ttq.identify).not.toHaveBeenCalled()
+  })
+})
+
+describe('TIKTOKFUNNEL.1 — the page view and the class pick', () => {
+  it('tracks ViewContent and AddToCart in the same shape as the checkout', () => {
+    const ttq = { track: vi.fn() }
+    expect(fireTikTokViewContent({ ttq, eventId: 'v1', value: 39, currency: 'eur', contentName: '14 Day Reset' })).toBe(true)
+    expect(fireTikTokAddToCart({ ttq, eventId: 'c1', value: 39, currency: 'EUR', contentName: '14 Day Reset' })).toBe(true)
+    expect(ttq.track.mock.calls).toEqual([
+      ['ViewContent', { value: 39, currency: 'EUR', content_type: 'product', content_name: '14 Day Reset' }, { event_id: 'v1' }],
+      ['AddToCart', { value: 39, currency: 'EUR', content_type: 'product', content_name: '14 Day Reset' }, { event_id: 'c1' }],
+    ])
+  })
+  it('does nothing without the Pixel or an event id', () => {
+    expect(fireTikTokViewContent({ eventId: 'v1' })).toBe(false)
+    expect(fireTikTokAddToCart({ ttq: { track: vi.fn() } })).toBe(false)
+    expect(fireTikTokViewContent()).toBe(false)
+  })
+  const fakeWindow = (ttq) => {
+    const listeners = new Map()
+    return {
+      ttq,
+      addEventListener: (name, fn) => listeners.set(name, fn),
+      removeEventListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name) },
+      announce: () => listeners.get(TIKTOK_READY_EVENT)?.(),
+      waiting: () => listeners.has(TIKTOK_READY_EVENT),
+    }
+  }
+  it('runs at once when the Pixel is already on the page', () => {
+    const win = fakeWindow({ track: vi.fn() })
+    const fn = vi.fn()
+    onTikTokReady(fn, { win })
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(win.waiting()).toBe(false)
+  })
+  it('waits for the banner to announce the Pixel, then runs once only', () => {
+    const win = fakeWindow(undefined)
+    const fn = vi.fn()
+    onTikTokReady(fn, { win })
+    expect(fn).not.toHaveBeenCalled()
+    expect(win.waiting()).toBe(true)
+    win.announce()
+    win.announce()
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(win.waiting()).toBe(false)
+  })
+  it('stops waiting when told to, and a throwing step never escapes', () => {
+    const win = fakeWindow(undefined)
+    const fn = vi.fn()
+    const stop = onTikTokReady(fn, { win })
+    stop()
+    win.announce()
+    expect(fn).not.toHaveBeenCalled()
+    expect(win.waiting()).toBe(false)
+    expect(() => onTikTokReady(() => { throw new Error('blocked') }, { win: fakeWindow({ track: vi.fn() }) })).not.toThrow()
+    expect(onTikTokReady(null, { win })()).toBe(undefined)
+  })
+  it('the banner announces the Pixel after loading it, and the funnel tells both steps', () => {
+    const banner = readFileSync(new URL('../components/CookieConsent.jsx', import.meta.url), 'utf8')
+    const load = banner.indexOf('ttq.load(TIKTOK_PIXEL_ID)')
+    const announce = banner.indexOf('window.dispatchEvent(new Event(TIKTOK_READY_EVENT))')
+    expect(load).toBeGreaterThan(-1)
+    expect(announce).toBeGreaterThan(load)
+    const funnel = readFileSync(new URL('../components/landing-page/PaidTrialFunnel.jsx', import.meta.url), 'utf8')
+    expect(funnel).toMatch(/onTikTokReady\(\(\) => fireTikTokViewContent\(/)
+    expect(funnel).toMatch(/fireStep\('class_chosen', \{ studio: studioKey \}\)\n\s+fireTikTokAddToCart\(/)
   })
 })

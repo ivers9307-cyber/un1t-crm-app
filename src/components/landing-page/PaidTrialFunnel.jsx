@@ -101,7 +101,7 @@ import { useEffect, useRef, useState } from 'react'
 import { trackFunnelStep } from '@/lib/funnel-track'
 import { readVisitOrigin, firstTouchAttribution } from '@/lib/visit-origin'
 import { newLeadEventId, pixelUserData, fireBrowserLead, fireBrowserInitiateCheckout, checkoutEventIdFor } from '@/lib/meta-pixel-lead'
-import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor } from '@/lib/tiktok-pixel'
+import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady } from '@/lib/tiktok-pixel'
 import { HEARD_FROM_OPTIONS } from '@/lib/heard-from'
 import { metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { isValidMobileNumber } from '@/lib/phone-validate'
@@ -186,6 +186,17 @@ function fireBrowserPurchase({ purchaseId, amountCents, currency, contentName })
     if (typeof window === 'undefined' || typeof window.fbq !== 'function') return
     window.fbq('track', 'Purchase', { value: (amountCents || 0) / 100, currency: currency || 'EUR', content_name: contentName }, { eventID: `trialpurchase-${purchaseId}` })
   } catch { /* pixel not loaded / blocked */ }
+}
+
+// TIKTOKFUNNEL.1 — what a studio's trial is, for the TikTok Pixel's earlier
+// steps: the price, currency and product name, with whatever is unknown left out.
+function tiktokProduct(studio) {
+  const cents = studio?.priceCents
+  return {
+    ...(Number.isFinite(cents) ? { value: cents / 100 } : {}),
+    currency: studio?.currency || 'EUR',
+    contentName: studio?.productName || undefined,
+  }
 }
 
 // TIKTOKPIXEL.1 — the same purchase for the TikTok Pixel. Separate from the
@@ -366,6 +377,10 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     trackFunnelStep('trial_view')
     if (studioKey) saveView(studioKey)
     else savePickerView()
+    // TIKTOKFUNNEL.1 — the page was opened. The Pixel may not be on the page
+    // yet (the banner loads it after this, or when Accept is pressed), so
+    // this waits for it and tells it once.
+    return onTikTokReady(() => fireTikTokViewContent({ eventId: `ttview-${newLeadEventId()}`, ...tiktokProduct(studio) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount: the return this page was loaded with
   }, [preview])
 
@@ -439,6 +454,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     if (!picked) return
     setChosen(picked)
     fireStep('class_chosen', { studio: studioKey })
+    fireTikTokAddToCart({ eventId: `ttcart-${newLeadEventId()}`, ...tiktokProduct(studio) })
     setError(null)
     setStep('form')
   }
