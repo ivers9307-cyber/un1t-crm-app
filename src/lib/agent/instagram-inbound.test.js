@@ -19,7 +19,8 @@ vi.mock('@/lib/connection-health', () => ({
 }))
 vi.mock('@/lib/instagram-media-server', () => ({ ensureInstagramMediaRehosted: vi.fn() }))
 
-import { handleInstagramInbound } from './instagram'
+import { createFakeDb } from '../../../tests/helpers/fake-db.js'
+import { handleInstagramInbound, instagramAdapter } from './instagram'
 import { resolveLocationByExternalAccount } from './channels'
 import { runChannelAgent } from './auto-reply'
 import { sendPush, sendPushToRolesAtLocation } from '@/lib/push'
@@ -183,7 +184,7 @@ describe('handleInstagramInbound — echo (staff replied from the Instagram app)
   it('persists the media instead of dropping it, and re-hosts before the CDN url expires', async () => {
     const db = igDb({ convLookups: [{ id: 'conv-1' }] })
 
-    const result = await handleInstagramInbound(db, ECHO)
+    const result = await handleInstagramInbound(db, ECHO, { echoWaitMs: 0 })
 
     expect(result).toMatchObject({ handled: true, echo: true })
     const row = db.inserts.find((i) => i.table === 'instagram_messages').row
@@ -203,7 +204,7 @@ describe('handleInstagramInbound — echo (staff replied from the Instagram app)
   it('hands the thread to the human: answered, and Mia stands down', async () => {
     const db = igDb({ convLookups: [{ id: 'conv-1' }] })
 
-    await handleInstagramInbound(db, ECHO)
+    await handleInstagramInbound(db, ECHO, { echoWaitMs: 0 })
 
     const convUpdate = db.updates.find((u) => u.table === 'instagram_conversations')
     expect(convUpdate.row).toMatchObject({ last_message_direction: 'outbound', agent_active: false })
@@ -217,10 +218,50 @@ describe('handleInstagramInbound — echo (staff replied from the Instagram app)
       msgInsert: { data: null, error: { code: '23505', message: 'duplicate key' } },
     })
 
-    const result = await handleInstagramInbound(db, ECHO)
+    const result = await handleInstagramInbound(db, ECHO, { echoWaitMs: 0 })
 
     expect(result).toMatchObject({ handled: false, reason: 'echo_own_send' })
     expect(db.updates.find((u) => u.table === 'instagram_conversations')).toBeUndefined()
+  })
+})
+
+// IGECHO.1 — Meta often sends the echo back before the CRM has saved the send.
+describe('handleInstagramInbound — an echo that arrives before our own save', () => {
+  const LOC = 'b0000000-0000-4000-8000-000000000001'
+  const CONV = 'c0000000-0000-4000-8000-000000000001'
+  const ECHO = { accountId: 'IGBIZ1', customerId: 'CUST1', messageId: 'mid-own', text: 'See you at six', type: 'text', isEcho: true, timestamp: Date.now() }
+  const thread = () => createFakeDb({ tables: {
+    instagram_messages: [],
+    instagram_conversations: [{ id: CONV, location_id: LOC, ig_user_id: 'CUST1', agent_active: true, agent_handed_off_at: null, staff_owned_since: null }],
+  } })
+  const mine = (over) => instagramAdapter.outboundRow({ conversationId: CONV, locationId: LOC, contactId: null, messageId: 'mid-own', text: 'See you at six', now: new Date().toISOString(), ...over })
+  beforeEach(() => {
+    resolveLocationByExternalAccount.mockResolvedValue({ locationId: LOC, connection: { id: 'conn-1' } })
+    vi.useFakeTimers()
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it("Mia's reply stays hers and she is not paused", async () => {
+    const db = thread()
+    const echo = handleInstagramInbound(db, ECHO)
+    await vi.advanceTimersByTimeAsync(700)
+    expect((await instagramAdapter.recordOutbound(db, mine())).error).toBeNull()
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(await echo).toMatchObject({ handled: false, reason: 'echo_own_send' })
+    expect(db.tables.instagram_messages).toHaveLength(1)
+    expect(db.tables.instagram_messages[0].source).toBe('agent')
+    expect(db.tables.instagram_conversations[0]).toMatchObject({ agent_active: true, agent_handed_off_at: null, staff_owned_since: null })
+  })
+
+  it('a reply typed in the Instagram app is still recorded after the wait, and pauses Mia', async () => {
+    const db = thread()
+    const echo = handleInstagramInbound(db, ECHO)
+    await vi.advanceTimersByTimeAsync(4000)
+
+    expect(await echo).toMatchObject({ handled: true, echo: true })
+    expect(db.tables.instagram_messages[0].source).toBe('instagram_app')
+    expect(db.tables.instagram_conversations[0].agent_active).toBe(false)
   })
 })
 
@@ -279,7 +320,7 @@ describe('handleInstagramInbound — inbox follow-up stamps', () => {
 
   it('an echo reply from the Instagram app starts staff ownership and the wait on the customer', async () => {
     const db = igDb({ convLookups: [{ id: 'conv-1', customer_waiting_since: '2026-11-24T09:00:00.000Z', last_message_at: '2020-01-01T00:00:00.000Z' }] })
-    await handleInstagramInbound(db, { accountId: 'IGBIZ1', customerId: 'CUST1', messageId: 'mid-e2', text: 'hello', type: 'text', isEcho: true })
+    await handleInstagramInbound(db, { accountId: 'IGBIZ1', customerId: 'CUST1', messageId: 'mid-e2', text: 'hello', type: 'text', isEcho: true }, { echoWaitMs: 0 })
     const row = db.updates.find((u) => u.table === 'instagram_conversations').row
     expect(row.customer_waiting_since).toBeNull()
     expect(typeof row.staff_owned_since).toBe('string')
@@ -289,7 +330,7 @@ describe('handleInstagramInbound — inbox follow-up stamps', () => {
 
   it('an echo older than the thread\'s last message leaves the waits alone', async () => {
     const db = igDb({ convLookups: [{ id: 'conv-1', customer_waiting_since: '2026-11-24T09:00:00.000Z', last_message_at: '2999-01-01T00:00:00.000Z' }] })
-    await handleInstagramInbound(db, { accountId: 'IGBIZ1', customerId: 'CUST1', messageId: 'mid-e3', text: 'late', type: 'text', isEcho: true })
+    await handleInstagramInbound(db, { accountId: 'IGBIZ1', customerId: 'CUST1', messageId: 'mid-e3', text: 'late', type: 'text', isEcho: true }, { echoWaitMs: 0 })
     const row = db.updates.find((u) => u.table === 'instagram_conversations').row
     expect(row).not.toHaveProperty('customer_waiting_since')
     expect(row).not.toHaveProperty('staff_waiting_since')

@@ -13,6 +13,8 @@ vi.mock('@/lib/agent/channels', () => ({ resolveChannelConnection: vi.fn(async (
 import { POST } from './route'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
+import { markInstagramSeen } from '@/lib/agent/instagram'
+import { createFakeDb } from '../../../../../../../tests/helpers/fake-db.js'
 import { person, LOC_A, LOC_B } from '../../../../../../../tests/helpers/role-sweep-callers.js'
 
 const CONVERSATION = {
@@ -23,7 +25,7 @@ const CONVERSATION = {
   snoozed_until: '2999-01-01T00:00:00.000Z',
 }
 
-function makeDb(updateError = null, conversation = CONVERSATION) {
+function makeDb(updateError = null, conversation = CONVERSATION, messages = null) {
   const updates = []
   const reads = []
   const db = {
@@ -37,6 +39,7 @@ function makeDb(updateError = null, conversation = CONVERSATION) {
         }
       }
       reads.push(table)
+      if (messages) return messages.from(table)
       return { insert: async () => ({ error: null }) }
     }),
   }
@@ -69,6 +72,36 @@ describe('POST /api/instagram/conversations/[id]/send — follow-up stamps', () 
     })
     expect(typeof patch.staff_owned_since).toBe('string')
     expect(patch.staff_waiting_since).toBe(patch.staff_owned_since)
+  })
+})
+
+describe('POST /api/instagram/conversations/[id]/send — IGECHO.1', () => {
+  const callSend = () => POST(req(), { params: Promise.resolve({ id: 'ig-conv-1' }) })
+  const duplicate = { code: '23505', message: 'duplicate key value violates unique constraint "idx_ig_msg_mid"' }
+  const messagesDb = (rows, insert) => createFakeDb({ tables: { instagram_messages: rows }, errors: insert ? { instagram_messages: { insert } } : {} })
+
+  it('an echo saved first becomes the CRM reply it is, with no warning', async () => {
+    const messages = messagesDb([{ id: 'm1', location_id: LOC_A, ig_message_id: 'mid-1', direction: 'outbound', source: 'instagram_app', body: 'hi there' }], duplicate)
+    createServerClient.mockReturnValue(makeDb(null, CONVERSATION, messages))
+    const body = await (await callSend()).json()
+    expect(body.success).toBe(true)
+    expect(body).not.toHaveProperty('warnings')
+    expect(messages.tables.instagram_messages).toHaveLength(1)
+    expect(messages.tables.instagram_messages[0].source).toBe('operator')
+  })
+
+  it('a save that really failed still warns', async () => {
+    createServerClient.mockReturnValue(makeDb(null, CONVERSATION, messagesDb([], { code: '42501', message: 'denied' })))
+    expect((await (await callSend()).json()).warnings).toHaveLength(1)
+  })
+
+  it('saves the message before the read receipt goes to Meta', async () => {
+    const messages = messagesDb([])
+    createServerClient.mockReturnValue(makeDb(null, CONVERSATION, messages))
+    let savedByThen = null
+    markInstagramSeen.mockImplementationOnce(async () => { savedByThen = messages.tables.instagram_messages.length; return true })
+    await callSend()
+    expect(savedByThen).toBe(1)
   })
 })
 
