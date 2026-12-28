@@ -426,6 +426,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
       <View className="flex-row items-center justify-between mb-2 min-h-[44px]">
         <Text className={`text-base ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}>All day</Text>
         <Switch
+          style={{ alignSelf: 'center' }}
           trackColor={{ false: colors.menuText, true: colors.accent }}
           value={row.all_day}
           onValueChange={(v) => onChange({ all_day: v })}

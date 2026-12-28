@@ -251,6 +251,7 @@ export default function StaffPermissions() {
                 >
                   <Text className="flex-1 text-base text-un1t-text">{it.label}</Text>
                   <Switch
+                    style={{ alignSelf: 'center' }}
                     value={on}
                     onValueChange={() => toggleKey(category.scope, it.key)}
                     accessibilityLabel={it.label}

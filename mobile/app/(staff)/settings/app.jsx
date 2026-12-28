@@ -90,6 +90,7 @@ export default function AppSettings() {
               detail="Locks the app on open and after 5 min away."
               right={(
                 <Switch
+                  style={{ alignSelf: 'center' }}
                   trackColor={{ false: colors.menuText, true: colors.accent }}
                   value={biometric.enabled} onValueChange={onToggleBiometric}
                   accessibilityLabel={`Require ${biometric.typeLabel} to unlock`}

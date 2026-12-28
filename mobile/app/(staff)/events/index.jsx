@@ -27,10 +27,12 @@ function EventRow({ event, first, onPress }) {
       title={event.name || 'Event'}
       detail={(
         <>
-          <Text className="mt-0.5 text-[15px] text-un1t-subtle">
-            {eventDateLabel(event.race_date)}
-            {event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
-          </Text>
+          {event.race_date ? (
+            <Text className="mt-0.5 text-[15px] text-un1t-subtle">
+              {eventDateLabel(event.race_date)}
+              {event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
+            </Text>
+          ) : null}
           <Text className="mt-0.5 text-[15px] text-un1t-subtle">{event.signup_summary}</Text>
         </>
       )}

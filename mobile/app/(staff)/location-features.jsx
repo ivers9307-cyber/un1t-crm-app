@@ -41,6 +41,7 @@ function Section({ title, items, features, onToggle, busyKey }) {
                 <ActivityIndicator color={colors.accent} accessibilityLabel={`Saving ${p.label}`} />
               ) : (
                 <Switch
+                  style={{ alignSelf: 'center' }}
                   value={on}
                   onValueChange={() => onToggle(p.key)}
                   accessibilityLabel={p.label}

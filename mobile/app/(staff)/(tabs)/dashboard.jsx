@@ -41,7 +41,7 @@ function Greeting({ firstName, profile, activeLocation }) {
       <Text className="text-base font-semibold text-un1t-text">Hi {firstName}</Text>
       <Text className="text-[15px] text-un1t-subtle">
         {activeLocation
-          ? `${activeLocation.name} · ${roleLabel(profile.role)}`
+          ? [activeLocation.name, roleLabel(profile.role)].filter(Boolean).join(' · ')
           : roleLabel(profile.role)}
       </Text>
     </View>
