@@ -12,6 +12,9 @@
 // function, and /host/events/[id] crashed for every host from the 8 Nov 2026
 // deploy until the hotfix. tests/server-to-client-function-props.test.js
 // guards the class.
+//
+// `startOpen` / `onClose` (EVENTSLIST.1) are for a CLIENT caller that opens the
+// form from its own menu: it shows the form at once and is told of Cancel.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -28,9 +31,9 @@ export function addDays(isoDate, days) {
   return d.toISOString().slice(0, 10)
 }
 
-export default function DuplicateEventButton({ eventId, raceDate, apiUrl, editHref, dark = false }) {
+export default function DuplicateEventButton({ eventId, raceDate, apiUrl, editHref, dark = false, startOpen = false, onClose }) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const [date, setDate] = useState(() => addDays(raceDate, 7))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -84,7 +87,7 @@ export default function DuplicateEventButton({ eventId, raceDate, apiUrl, editHr
       <button type="submit" disabled={busy || !date} className={`${btn} inline-flex items-center gap-1.5 disabled:opacity-50`}>
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />} Create copy
       </button>
-      <button type="button" onClick={() => { setOpen(false); setError(null) }} className={dark ? 'text-xs text-host-hint hover:text-host-text' : buttonClasses({ variant: 'ghost', size: 'sm', className: 'max-md:min-h-[44px]' })}>
+      <button type="button" onClick={() => { setOpen(false); setError(null); onClose?.() }} className={dark ? 'text-xs text-host-hint hover:text-host-text' : buttonClasses({ variant: 'ghost', size: 'sm', className: 'max-md:min-h-[44px]' })}>
         Cancel
       </button>
       {error && <p role="alert" className={`basis-full ${errCls}`}>{error}</p>}
