@@ -258,6 +258,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   const formRef = useRef(form)
   useEffect(() => { formRef.current = form }, [form])
   const attributionRef = useRef(null)
+  const originPurchaseRef = useRef(null)
   const purchaseIdRef = useRef(resuming || retryOnLoad ? resumePurchaseId : null)
   // HATCHTRACK.1 — un1t.online's success return (`paid=1`), read once on mount.
   const returnedPaidRef = useRef(false)
@@ -360,6 +361,10 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       const fromUrl = readAttributionFromUrl(window.location.search)
       attributionRef.current = preview ? fromUrl : firstTouchAttribution(fromUrl)
       returnedPaidRef.current = new URLSearchParams(window.location.search).get('paid') === '1'
+      // RESUMESOURCE.1 — the checkout a follow-up link names (`from`), sent
+      // with the next purchase so it keeps that checkout's source.
+      const from = new URLSearchParams(window.location.search).get('from') || ''
+      originPurchaseRef.current = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(from) ? from : null
     } catch { /* never block the page */ }
     if (preview) return // the editor's preview tracks nothing and restores nothing
     try { setInApp(inAppBrowserFromUserAgent(window.navigator?.userAgent)) } catch { /* never block the page */ }
@@ -509,6 +514,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           // TRIALLEAK.1 — the purchase this browser already holds: the proof
           // that lets the server hand the same open checkout back.
           ...(purchaseIdRef.current ? { resume_purchase_id: purchaseIdRef.current } : {}),
+          ...(originPurchaseRef.current ? { origin_purchase_id: originPurchaseRef.current } : {}),
         }),
       })
       const j = await r.json().catch(() => ({}))

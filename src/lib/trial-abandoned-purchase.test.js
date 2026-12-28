@@ -8,6 +8,7 @@ import { TRIAL_CHECKOUT_REUSE_MS, UN1T_TRIAL_RESUME_LINK_MS } from '@/lib/trial-
 import {
   ABANDONED_TRIGGER, PURCHASED_EXIT_REASON, PURCHASE_ROW_FILTER, isPurchaseRow, trialCheckoutFromEnrollment,
   trialResumeLink, exitEnrolmentForPurchase, trialAbandonPresendGate,
+  isResumeLinkAttribution, withoutResumeCampaign, recoverAttribution, RESUME_UTM_CAMPAIGN,
 } from './trial-abandoned-purchase.js'
 
 const NOW = Date.parse('2026-11-14T12:00:00Z')
@@ -40,15 +41,15 @@ describe('trialResumeLink', () => {
 
   it('an open Revolut checkout still inside its window carries the purchase', () => {
     expect(trialResumeLink({ ...base, checkout: open })).toEqual({
-      url: `https://un1tdublin.com/trial?studio=stillorgan&purchase=${PURCHASE}&utm_source=crm&utm_medium=email&utm_campaign=trial-abandoned`,
-      suffix: `studio=stillorgan&purchase=${PURCHASE}&utm_source=crm&utm_medium=email&utm_campaign=trial-abandoned`,
+      url: `https://un1tdublin.com/trial?studio=stillorgan&purchase=${PURCHASE}&utm_source=crm&utm_medium=email`,
+      suffix: `studio=stillorgan&purchase=${PURCHASE}&utm_source=crm&utm_medium=email`,
     })
   })
 
   it('past the reuse window the purchase is dropped: the studio alone', () => {
     const created = new Date(NOW - TRIAL_CHECKOUT_REUSE_MS).toISOString()
     expect(trialResumeLink({ ...base, checkout: { ...open, created_at: created } }).url)
-      .toBe('https://un1tdublin.com/trial?studio=stillorgan&utm_source=crm&utm_medium=email&utm_campaign=trial-abandoned')
+      .toBe('https://un1tdublin.com/trial?studio=stillorgan&from=11111111-2222-3333-4444-555555555555&utm_source=crm&utm_medium=email')
   })
 
   it('a row that was already closed at enrolment never carries the purchase', () => {
@@ -58,14 +59,14 @@ describe('trialResumeLink', () => {
   it('HATCHTRACK.1 — a Hatch Street row still awaiting payment carries the purchase for 24 hours (the page continues to payment from the id alone)', () => {
     const hatch = { ...open, studio: 'hatch', provider: 'un1t_online' }
     const link = trialResumeLink({ ...base, medium: 'whatsapp', checkout: hatch })
-    expect(link.url).toBe(`https://un1tdublin.com/trial?studio=hatch&purchase=${hatch.purchase_id}&utm_source=crm&utm_medium=whatsapp&utm_campaign=trial-abandoned`)
-    expect(link.suffix).toBe(`studio=hatch&purchase=${hatch.purchase_id}&utm_source=crm&utm_medium=whatsapp&utm_campaign=trial-abandoned`)
+    expect(link.url).toBe(`https://un1tdublin.com/trial?studio=hatch&purchase=${hatch.purchase_id}&utm_source=crm&utm_medium=whatsapp`)
+    expect(link.suffix).toBe(`studio=hatch&purchase=${hatch.purchase_id}&utm_source=crm&utm_medium=whatsapp`)
     // Far past a Revolut order's two hours, still inside the row's own life.
     const created = Date.parse(hatch.created_at)
     expect(trialResumeLink({ ...base, checkout: hatch, nowMs: created + UN1T_TRIAL_RESUME_LINK_MS - 1000 }).url).toMatch(/purchase=/)
     // Past it the page could only say "expired": the plain link.
     const late = trialResumeLink({ ...base, medium: 'whatsapp', checkout: hatch, nowMs: created + UN1T_TRIAL_RESUME_LINK_MS })
-    expect(late.url).toBe('https://un1tdublin.com/trial?studio=hatch&utm_source=crm&utm_medium=whatsapp&utm_campaign=trial-abandoned')
+    expect(late.url).toBe('https://un1tdublin.com/trial?studio=hatch&from=11111111-2222-3333-4444-555555555555&utm_source=crm&utm_medium=whatsapp')
   })
 
   it('a Hatch row that was not open at enrolment, or a provider the page cannot resume, never carries the purchase', () => {
@@ -76,7 +77,7 @@ describe('trialResumeLink', () => {
 
   it('the link names the purchase and nothing about the buyer', () => {
     const { url } = trialResumeLink({ ...base, checkout: { ...open, studio: 'hatch', provider: 'un1t_online', email: 'sam@example.com', phone: '0871234567', name: 'Sam' } })
-    expect([...new URL(url).searchParams.keys()].sort()).toEqual(['purchase', 'studio', 'utm_campaign', 'utm_medium', 'utm_source'])
+    expect([...new URL(url).searchParams.keys()].sort()).toEqual(['purchase', 'studio', 'utm_medium', 'utm_source'])
   })
 
   it('an unknown studio is left off, and a malformed purchase id is never placed in the link', () => {
@@ -176,5 +177,59 @@ describe('trialAbandonPresendGate', () => {
   it('never throws', async () => {
     const db = { from() { throw new Error('boom') } }
     expect(await trialAbandonPresendGate(db, ctx())).toEqual({ proceed: true })
+  })
+})
+
+// RESUMESOURCE.1 — a sale recovered by the follow-up keeps the ad that brought the buyer.
+describe('RESUMESOURCE.1 — the resume link is not an ad', () => {
+  const link = { utm_source: 'crm', utm_medium: 'email' }
+  const tiktok = { utm_source: 'tiktok', utm_medium: 'paid_social', utm_campaign: 'stillorgan-14-day-reset', utm_content: 'NoPlan', ad_provider: 'tiktok' }
+
+  it('the link carries source and medium and no campaign tag', () => {
+    const { url } = trialResumeLink({ baseUrl: 'https://un1tdublin.com', checkout: { studio: 'stillorgan' }, medium: 'email' })
+    expect(url).toBe('https://un1tdublin.com/trial?studio=stillorgan&utm_source=crm&utm_medium=email')
+    expect(url).not.toContain('utm_campaign')
+  })
+  it('knows a resume-link visit from any other', () => {
+    expect(isResumeLinkAttribution(link)).toBe(true)
+    expect(isResumeLinkAttribution({ utm_source: 'crm', utm_medium: 'whatsapp' })).toBe(true)
+    for (const a of [{ utm_source: 'crm' }, { utm_source: 'crm', utm_medium: 'paid' }, { utm_source: 'email', utm_medium: 'email' }, tiktok, {}, null, undefined, [], 'crm']) expect(isResumeLinkAttribution(a)).toBe(false)
+  })
+  it('an email already sent: the old campaign tag and the Meta stamp it caused are dropped', () => {
+    const old = { ...link, utm_campaign: RESUME_UTM_CAMPAIGN, ad_provider: 'meta', fbp: 'fb.1.2.3' }
+    expect(withoutResumeCampaign(old)).toEqual({ ...link, fbp: 'fb.1.2.3' })
+    // an ad id of the visit's own keeps its provider
+    expect(withoutResumeCampaign({ ...old, ad_external_id: '120' })).toEqual({ ...link, ad_provider: 'meta', ad_external_id: '120', fbp: 'fb.1.2.3' })
+    // anything that is not the resume link is untouched (same object back)
+    const ad = { utm_source: 'ig', utm_campaign: RESUME_UTM_CAMPAIGN, ad_provider: 'meta' }
+    expect(withoutResumeCampaign(ad)).toBe(ad)
+    expect(withoutResumeCampaign(link)).toBe(link)
+    expect(withoutResumeCampaign(null)).toBe(null)
+  })
+  it('a recovered sale takes back the tags of the checkout it follows up', () => {
+    expect(recoverAttribution({ ...link, fbp: 'fb.9' }, { ...tiktok, fbp: 'fb.1', client_ip: '1.2.3.4' }))
+      .toEqual({ ...tiktok, fbp: 'fb.9', recovered_via: 'email' })
+    // an old email's link behaves the same
+    expect(recoverAttribution({ ...link, utm_campaign: RESUME_UTM_CAMPAIGN, ad_provider: 'meta' }, tiktok)).toEqual({ ...tiktok, recovered_via: 'email' })
+    expect(recoverAttribution({ utm_source: 'crm', utm_medium: 'whatsapp' }, { utm_source: 'meta', utm_campaign: 'c', ad_provider: 'meta', ad_external_id: '7' }))
+      .toEqual({ utm_source: 'meta', utm_campaign: 'c', ad_provider: 'meta', ad_external_id: '7', recovered_via: 'whatsapp' })
+  })
+  it('with nothing to take back, the link stays the source and no ad is invented', () => {
+    for (const prior of [null, undefined, {}, [], { fbp: 'fb.1' }, { utm_source: 'crm', utm_medium: 'email' }, { utm_source: 12 }]) {
+      expect(recoverAttribution({ ...link, utm_campaign: RESUME_UTM_CAMPAIGN, ad_provider: 'meta' }, prior)).toEqual({ ...link, recovered_via: 'email' })
+    }
+  })
+  it('a visit that did not come from the resume link is left alone', () => {
+    expect(recoverAttribution(tiktok, { utm_source: 'meta', ad_provider: 'meta' })).toBe(tiktok)
+    expect(recoverAttribution(undefined, tiktok)).toBe(undefined)
+  })
+  it('a link too old to reopen names the checkout as `from`, never as `purchase`', () => {
+    const id = '44444444-4444-4444-8444-444444444444'
+    const old = trialResumeLink({ baseUrl: 'https://un1tdublin.com', medium: 'email', nowMs: Date.parse('2027-01-10T00:00:00Z'), checkout: { studio: 'stillorgan', purchase_id: id, provider: 'revolut', resumable: true, created_at: '2027-01-01T00:00:00Z' } })
+    expect(old.url).toBe(`https://un1tdublin.com/trial?studio=stillorgan&from=${id}&utm_source=crm&utm_medium=email`)
+    const fresh = trialResumeLink({ baseUrl: 'https://un1tdublin.com', medium: 'email', nowMs: Date.parse('2027-01-01T00:05:00Z'), checkout: { studio: 'stillorgan', purchase_id: id, provider: 'revolut', resumable: true, created_at: '2027-01-01T00:00:00Z' } })
+    expect(fresh.url).toContain(`purchase=${id}`)
+    expect(fresh.url).not.toContain('from=')
+    expect(trialResumeLink({ baseUrl: 'https://un1tdublin.com', medium: 'email', checkout: { studio: 'stillorgan', purchase_id: 'nope' } }).url).not.toContain('from=')
   })
 })
