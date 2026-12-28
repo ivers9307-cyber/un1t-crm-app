@@ -7,7 +7,7 @@
 // unreadable list and only when the parent allows it.
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, renderHook, waitFor } from '@testing-library/react'
-import ClassPickStep, { useClassList, cadenceGroups, ctaLabelFor, campaignFunnelClassesUrl, isDayFirst, keepSelectedInView } from './ClassPickStep'
+import ClassPickStep, { useClassList, cadenceGroups, ctaLabelFor, campaignFunnelClassesUrl, isDayFirst, keepSelectedInView, DAY_ROW_CLS, DAY_GRID_CLS } from './ClassPickStep'
 
 const COPY = { not_configured_text: 'Not open', timetable_unavailable_text: 'Try later', no_classes_text: 'Nothing open', skip_class_label: 'Carry on without a class' }
 const CLASSES = [
@@ -217,5 +217,25 @@ describe('helpers', () => {
     expect(campaignFunnelClassesUrl({ page: 'trial', publicPath: 'hatch-street' })).toBe('/api/public/classes?page=trial&studio=hatch-street')
     expect(campaignFunnelClassesUrl({ publicPath: 'stillorgan', campaign: '50plus' })).toBe('/api/public/classes?path=stillorgan&campaign=50plus')
     expect(campaignFunnelClassesUrl({ publicPath: 'stillorgan' })).toBe('/api/public/classes?path=stillorgan')
+  })
+})
+
+describe('TRIALPHONE.1 — compact', () => {
+  const list = { loading: false, configured: true, unavailable: false, classes: [
+    { event_id: 'a', name: 'ALLY', day: '2099-01-05', day_label: 'Mon, 5 Jan', time: '07:00' },
+    { event_id: 'b', name: 'BASE', day: '2099-01-05', day_label: 'Mon, 5 Jan', time: '08:00' },
+  ] }
+  const step = (props) => render(<ClassPickStep list={list} copy={{}} chosen={null} onPick={() => {}} onContinue={() => {}} ctaLabel="Go" title="Pick" body="Body" {...props} />)
+  it('lays every day out in sevens and the times two to a row', () => {
+    step({ compact: true, stepNumber: 1 })
+    expect(screen.getByRole('group', { name: 'Day' }).className).toBe(DAY_GRID_CLS)
+    expect(screen.getByRole('group', { name: 'Class' }).className).toContain('grid-cols-2')
+    expect(screen.getByText('Body').className).toContain('hidden sm:block')
+  })
+  it('every other page keeps the sideways row and the list', () => {
+    step({})
+    expect(screen.getByRole('group', { name: 'Day' }).className).toBe(DAY_ROW_CLS)
+    expect(screen.getByRole('group', { name: 'Class' }).className).toBe('mt-4 space-y-2')
+    expect(screen.getByText('Body').className).not.toContain('hidden')
   })
 })

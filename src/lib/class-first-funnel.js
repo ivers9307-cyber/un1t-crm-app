@@ -67,6 +67,8 @@ export function oneClassPresentation(block, { heroImageUrl = null } = {}) {
       eyebrow: str(b.eyebrow) || (b.type === 'corp_promo' ? str(b.title) : null) || '',
       heading: str(b.heading) || '',
       subhead: str(b.subhead) || '',
+      // TRIALPHONE.1 — a paid trial's phone line; a corp_promo has none.
+      ...(d.subhead_short ? { subheadShort: str(b.subhead_short) || d.subhead_short } : {}),
     },
     expect: {
       eyebrow: str(b.expect_eyebrow) || d.expect_eyebrow,

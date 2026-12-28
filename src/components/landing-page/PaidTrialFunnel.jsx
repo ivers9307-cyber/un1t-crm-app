@@ -97,8 +97,16 @@
 //     minutes), so the "being confirmed" screen keeps listening for 20
 //     minutes at a slow beat and fires the browser Purchase if the tab is
 //     still open: before this the Hatch dataset saw no browser Purchase.
+//
+// TRIALPHONE.1 — `compact` (the [slug] pages): on a phone the class step and
+// the details step each fit one screen. The details step drops what the
+// visitor has just read (heading, ticks) and opens at its own top; the hero's
+// full sub-copy (`phoneNote`) sits under the pay button. From `sm` the steps
+// are as before. Two facts join the CRM's own step rows, and go nowhere else:
+// `form_start` (the first thing typed) and `meta.device`.
 import { useEffect, useRef, useState } from 'react'
 import { trackFunnelStep } from '@/lib/funnel-track'
+import { funnelDevice } from '@/lib/funnel-events'
 import { readVisitOrigin, firstTouchAttribution, marketingConsentGiven } from '@/lib/visit-origin'
 import { newLeadEventId, pixelUserData, fireBrowserLead, fireBrowserInitiateCheckout, checkoutEventIdFor } from '@/lib/meta-pixel-lead'
 import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady, readTikTokServerMatch, tiktokPurchaseEventIdFor } from '@/lib/tiktok-pixel'
@@ -109,7 +117,7 @@ import ClassFunnelCheckout from './ClassFunnelCheckout'
 import TrialStudioPicker from './TrialStudioPicker'
 import TrialTermsTick from './TrialTermsTick'
 import ClassPickStep, { useClassList, ctaLabelFor } from './ClassPickStep'
-import { TRIAL_CARD, TRIAL_INPUT, TRIAL_BTN, TRIAL_MUTED, TRIAL_FINE, TRIAL_ERROR, TRIAL_LINK, TRIAL_SUMMARY } from './trial-card'
+import { TRIAL_CARD, TRIAL_CARD_COMPACT, TRIAL_INPUT, TRIAL_BTN, TRIAL_MUTED, TRIAL_FINE, TRIAL_ERROR, TRIAL_LINK, TRIAL_SUMMARY } from './trial-card'
 import { customerErrorText } from '@/lib/page-request-errors'
 import { classFirstStepCopy, classLine } from '@/lib/class-first-funnel'
 import { inAppBrowserFromUserAgent } from '@/lib/trial-checkout-window'
@@ -242,7 +250,7 @@ export default function PaidTrialFunnel({ anchorId = null, ...props }) {
   return anchorId ? <div id={anchorId} className="w-full max-w-lg scroll-mt-24">{card}</div> : card
 }
 
-function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = null, cancelled = false, hatchTerms = null, returnPath = '/trial', preview = false, page = null }) {
+function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = null, cancelled = false, hatchTerms = null, returnPath = '/trial', preview = false, page = null, compact = false, priceInHero = false, phoneNote = null }) {
   const list = Array.isArray(studios) ? studios : []
   const byKey = (k) => list.find((s) => s.key === k) || null
   const resuming = Boolean(resumePurchaseId) && !cancelled
@@ -288,6 +296,11 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   const stepSessionRef = useRef(null)
   const viewedRef = useRef(new Set())
   const pickerViewedRef = useRef(false)
+  // TRIALPHONE.1 — the studios whose form has been started, the details card,
+  // and whether the visitor's own tap opened it (a restored form never moves the page).
+  const formStartedRef = useRef(new Set())
+  const detailsRef = useRef(null)
+  const openedByTapRef = useRef(false)
 
   const studio = byKey(studioKey)
   const block = studio?.block || {}
@@ -312,7 +325,8 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   // the studio the card is on, with the ad tags the visit arrived with. It
   // holds what the /start and /50plus rows hold and nothing that says who the
   // visitor is: no name, email, phone, click id or purchase. `meta` is the
-  // studio, a refusal's code and the visit's source and medium, each named
+  // studio, the kind of device (phone, tablet or computer: its screen width,
+  // never a model), a refusal's code and the visit's source and medium, each named
   // here, so a new Pixel parameter never reaches a row by accident.
   // Best-effort: a step that cannot be saved never gets in the buyer's way.
   // Reached only through fireStep, saveView and savePickerView, which leave
@@ -340,7 +354,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           ad_provider: a.meta_ad_id ? 'meta' : undefined,
           ad_external_id: a.meta_ad_id,
           utm_campaign: a.utm_campaign, utm_content: a.utm_content, utm_term: a.utm_term,
-          meta: { studio: key, ...(code ? { code } : {}), ...(a.utm_source ? { utm_source: a.utm_source } : {}), ...(a.utm_medium ? { utm_medium: a.utm_medium } : {}) },
+          meta: { studio: key, device: funnelDevice(window), ...(code ? { code } : {}), ...(a.utm_source ? { utm_source: a.utm_source } : {}), ...(a.utm_medium ? { utm_medium: a.utm_medium } : {}) },
         }),
       }).catch(() => {})
     } catch { /* never block the card */ }
@@ -361,6 +375,14 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     if (preview || pickerViewedRef.current) return
     pickerViewedRef.current = true
     for (const s of list) if (s?.sellable) saveStep('picker_view', s.key)
+  }
+  // TRIALPHONE.1 — the first thing typed on the details step, once per studio
+  // and page load. A tick is not typing, and restored details fire nothing.
+  // The CRM's own, like `picker_view`: not sent to the Pixel or Vercel.
+  function onFormChange(e) {
+    if (preview || e.target?.type === 'checkbox' || !studioKey || formStartedRef.current.has(studioKey)) return
+    formStartedRef.current.add(studioKey)
+    saveStep('form_start', studioKey)
   }
   // One step of a studio's card: to the Pixel and Vercel as `trial_<name>`,
   // exactly as before, and to the CRM. The editor's preview reports nothing.
@@ -414,6 +436,15 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     window.addEventListener('pageshow', onShow)
     return () => window.removeEventListener('pageshow', onShow)
   }, [])
+
+  // TRIALPHONE.1 — on a phone the details step opens at its own top, under the
+  // header, so the boxes and the pay button are what the visitor sees.
+  useEffect(() => {
+    if (step !== 'form' || !openedByTapRef.current) return
+    openedByTapRef.current = false
+    if (!compact || preview || funnelDevice(window) !== 'phone') return
+    detailsRef.current?.scrollIntoView?.({ block: 'start' })
+  }, [step, compact, preview])
 
   function buildAttribution() {
     return buildAdAttribution(attributionRef.current, readFbpCookie())
@@ -480,12 +511,14 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     fireStep('class_chosen', { studio: studioKey })
     fireTikTokAddToCart({ eventId: `ttcart-${newLeadEventId()}`, ...tiktokProduct(studio) })
     setError(null)
+    openedByTapRef.current = true
     setStep('form')
   }
   function skipClass() {
     setChosen(null)
     setError(null)
     fireStep('class_skipped', { studio: studioKey })
+    openedByTapRef.current = true
     setStep('form')
   }
 
@@ -809,21 +842,23 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   }
 
   if (step === 'pick' && studio) {
+    const hidePhonePrice = compact && priceInHero
     const cta = chosen ? ctaLabelFor(stepCopy.pick_cta_label, chosen) : stepCopy.pick_cta_label.replace(/\{day\}|\{time\}/g, '').replace(/\s+/g, ' ').trim()
     return (
-      <div className={TRIAL_CARD}>
+      <div className={compact ? TRIAL_CARD_COMPACT : TRIAL_CARD}>
         {/* TRIALTOP.1 — the price beside the studio, before the class list
-            (it was one small line under it). */}
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div>
+            (it was one small line under it). TRIALPHONE.1: on a phone, not
+            again when the hero just above shows it. */}
+        <div className={`flex items-start justify-between gap-3 ${compact ? 'mb-1 sm:mb-3' : 'mb-3'}`}>
+          <div className={hidePhonePrice ? 'flex-1 flex items-center justify-between gap-3 sm:block' : ''}>
             <p className={`text-xs uppercase tracking-[0.25em] font-semibold ${TRIAL_MUTED}`}>{studio?.label}</p>
             {list.length > 1 && (
-              <button type="button" disabled={preview} onClick={() => { setError(null); setSawChoice(true); setStep('choose') }} className={`text-xs ${TRIAL_MUTED} ${TRIAL_LINK}`}>
+              <button type="button" disabled={preview} onClick={() => { setError(null); setSawChoice(true); setStep('choose') }} className={`shrink-0 text-xs ${TRIAL_MUTED} ${TRIAL_LINK}`}>
                 Change studio
               </button>
             )}
           </div>
-          <div className="text-right shrink-0">
+          <div className={`${hidePhonePrice ? 'hidden sm:block ' : ''}text-right shrink-0`}>
             <div className="font-display font-extrabold text-3xl leading-none">{price}</div>
             <div className="text-xs text-black/55 mt-1">once, for {studio.durationDays || 14} days</div>
           </div>
@@ -836,6 +871,8 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           onContinue={toForm}
           onSkip={skipClass}
           showClassName
+          compact={compact}
+          stepNumber={list.length > 1 && sawChoice ? 2 : 1}
           stepLabel={list.length > 1 && sawChoice ? 'Step 2 of 3' : 'Step 1 of 2'}
           ctaLabel={cta}
           error={error}
@@ -972,9 +1009,17 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     )
   }
 
+  // TRIALPHONE.1 — what a phone leaves out of the details step.
+  const wideOnly = compact ? 'hidden sm:block ' : ''
   return (
-    <div className={TRIAL_CARD}>
-      <div className="flex items-center justify-between gap-3 mb-4">
+    <div ref={detailsRef} className={`${compact ? TRIAL_CARD_COMPACT : TRIAL_CARD} scroll-mt-[4.25rem]`}>
+      {compact && (
+        <div data-phone-details="" className="sm:hidden flex items-center justify-between gap-3 mb-3">
+          <h2 className="font-display font-extrabold uppercase text-xl">{list.length > 1 && sawChoice ? 3 : 2}. Your details</h2>
+          <p className="shrink-0"><span className="font-display font-extrabold text-2xl leading-none">{price}</span> <span className="text-xs text-black/55">once</span></p>
+        </div>
+      )}
+      <div className={`${compact ? 'hidden sm:flex' : 'flex'} items-center justify-between gap-3 mb-4`}>
         <p className={`text-xs uppercase tracking-[0.25em] font-semibold ${TRIAL_MUTED}`}>{studio?.label}</p>
         {/* One studio (a studio page's hero) has nothing to change to. */}
         {list.length > 1 && (
@@ -985,15 +1030,19 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       </div>
       {/* CLASSFIRST.1 — what they picked, with the way back to the tiles. */}
       <div className={TRIAL_SUMMARY}>
-        <div className="text-[11px] uppercase tracking-wider text-black/55">{chosen ? 'Your first class' : 'First class'}</div>
-        <div className="mt-1 flex items-center justify-between gap-3">
-          <span className="text-base">{chosen ? <><span className="font-bold">{chosen.time}</span> · {chosen.day_label} · {chosen.name}</> : 'Pick one after you pay'}</span>
+        <div className={`${wideOnly}text-[11px] uppercase tracking-wider text-black/55`}>{chosen ? 'Your first class' : 'First class'}</div>
+        <div className="sm:mt-1 flex items-center justify-between gap-3">
+          <span className="min-w-0 text-base">
+            {chosen ? <><span className="font-bold">{chosen.time}</span> · {chosen.day_label} · {chosen.name}</> : 'Pick one after you pay'}
+            {/* The studio's row above is not on a phone: it is named here. */}
+            {compact && <span className="sm:hidden block text-xs text-black/60">{studio?.label}</span>}
+          </span>
           <button type="button" disabled={preview} onClick={() => { setError(null); setStep('pick') }} className="shrink-0 text-sm underline text-black/60 hover:text-black">{chosen ? 'Change' : 'Pick a class'}</button>
         </div>
       </div>
       {/* The price region: the heading and the price first, where the eye
           lands (the Hatch foundation-offer lesson). */}
-      <div className="mb-6">
+      <div className={`${wideOnly}mb-6`}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-[0.3em] font-semibold text-black/55 mb-2">{list.length > 1 && sawChoice ? 'Step 3 of 3' : 'Step 2 of 2'}</p>
@@ -1017,7 +1066,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         )}
       </div>
 
-      <form onSubmit={submit} className="space-y-3" aria-label="Your details">
+      <form onSubmit={submit} onChange={onFormChange} className="space-y-3" aria-label="Your details">
         <div className="grid grid-cols-2 gap-4">
           <input className={TRIAL_INPUT} disabled={preview} placeholder="First name" value={form.first_name} onChange={set('first_name')} maxLength={120} autoComplete="given-name" aria-label="First name" />
           <input className={TRIAL_INPUT} disabled={preview} placeholder="Last name" value={form.last_name} onChange={set('last_name')} maxLength={120} autoComplete="family-name" aria-label="Last name" />
@@ -1035,6 +1084,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           {submitting ? 'One moment…' : `${block.cta_label || 'Start my trial'} · ${price}`}
         </button>
         <p className={TRIAL_FINE}>Secure payment. You are charged {price} once; nothing renews.</p>
+        {compact && phoneNote ? <p data-phone-note="" className="sm:hidden text-center text-xs text-black/55">{phoneNote}</p> : null}
       </form>
       {hatchInAppHint}
     </div>

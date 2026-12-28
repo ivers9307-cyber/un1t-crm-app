@@ -1165,7 +1165,7 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     window.history.replaceState(null, '', `/trial?studio=stillorgan&${AD_QUERY}`)
     await toStillorganCheckout()
     act(() => { checkout.props.onPaid() })
-    expect(names()).toEqual(['view', 'class_chosen', 'checkout_view', 'paid'])
+    expect(names()).toEqual(['view', 'class_chosen', 'form_start', 'checkout_view', 'paid'])
     const sid = steps[0].session_id
     expect(sid).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
     for (const s of steps) {
@@ -1173,7 +1173,7 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
         location_path: 'stillorgan', funnel: 'trial', step: s.step, session_id: sid,
         ad_provider: 'meta', ad_external_id: '120000000000000001',
         utm_campaign: 'reset', utm_content: 'reset-video-1', utm_term: 'broad',
-        meta: { studio: 'stillorgan', utm_source: 'ig', utm_medium: 'paid' },
+        meta: { studio: 'stillorgan', device: 'computer', utm_source: 'ig', utm_medium: 'paid' },
       })
     }
   })
@@ -1183,7 +1183,7 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     await pickClass()
     expect(names()).toEqual(['view', 'class_chosen'])
     for (const s of steps) {
-      expect(s).toEqual({ location_path: 'stillorgan', funnel: 'trial', step: s.step, session_id: steps[0].session_id, meta: { studio: 'stillorgan' } })
+      expect(s).toEqual({ location_path: 'stillorgan', funnel: 'trial', step: s.step, session_id: steps[0].session_id, meta: { studio: 'stillorgan', device: 'computer' } })
     }
   })
 
@@ -1192,13 +1192,13 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     await toStillorganCheckout()
     act(() => { checkout.props.onPaid() })
     expect(posts[0].body).toMatchObject({ first_name: 'Sam', last_name: 'Byrne', email: 'sam@example.com', phone: '0871234567' })
-    expect(steps).toHaveLength(4)
+    expect(steps).toHaveLength(5)
     const sent = JSON.stringify(steps)
     for (const secret of ['Sam', 'Byrne', 'sam@example.com', '0871234567', 'CLICK1', PURCHASE_ID, 'lead-id-123']) expect(sent).not.toContain(secret)
     const allowed = ['location_path', 'page', 'studio', 'funnel', 'step', 'session_id', 'ad_provider', 'ad_external_id', 'utm_campaign', 'utm_content', 'utm_term', 'meta']
     for (const s of steps) {
       expect(Object.keys(s).filter((k) => !allowed.includes(k))).toEqual([])
-      expect(Object.keys(s.meta).filter((k) => !['studio', 'code', 'utm_source', 'utm_medium'].includes(k))).toEqual([])
+      expect(Object.keys(s.meta).filter((k) => !['studio', 'device', 'code', 'utm_source', 'utm_medium'].includes(k))).toEqual([])
     }
   })
 
@@ -1212,9 +1212,9 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /I accept Hatch Street's/ }))
     fireEvent.click(submitButton())
     await waitFor(() => expect(assign).toHaveBeenCalled())
-    expect(names()).toEqual(['view', 'class_chosen', 'checkout_view', 'hatch_redirect'])
+    expect(names()).toEqual(['view', 'class_chosen', 'form_start', 'checkout_view', 'hatch_redirect'])
     for (const s of steps) {
-      expect(s).toMatchObject({ page: 'trial', studio: 'hatch-street', funnel: 'trial', meta: { studio: 'hatch' } })
+      expect(s).toMatchObject({ page: 'trial', studio: 'hatch-street', funnel: 'trial', meta: { studio: 'hatch', device: 'computer' } })
       expect(s).not.toHaveProperty('location_path')
     }
   })
@@ -1222,7 +1222,7 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
   it('a studio page\'s own card is saved by that page', async () => {
     render(<PaidTrialFunnel studios={[{ ...STILLORGAN, publicPath: 'stillorgan' }]} initialStudio="stillorgan" page="stillorgan" returnPath="/stillorgan" />)
     await screen.findByRole('button', { name: /Mon, 5 Jan/ })
-    expect(steps).toEqual([{ page: 'stillorgan', studio: 'stillorgan', funnel: 'trial', step: 'view', session_id: steps[0].session_id, meta: { studio: 'stillorgan' } }])
+    expect(steps).toEqual([{ page: 'stillorgan', studio: 'stillorgan', funnel: 'trial', step: 'view', session_id: steps[0].session_id, meta: { studio: 'stillorgan', device: 'computer' } }])
   })
 
   // The page opened on the studio choice (no `?studio=`, as the ads always
@@ -1235,8 +1235,8 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     expect(sid).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
     const ad = { ad_provider: 'meta', ad_external_id: '120000000000000001', utm_campaign: 'reset', utm_content: 'reset-video-1', utm_term: 'broad' }
     expect(steps).toEqual([
-      { location_path: 'stillorgan', funnel: 'trial', step: 'picker_view', session_id: sid, ...ad, meta: { studio: 'stillorgan', utm_source: 'ig', utm_medium: 'paid' } },
-      { location_path: 'hatch-street', funnel: 'trial', step: 'picker_view', session_id: sid, ...ad, meta: { studio: 'hatch', utm_source: 'ig', utm_medium: 'paid' } },
+      { location_path: 'stillorgan', funnel: 'trial', step: 'picker_view', session_id: sid, ...ad, meta: { studio: 'stillorgan', device: 'computer', utm_source: 'ig', utm_medium: 'paid' } },
+      { location_path: 'hatch-street', funnel: 'trial', step: 'picker_view', session_id: sid, ...ad, meta: { studio: 'hatch', device: 'computer', utm_source: 'ig', utm_medium: 'paid' } },
     ])
   })
 
@@ -1244,8 +1244,8 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     render(<PaidTrialFunnel studios={[{ ...STILLORGAN, publicPath: 'stillorgan' }, { ...HATCH, publicPath: 'hatch-street' }]} page="trial" />)
     const sid = steps[0]?.session_id
     expect(steps).toEqual([
-      { page: 'trial', studio: 'stillorgan', funnel: 'trial', step: 'picker_view', session_id: sid, meta: { studio: 'stillorgan' } },
-      { page: 'trial', studio: 'hatch-street', funnel: 'trial', step: 'picker_view', session_id: sid, meta: { studio: 'hatch' } },
+      { page: 'trial', studio: 'stillorgan', funnel: 'trial', step: 'picker_view', session_id: sid, meta: { studio: 'stillorgan', device: 'computer' } },
+      { page: 'trial', studio: 'hatch-street', funnel: 'trial', step: 'picker_view', session_id: sid, meta: { studio: 'hatch', device: 'computer' } },
     ])
   })
 
@@ -1263,17 +1263,17 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     steps.length = 0
     fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
     expect(names()).toEqual(['view', 'studio_chosen'])
-    for (const s of steps) expect(s).toMatchObject({ location_path: 'hatch-street', meta: { studio: 'hatch' } })
+    for (const s of steps) expect(s).toMatchObject({ location_path: 'hatch-street', meta: { studio: 'hatch', device: 'computer' } })
     // Changing studio: the other studio's view and choice are its own rows.
     fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
     fireEvent.click(screen.getByRole('button', { name: /Stillorgan Village/ }))
     expect(names()).toEqual(['view', 'studio_chosen', 'view', 'studio_chosen'])
-    for (const s of steps.slice(2)) expect(s).toMatchObject({ location_path: 'stillorgan', meta: { studio: 'stillorgan' } })
+    for (const s of steps.slice(2)) expect(s).toMatchObject({ location_path: 'stillorgan', meta: { studio: 'stillorgan', device: 'computer' } })
     // Back again: the choice is saved, the view is not counted twice.
     fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
     fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
     expect(names()).toEqual(['view', 'studio_chosen', 'view', 'studio_chosen', 'studio_chosen'])
-    expect(steps[4]).toMatchObject({ location_path: 'hatch-street', meta: { studio: 'hatch' } })
+    expect(steps[4]).toMatchObject({ location_path: 'hatch-street', meta: { studio: 'hatch', device: 'computer' } })
     expect(new Set(steps.map((s) => s.session_id)).size).toBe(1)
   })
 
@@ -1308,9 +1308,9 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     await screen.findByText('Had one.')
     fireEvent.click(screen.getByRole('button', { name: 'I need help' }))
     await screen.findByText('We will call.')
-    expect(names()).toEqual(['view', 'class_chosen', 'refused', 'help_sent'])
-    expect(steps[2].meta).toEqual({ studio: 'stillorgan', code: 'trial_used' })
-    expect(steps[3].meta).toEqual({ studio: 'stillorgan' })
+    expect(names()).toEqual(['view', 'class_chosen', 'form_start', 'refused', 'help_sent'])
+    expect(steps[3].meta).toEqual({ studio: 'stillorgan', device: 'computer', code: 'trial_used' })
+    expect(steps[4].meta).toEqual({ studio: 'stillorgan', device: 'computer' })
     expect(vi.mocked(trackFunnelStep).mock.calls).toEqual([
       ['trial_view'],
       ['trial_class_chosen', { studio: 'stillorgan' }],
@@ -1350,7 +1350,7 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
     await toStillorganCheckout()
     fireEvent.click(screen.getByRole('button', { name: 'Copy link to open in your browser' }))
     await screen.findByRole('button', { name: /Link copied/ })
-    expect(names()).toEqual(['view', 'class_chosen', 'checkout_view', 'copy_link'])
+    expect(names()).toEqual(['view', 'class_chosen', 'form_start', 'checkout_view', 'copy_link'])
   })
 
   it('the session id is kept for the tab, so a reload or a return from a checkout is the same visit', async () => {
@@ -1390,7 +1390,7 @@ describe('TRIALSTEPS.1 — the steps are saved by the CRM', () => {
       expect(screen.getByText('Payment received')).toBeTruthy()
       await new Promise((r) => setTimeout(r, 0)) // the moment Node reports a rejection nobody handled
     } finally { process.off('unhandledRejection', onUnhandled) }
-    expect(tried).toEqual(['view', 'class_chosen', 'checkout_view', 'paid']) // each tried once, none retried
+    expect(tried).toEqual(['view', 'class_chosen', 'form_start', 'checkout_view', 'paid']) // each tried once, none retried
     expect(unhandled).toEqual([])
   })
 
@@ -1435,5 +1435,44 @@ describe('TRIALTOP.1 — an ad link that names the studio', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change studio' }))
     fireEvent.click(screen.getByRole('button', { name: /Hatch Street/ }))
     expect(screen.getByText('Step 2 of 3')).toBeTruthy()
+  })
+})
+
+describe('TRIALPHONE.1 — the compact card', () => {
+  const compactProps = { compact: true, priceInHero: true, phoneNote: 'If you join after, the €39 comes off your first month.' }
+  const setWidth = (w) => { Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w }) }
+  afterEach(() => { setWidth(1024); delete Element.prototype.scrollIntoView })
+
+  it('numbers the class step for a phone and leaves the price to the hero there', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" {...compactProps} />)
+    await screen.findByRole('button', { name: /Mon, 5 Jan/ })
+    expect(screen.getByText('1.', { exact: false, selector: 'span.sm\\:hidden' })).toBeTruthy()
+    expect(screen.getByText('€39').parentElement.className).toContain('hidden sm:block')
+    expect(screen.getByRole('button', { name: 'Change studio' })).toBeTruthy()
+  })
+  it('keeps the price on the card when the hero has none', async () => {
+    render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" compact />)
+    expect(screen.getByText('€39').parentElement.className).not.toContain('hidden')
+  })
+  it('the details step has the phone heading, the studio and the hero sub-copy under the button', async () => {
+    const { container } = render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="stillorgan" {...compactProps} />)
+    await pickClass()
+    expect(container.querySelector('[data-phone-details]').textContent).toContain('2. Your details')
+    expect(container.querySelector('[data-phone-note]').textContent).toBe(compactProps.phoneNote)
+    expect(screen.getByText('Unlimited classes for 14 days').closest('div').className).toContain('hidden sm:block')
+  })
+  it('without `compact` none of it is there', async () => {
+    const { container } = render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" phoneNote="x" />)
+    await pickClass()
+    expect(container.querySelector('[data-phone-details]')).toBeNull()
+    expect(container.querySelector('[data-phone-note]')).toBeNull()
+  })
+  it.each([[390, 1], [1280, 0]])('at %ipx wide, picking a class moves the page to the form %i time(s)', async (width, times) => {
+    setWidth(width)
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    render(<PaidTrialFunnel studios={[STILLORGAN]} initialStudio="stillorgan" {...compactProps} />)
+    await pickClass()
+    expect(scroll).toHaveBeenCalledTimes(times)
   })
 })
