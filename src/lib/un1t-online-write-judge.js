@@ -23,7 +23,7 @@
 //   asked for) or un1t.online's code beside the already-booked hint. Always
 //   branch on `verdict`.
 
-export const UN1T_WRITE_OPS = Object.freeze(['create_client', 'forgot_password', 'trial', 'book', 'cancel', 'checkout', 'trial_regrant', 'fee_charge', 'move', 'promo_grant', 'comp_credits', 'set_coaches'])
+export const UN1T_WRITE_OPS = Object.freeze(['create_client', 'forgot_password', 'trial', 'book', 'cancel', 'checkout', 'trial_regrant', 'fee_charge', 'move', 'promo_grant', 'comp_credits', 'set_coaches', 'renewal_price'])
 const OPS = new Set(UN1T_WRITE_OPS)
 
 // From the token's `GET /api-token` permissions[]. Fail closed.
@@ -53,6 +53,9 @@ export const REQUIRED_PERMISSIONS = Object.freeze({
   // CLASSCOACH.2 — PATCH /events/{id} (x-permission events:update), then its
   // check read GET /events/{id} (events:read).
   set_coaches: Object.freeze(['events:update', 'events:read']),
+  // RENEWPRICE.1 — POST /subscriptions/{id}/price (x-permission
+  // subscriptions:update), then its check read GET /subscriptions/{id}.
+  renewal_price: Object.freeze(['subscriptions:update', 'subscriptions:read']),
 })
 
 /**
@@ -203,12 +206,23 @@ export function classHoldsCoaches(event, { eventId, studioId, coachIds } = {}) {
     && sameId(event.id, eventId) && sameId(event.studio_id, studioId) && coachKey(got) === coachKey(coachIds)
 }
 
+/**
+ * RENEWPRICE.1 — is this answer our membership, at our studio, renewing at
+ * exactly this price? un1t.online shows a change either as the price itself or
+ * as the pending one.
+ */
+export function renewsAtPrice(sub, { subscriptionId, studioId, priceCents } = {}) {
+  return isObj(sub) && Number.isInteger(priceCents)
+    && sameId(sub.id, subscriptionId) && sameId(sub.studio_id, studioId)
+    && (sub.pending_price_amount ?? sub.price_amount) === priceCents
+}
+
 // The id each op is judged on, read from the body without judging it.
 function opIdIn(op, data) {
   if (!data) return null
   if (op === 'trial' || op === 'fee_charge') return idOf(data.transactionId)
   if (op === 'checkout') return typeof data.checkoutUrl === 'string' && data.checkoutUrl ? data.checkoutUrl : null
-  if (op === 'book' || op === 'create_client' || op === 'cancel' || op === 'move' || op === 'set_coaches') return idOf(data.id)
+  if (op === 'book' || op === 'create_client' || op === 'cancel' || op === 'move' || op === 'set_coaches' || op === 'renewal_price') return idOf(data.id)
   return null
 }
 
@@ -336,6 +350,13 @@ export function judgeUn1tWrite(op, { status, body, expect } = {}, table = UN1T_R
       const id = idOf(data?.id)
       if (!id) return verdict('unknown')
       return classHoldsCoaches(data, want) ? verdict('done', { id }) : verdict('unknown', { code: MISMATCH })
+    }
+    case 'renewal_price': {
+      // RENEWPRICE.1 — the answer is the membership: done only when it is ours
+      // and renews at the price sent.
+      const id = idOf(data?.id)
+      if (!id) return verdict('unknown')
+      return renewsAtPrice(data, want) ? verdict('done', { id }) : verdict('unknown', { code: MISMATCH })
     }
     default:
       return verdict('unknown')

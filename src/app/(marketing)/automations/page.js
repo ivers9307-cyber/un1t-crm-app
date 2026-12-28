@@ -23,7 +23,12 @@ import ClassClimateCard from '@/components/automations/ClassClimateCard'
 import BathroomClimateCard from '@/components/automations/BathroomClimateCard'
 import ScreenModeCard from '@/components/automations/ScreenModeCard'
 import EventHoldCard from '@/components/automations/EventHoldCard'
+import RenewalPriceCard from '@/components/automations/RenewalPriceCard'
 import { EVENT_HOLD_KEY } from '@/lib/event-hold'
+import { RENEWAL_PRICE_KEY } from '@/lib/renewal-price-rules'
+import { loadRenewalPriceCard } from '@/lib/renewal-price-card'
+import { hasRoleAtLocation } from '@/lib/role-at-location'
+import { ADMIN_ROLES } from '@/lib/schemas'
 
 export const dynamic = 'force-dynamic'
 
@@ -67,6 +72,9 @@ export default async function AutomationsPage() {
   let screenMode = null
   // SHELLYEVENTS.3 — the studio's event hold setting (its own card, outside the gate).
   let eventHoldConfig = null
+  // RENEWPRICE.1 — null at a studio that is not on un1t.online (no card).
+  let renewal = null
+  let renewalEnabled = false
   if (canCurated) {
     // PROFILESPREAD.1 — Glofox presence read by id (the user object no
     // longer carries settings). Booleans only reach the client; a failed
@@ -89,7 +97,7 @@ export default async function AutomationsPage() {
     const byKey = Object.fromEntries((rows || []).map((r) => [r.automation_key, r]))
 
     cards = AUTOMATIONS
-      .filter((a) => a.key !== 'class_climate' && a.key !== 'bathroom_climate' && a.key !== 'screen_mode' && a.key !== EVENT_HOLD_KEY)
+      .filter((a) => a.key !== 'class_climate' && a.key !== 'bathroom_climate' && a.key !== 'screen_mode' && a.key !== EVENT_HOLD_KEY && a.key !== RENEWAL_PRICE_KEY)
       .map((a) => ({
         key: a.key, label: a.label, description: a.description,
         supportsBackfill: a.supportsBackfill, reviewBase: a.reviewBase,
@@ -144,6 +152,14 @@ export default async function AutomationsPage() {
     }
     const screenRow = byKey['screen_mode']
     screenMode = { enabled: Boolean(screenRow?.enabled), config: screenRow?.config || {} }
+
+    if (location?.id && !settingsUnread) {
+      const setting = byKey[RENEWAL_PRICE_KEY] || null
+      renewalEnabled = Boolean(setting?.enabled)
+      renewal = await loadRenewalPriceCard(db, {
+        locationId: location.id, zone: zoneOfLocation(location), setting, canSeeNames: hasPermission(user, 'contacts'),
+      })
+    }
   }
 
   // Custom flows (only when the user has email/whatsapp).
@@ -252,6 +268,24 @@ export default async function AutomationsPage() {
             />
           </div>
         </MembershipSourceGate>
+      )}
+      {/* RENEWPRICE.1 — outside the gate: un1t.online declares no schedule. */}
+      {renewal?.unread && (
+        <LoadProblem title="Change price after first payment couldn't be loaded" description="It keeps running as it was set. Nothing has been changed." />
+      )}
+      {renewal && !renewal.unread && (
+        <RenewalPriceCard
+          key={location.id}
+          locationId={location.id}
+          canEdit={hasRoleAtLocation(user, location.id, ADMIN_ROLES)}
+          writesOn={renewal.writesOn}
+          initialEnabled={renewalEnabled}
+          initialBuyersTold={renewal.buyersTold}
+          initialRules={renewal.rules}
+          memberships={renewal.memberships}
+          recent={renewal.recent}
+          recentUnread={renewal.recentUnread}
+        />
       )}
       {/* SHELLYEVENTS.3 — outside the gate on purpose: events count at every
           studio, whatever its membership source (Hatch's declares no schedule). */}

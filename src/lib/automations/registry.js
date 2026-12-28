@@ -49,6 +49,14 @@ export const AUTOMATIONS = Object.freeze([
     supportsBackfill: false,
     reviewBase: '/automations',
   },
+  {
+    // RENEWPRICE.1 — un1t.online studios only; its own card (RenewalPriceCard).
+    key: 'renewal_price',
+    label: 'Change price after first payment',
+    description: 'When someone buys a membership, set what they pay from their next renewal.',
+    supportsBackfill: false,
+    reviewBase: '/automations',
+  },
 ])
 
 export function getAutomation(key) {

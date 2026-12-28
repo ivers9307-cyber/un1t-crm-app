@@ -67,6 +67,9 @@ export const ledgerKey = Object.freeze({
   // CLASSCOACH.2 (mig 923): one key per class. A done row is never read back:
   // the caller reads the class itself before every write.
   coaches: (loc, eventId) => `coaches:${part('loc', loc)}:${part('eventId', eventId)}`,
+  // RENEWPRICE.1 (mig 931): one key per membership and price.
+  renewalPrice: (loc, subscriptionId, priceCents) =>
+    `renewal_price:${part('loc', loc)}:${part('subscriptionId', subscriptionId)}:${part('priceCents', String(priceCents))}`,
   // UN1TCOMP.1 (mig 788): one key per form submission (the card's request id),
   // so a double click is one grant and the next grant is a new key.
   comp: (loc, un1tUserId, requestId) => `comp:${part('loc', loc)}:${part('un1tUserId', un1tUserId)}:${part('requestId', requestId)}`,
