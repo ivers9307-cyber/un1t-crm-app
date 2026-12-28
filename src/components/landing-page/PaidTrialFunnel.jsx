@@ -102,7 +102,6 @@ import { trackFunnelStep } from '@/lib/funnel-track'
 import { readVisitOrigin, firstTouchAttribution } from '@/lib/visit-origin'
 import { newLeadEventId, pixelUserData, fireBrowserLead, fireBrowserInitiateCheckout, checkoutEventIdFor } from '@/lib/meta-pixel-lead'
 import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady } from '@/lib/tiktok-pixel'
-import { HEARD_FROM_OPTIONS } from '@/lib/heard-from'
 import { metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { isValidMobileNumber } from '@/lib/phone-validate'
 import { formatTrialPrice, trialTicks, PAID_TRIAL_PENDING_BODY, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from '@/lib/paid-trial'
@@ -243,7 +242,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   const [chosen, setChosen] = useState(null) // the public class picked, or null (skipped)
   const [reloadKey, setReloadKey] = useState(0)
   const [doneClass, setDoneClass] = useState(null) // the class the status route reports (a resumed checkout)
-  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', heard_from: '', consent: true })
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', phone: '', consent: true })
   const [payment, setPayment] = useState(null) // { purchaseId, checkout, amount_cents, currency, product_name }
   const [done, setDone] = useState(null) // { state: 'paid'|'granted'|'pending'|'review' }
   const [refusal, setRefusal] = useState(null) // { message, ctaLabel }
@@ -501,8 +500,6 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           ...target(),
           first_name: form.first_name.trim(), last_name: form.last_name.trim(),
           email: form.email.trim(), phone: form.phone.trim(), consent: form.consent,
-          // HEARDFROM.1 — the optional "How did you hear about us?" answer.
-          ...(form.heard_from ? { heard_from: form.heard_from } : {}),
           ...(terms ? { terms_accepted: termsAccepted } : {}),
           ...(chosen ? { event_id: chosen.event_id } : {}),
           attribution: buildAttribution(),
@@ -994,11 +991,6 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         <input className={TRIAL_INPUT} disabled={preview} type="email" placeholder="Email" value={form.email} onChange={set('email')} maxLength={320} autoComplete="email" aria-label="Email" />
         <EmailTypoHint email={form.email} onAccept={(v) => setForm((f) => ({ ...f, email: v }))} />
         <input className={TRIAL_INPUT} disabled={preview} type="tel" placeholder="Phone" value={form.phone} onChange={set('phone')} maxLength={50} autoComplete="tel" aria-label="Phone" />
-        {/* HEARDFROM.1 — optional; the buyer's own word for where they found us. */}
-        <select className={TRIAL_INPUT} disabled={preview} value={form.heard_from || ''} onChange={set('heard_from')} aria-label="How did you hear about us?">
-          <option value="">How did you hear about us? (optional)</option>
-          {HEARD_FROM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
         <label className={`flex items-start gap-2.5 text-xs pt-1 ${TRIAL_MUTED}`}>
           <input type="checkbox" disabled={preview} checked={form.consent} onChange={set('consent')} className="mt-0.5 w-4 h-4 accent-black" />
           <span>{block.consent_label} <a href="/privacy" target="_blank" rel="noreferrer" className={TRIAL_LINK}>Privacy</a></span>
