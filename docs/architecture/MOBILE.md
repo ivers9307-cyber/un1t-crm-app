@@ -31,11 +31,22 @@ The Supabase URL + anon key are the same values used by the web app (in `un1t-cr
 | `app/(auth)/login.jsx` | Email/password sign-in via `signInWithPassword`. |
 | `app/(tabs)/_layout.jsx` | Bottom tabs. Tabs are conditionally enabled by `permissions.mobile.<key>` — `href: null` removes a tab. Registers Expo push token if `permissions.mobile.push_notifications` is on. |
 | `app/(tabs)/index.jsx` | Home — greeting, active-location header, navigation cards based on enabled mobile features. |
-| `app/(tabs)/schedule.jsx` | Week strip + day picker + shifts list, time-off banner, long-press to post for swap, floating Request Time Off button. |
+| `app/(tabs)/schedule.jsx` | Week strip + day picker + shifts list, time-off banner, long-press to post for swap, and a bar under the list with My leave and Request time off. |
 | `app/(tabs)/pipeline.jsx` | Stage strip with deal counts + open-deal list. Tap a deal to open `app/pipeline/[dealId].jsx` — contact card, stage move, log activity, mark won/lost, timeline. |
 | `app/(tabs)/whatsapp.jsx` | Messages inbox — unified WhatsApp + Instagram + Email queue (client-side merge, channel glyphs, queue chips mirroring the web unified inbox incl. the Approval pill; route + permission key stay `whatsapp`). Tap to open the per-channel thread: `app/whatsapp/[conversationId].jsx` (iMessage-style bubbles, text composer, template picker for closed-window sends), `app/instagram/[conversationId].jsx`, or `app/email/[conversationId].jsx` (subject strip, text-only bubbles, Postmark reply composer — rides `/api/email/*`, same posture as IG). The tab badge polls `/api/whatsapp/unread-count` (SIDEBAR-BADGES.2 needs-action semantics). |
-| `app/schedule/time-off-new.jsx` | Modal — type segmented control, date stepper, reason field. |
-| `app/(tabs)/more.jsx` | iOS-style settings list — account, location switcher, sign out. |
+| `app/schedule/time-off-new.jsx` | Sheet — type choices, month calendar, reason field. |
+| `app/(tabs)/more.jsx` | More — every other screen the person may open, in groups (`lib/more-groups.js`), under a dark green top. |
+| `app/(staff)/settings/app.jsx` | App settings, opened from More: Face ID, the bottom bar, widgets, the shared-device pairing, sign out. |
+
+### The staff look
+
+The staff side (`app/(staff)`, `components/`) has one look; the member side (`app/(member)`, `components/member`) has its own and shares none of this. The rules are the last entry in [`docs/rules/mobile.md`](../rules/mobile.md).
+
+- **Colours.** `lib/colors.js` for props, the same `un1t-*` and `tone-*` names in `tailwind.config.js` for classes. `lib/colors.test.js` holds both to the web CRM's green values.
+- **Shared parts** (`components/ui/`): `Text` and `TextInput` (Figtree), `Button`, `Card`, `Field`, `ListRow`, `Modal`, `Notice`, `SectionTitle`, `Tabs`, `Tag`, `Avatar`, `Form`. Their classes are in `lib/ui-styles.js`. Beside them: `ChoiceChips` (pick one of a few) and `ChoiceCard` (a tile that opens a screen).
+- **Headers.** `StaffStackHeader` on a pushed page or a sheet, `StaffTabHeader` on a tab; both draw the `title` the screen sets. Home and More draw `StaffTopBlock`, the dark green top. Space under the status bar comes from `useTopInset()` (`components/TopInset.jsx`).
+- **More.** Groups are in `lib/more-groups.js`; an item no group names shows last in Operations.
+- **The check.** `npm run check:mobile-look` (in CI) fails on a typed colour, a raw palette class, text under 13px or a capital label. Exceptions are in `scripts/lib/mobile-look.mjs`, each with its reason.
 
 ### Event tools (W19)
 

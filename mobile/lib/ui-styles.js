@@ -65,12 +65,17 @@ export const TAG_TONES = Object.freeze({
   neutral: { box: 'bg-tone-neutral', text: 'text-tone-neutral-ink' },
 })
 
+// The box of any small label, from its tone's background. Neutral is nearly the
+// colour of a grey card, so it has a thin outline; the padding gives that pixel
+// back, and every label stays the same size.
+export function chipClasses(bg) {
+  const edge = bg === TAG_TONES.neutral.box ? 'border border-un1t-border px-[7px] py-px' : 'px-2 py-0.5'
+  return `rounded-[7px] ${edge} ${bg}`
+}
+
 export function tagClasses(tone = 'neutral') {
   const t = Object.hasOwn(TAG_TONES, tone) ? TAG_TONES[tone] : TAG_TONES.neutral
-  // Neutral is nearly the colour of a grey card, so it has a thin outline. The
-  // padding gives that pixel back, and every tag stays the same size.
-  const edge = t === TAG_TONES.neutral ? 'border border-un1t-border px-[7px] py-px' : 'px-2 py-0.5'
-  return { box: `self-start rounded-[7px] ${edge} ${t.box}`, text: `text-[13px] font-medium ${t.text}` }
+  return { box: `self-start ${chipClasses(t.box)}`, text: `text-[13px] font-medium ${t.text}` }
 }
 
 /** 'Ada Quill Byrne' -> 'AB'. */
@@ -129,12 +134,14 @@ export function tabTextClasses({ active = false } = {}) {
 }
 
 // ── Choices in a form ──────────────────────────────────────────────
-// One of a few options. The chosen one is filled, so it cannot be missed.
+// One of a few options, for a row components/ChoiceChips cannot draw (a count
+// or an icon in the label). Both look the same: pale green with a green edge.
 export function choiceClasses({ active = false } = {}) {
-  return `min-h-[44px] items-center justify-center rounded-[10px] px-4 py-2 ${active ? 'bg-un1t-accent' : 'bg-un1t-control'}`
+  return `min-h-[44px] items-center justify-center rounded-[10px] border px-3 py-2 ${
+    active ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-un1t-bg active:bg-un1t-surface'}`
 }
 export function choiceTextClasses({ active = false } = {}) {
-  return `text-[15px] ${active ? 'font-semibold text-white' : 'font-medium text-un1t-text'}`
+  return `text-[15px] ${active ? 'font-semibold text-un1t-accent-hover' : 'font-medium text-un1t-text'}`
 }
 
 // ── Modal ──────────────────────────────────────────────────────────

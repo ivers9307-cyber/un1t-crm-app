@@ -11,7 +11,7 @@
 
 import { useState, useMemo } from 'react'
 import {
-  View, Pressable, ScrollView,
+  ScrollView,
   KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
@@ -23,7 +23,7 @@ import { useAuth } from '../../../lib/auth-context'
 import {
   createExpenseClaim, recentMonthOptions, defaultMonthKey,
 } from '../../../lib/expenses-api'
-import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import ChoiceChips from '../../../components/ChoiceChips'
 import { colors } from '../../../lib/colors'
 
 export default function NewExpenseClaimScreen() {
@@ -67,40 +67,12 @@ export default function NewExpenseClaimScreen() {
         </Text>
 
         <Field label="Month" className="mb-5">
-          <View className="flex-row flex-wrap gap-2">
-            {months.map((m) => (
-              <Pressable
-                key={m.key}
-                onPress={() => setMonthKey(m.key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: monthKey === m.key }}
-                className={choiceClasses({ active: monthKey === m.key })}
-              >
-                <Text className={choiceTextClasses({ active: monthKey === m.key })}>
-                  {m.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <ChoiceChips options={months} value={monthKey} onChange={setMonthKey} />
         </Field>
 
         {availableLocations.length > 1 && (
           <Field label="Studio" className="mb-5">
-            <View className="flex-row flex-wrap gap-2">
-              {availableLocations.map((l) => (
-                <Pressable
-                  key={l.id}
-                  onPress={() => setLocationId(l.id)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: locationId === l.id }}
-                  className={choiceClasses({ active: locationId === l.id })}
-                >
-                  <Text className={choiceTextClasses({ active: locationId === l.id })}>
-                    {l.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <ChoiceChips options={availableLocations.map((l) => ({ key: l.id, label: l.name }))} value={locationId} onChange={setLocationId} />
           </Field>
         )}
 

@@ -41,7 +41,7 @@ import {
 // approved claim read `.bg` off undefined.
 import { expenseStatusBadge } from '../../../lib/expense-review'
 import AttachButton from '../../../components/invoices/AttachButton'
-import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import ChoiceChips from '../../../components/ChoiceChips'
 import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
@@ -437,20 +437,12 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
 
       {/* Category */}
       <Text className="text-[15px] font-medium text-un1t-text mb-1">Category</Text>
-      <View className="flex-row flex-wrap gap-2 mb-3">
-        {EXPENSE_CATEGORIES.map((c) => (
-          <Pressable
-            key={c}
-            onPress={() => setForm({ ...form, category: c })}
-            accessibilityRole="button"
-            accessibilityState={{ selected: form.category === c }}
-            className={choiceClasses({ active: form.category === c })}
-          >
-            <Text className={choiceTextClasses({ active: form.category === c })}>
-              {EXPENSE_CATEGORY_LABELS[c]}
-            </Text>
-          </Pressable>
-        ))}
+      <View className="mb-3">
+        <ChoiceChips
+          options={EXPENSE_CATEGORIES.map((c) => ({ key: c, label: EXPENSE_CATEGORY_LABELS[c] }))}
+          value={form.category}
+          onChange={(c) => setForm({ ...form, category: c })}
+        />
       </View>
 
       {/* Amount + VAT */}

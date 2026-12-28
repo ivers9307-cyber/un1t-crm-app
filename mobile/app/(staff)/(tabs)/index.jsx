@@ -43,6 +43,7 @@ import StaffTopBlock from '../../../components/StaffTopBlock'
 import ChoiceCard from '../../../components/ChoiceCard'
 import LocationPill from '../../../components/LocationPill'
 import { colors } from '../../../lib/colors'
+import { chipClasses } from '../../../lib/ui-styles'
 
 const NUDGE_DISMISSED_KEY = 'home_location_nudge_dismissed_v1'
 
@@ -506,7 +507,7 @@ export default function Home() {
                       onPress={() => openDay(g.iso)}
                       accessibilityLabel={`${s.shift_templates?.name || 'Shift'}, ${g.label} ${shiftTimeLabel(s)}. Opens the day in Schedule`}
                       right={c ? (
-                        <View className={`rounded-[7px] px-2 py-0.5 ${c.bg}`} style={{ maxWidth: '45%' }}>
+                        <View className={chipClasses(c.bg)} style={{ maxWidth: '45%' }}>
                           <Text className="text-[13px] font-medium text-un1t-text">{name}</Text>
                         </View>
                       ) : null}

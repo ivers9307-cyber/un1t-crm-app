@@ -25,7 +25,7 @@ import {
   submitInvoice, recentMonthOptions, defaultMonthKey,
 } from '../../../lib/invoices-api'
 import AttachButton from '../../../components/invoices/AttachButton'
-import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import ChoiceChips from '../../../components/ChoiceChips'
 import { colors } from '../../../lib/colors'
 
 const MAX_BYTES = 10 * 1024 * 1024 // 10 MB — matches the server cap
@@ -195,24 +195,7 @@ export default function NewInvoiceScreen() {
 
           {/* Period chips */}
           <Field className="mb-4" label="Period">
-            <View className="flex-row flex-wrap gap-2">
-              {months.map((m) => {
-                const selected = m.key === month
-                return (
-                  <Pressable
-                    key={m.key}
-                    onPress={() => setMonth(m.key)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    className={choiceClasses({ active: selected })}
-                  >
-                    <Text className={choiceTextClasses({ active: selected })}>
-                      {m.label}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+            <ChoiceChips options={months} value={month} onChange={setMonth} />
           </Field>
 
           <Field className="mb-4" label="Amount (€)">

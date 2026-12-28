@@ -14,8 +14,9 @@
 // steps (mobile has no Command Centre rail or sequence surface) — next
 // steps are filtered to type === 'composer' only.
 import { useRef, useState } from 'react'
-import { View, Pressable } from 'react-native'
+import { View } from 'react-native'
 import { Text, TextInput } from './ui/Text'
+import ChoiceChips from './ChoiceChips'
 import Button from './ui/Button'
 import Tag from './ui/Tag'
 import { getNextSteps, buildDeclineDraft, DECLINE_REASONS, BOOKING_KINDS } from 'shared/approvals-next-steps'
@@ -185,22 +186,7 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
 
         {!decided && declineOpen && (
           <View className="mt-3 gap-3">
-            <View className="flex-row flex-wrap gap-2">
-              {reasonOptions.map(([key, label]) => {
-                const active = reason === key
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => setReason(key)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    className={`min-h-[44px] justify-center rounded-[10px] px-3 py-2 ${active ? 'bg-un1t-accent' : 'bg-un1t-control'}`}
-                  >
-                    <Text className={`text-[15px] font-medium ${active ? 'text-white' : 'text-un1t-text'}`}>{label}</Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+            <ChoiceChips options={reasonOptions.map(([key, label]) => ({ key, label }))} value={reason} onChange={setReason} />
             <TextInput
               value={note}
               onChangeText={setNote}
@@ -210,6 +196,7 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
               className="w-full min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
             />
             <View className="flex-row flex-wrap items-center gap-2">
+              <Button size="sm" variant="ghost" label="Back" onPress={() => { setDeclineOpen(false); setError(null) }} />
               <Button
                 size="sm"
                 variant="danger"
@@ -218,7 +205,6 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
                 disabled={!!busy}
                 onPress={() => decide('declined')}
               />
-              <Button size="sm" variant="ghost" label="Back" onPress={() => { setDeclineOpen(false); setError(null) }} />
             </View>
           </View>
         )}

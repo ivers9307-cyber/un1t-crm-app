@@ -3,11 +3,12 @@
 // server older than this app): see mobile/lib/contact-platform-cards.js.
 import { View } from 'react-native'
 import { Text } from './ui/Text'
+import { chipClasses } from '../lib/ui-styles'
 
 export default function StudioTag({ name }) {
   if (!name) return null
   return (
-    <View className="rounded-[7px] bg-tone-neutral px-2 py-0.5" accessibilityLabel={`Studio: ${name}`}>
+    <View className={chipClasses('bg-tone-neutral')} accessibilityLabel={`Studio: ${name}`}>
       <Text className="text-[13px] font-medium text-tone-neutral-ink">{name}</Text>
     </View>
   )

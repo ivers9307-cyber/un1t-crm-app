@@ -33,6 +33,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { requesterLabel, mailRowTime, mailRowMarks, mailRowDisplay } from '../lib/mail-conversations'
 import { splitHighlight } from '../lib/mail-search'
 import { colors } from '../lib/colors'
+import { chipClasses } from '../lib/ui-styles'
 
 export default function MailRow({ row, onPress, onArchiveToggle, archiving = false, highlight }) {
   const name = requesterLabel(row)
@@ -123,7 +124,7 @@ export default function MailRow({ row, onPress, onArchiveToggle, archiving = fal
                 : row?.subject}
             </Text>
             {chip ? (
-              <View className={`ml-2 rounded-[7px] px-2 py-0.5 ${chip.cls}`}>
+              <View className={`ml-2 ${chipClasses(chip.cls)}`}>
                 <Text className={`text-[13px] font-medium ${chip.text}`}>{chip.label}</Text>
               </View>
             ) : null}

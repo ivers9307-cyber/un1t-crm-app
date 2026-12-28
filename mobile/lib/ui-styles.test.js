@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buttonClasses, buttonTextClasses, cardClasses,
-  BUTTON_VARIANTS, BUTTON_SIZES, CARD_PADDING,
-  modalOverlayClasses, modalContainerClasses, modalPanelClasses,
-  tabItemClasses, tabTextClasses,
-  tagClasses, TAG_TONES, initialsOf, bubbleLook,
+  buttonClasses, buttonTextClasses, cardClasses, BUTTON_VARIANTS, BUTTON_SIZES, CARD_PADDING, modalOverlayClasses, modalContainerClasses, modalPanelClasses, tabItemClasses, tabTextClasses, tagClasses, TAG_TONES, initialsOf, bubbleLook, chipClasses, choiceClasses, choiceTextClasses,
 } from './ui-styles.js'
 import { colors } from './colors.js'
 
@@ -61,6 +57,14 @@ describe('tagClasses', () => {
   it('an unknown tone is neutral', () => {
     expect(tagClasses('sparkly')).toEqual(tagClasses('neutral'))
     expect(tagClasses()).toEqual(tagClasses('neutral'))
+  })
+  it('a small label drawn by hand has the same box as a tag', () => {
+    for (const tone of Object.keys(TAG_TONES)) expect(tagClasses(tone).box).toBe(`self-start ${chipClasses(TAG_TONES[tone].box)}`)
+  })
+  it('a chosen option is pale green with a green edge, and bold', () => {
+    expect(choiceClasses({ active: true })).toContain('border-un1t-accent bg-un1t-selected')
+    expect(choiceClasses()).toContain('border-un1t-border bg-un1t-bg')
+    expect(choiceTextClasses({ active: true })).toContain('font-semibold')
   })
   it('only the neutral tone has an outline, so it shows on a grey card too', () => {
     for (const tone of Object.keys(TAG_TONES)) expect(tagClasses(tone).box.includes('border border-un1t-border'), tone).toBe(tone === 'neutral')

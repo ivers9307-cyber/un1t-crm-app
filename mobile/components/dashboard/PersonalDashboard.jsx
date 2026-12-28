@@ -72,6 +72,7 @@ import DueInspectionsCard from './DueInspectionsCard'
 import NeedsAttentionCard from './NeedsAttentionCard'
 import { dateOnlyLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
+import { chipClasses } from '../../lib/ui-styles'
 
 // MOBILESCHED.2 — override → the block's own time → template, the same
 // resolution shiftDurationHours uses beside it. Was override → template, so a
@@ -173,7 +174,7 @@ function ShiftLine({ shift: s, day, first, showLocation, onShiftPress }) {
             {s.status === 'swapped' ? <Tag>Swapped</Tag> : null}
             {hasOpenSwap(s) ? <Tag tone="apricot">{SWAP_PENDING_LABEL}</Tag> : null}
             {locationTag ? (
-              <View className={`self-start rounded-[7px] px-2 py-0.5 ${locationTag.bg}`}>
+              <View className={`self-start ${chipClasses(locationTag.bg)}`}>
                 <Text className="text-[13px] font-medium text-un1t-text">{s.locations.name}</Text>
               </View>
             ) : null}

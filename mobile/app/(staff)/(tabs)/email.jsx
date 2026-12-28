@@ -81,6 +81,7 @@ import {
 } from '../../../lib/mail-digest'
 import { tabItemClasses, tabTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
+import { chipClasses } from '../../../lib/ui-styles'
 
 // ── One swiped row ───────────────────────────────────────────────────
 //
@@ -666,7 +667,7 @@ export default function Email() {
                     {t.label}
                   </Text>
                   {t.count ? (
-                    <View className={`ml-2 px-2 py-0.5 rounded-[7px] ${chip.cls}`}>
+                    <View className={`ml-2 ${chipClasses(chip.cls)}`}>
                       <Text className={`text-[13px] font-semibold ${chip.text}`}>{t.count}</Text>
                     </View>
                   ) : null}
