@@ -13,8 +13,9 @@
 //
 // STUDIOROUTINE.1 — Open studio / Close studio sit above the tiles: lights and
 // music on the device_control key, air con on studio_management, never doors.
-import { View, ScrollView, Pressable } from 'react-native'
+import { View, ScrollView } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { pickerLocations } from '../../../lib/control-location'
@@ -57,20 +58,18 @@ export default function ControlsLauncher() {
             className="self-center mb-4"
           />
         )}
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           {!location && pickable.length > 0
             ? 'Pick a studio to see its controls.'
             : `Studio controls aren't available${location ? ` for you at ${location.name}` : ' here'}.`}
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
 
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-8">
       <LocationPill
         location={location}
         source="manual"

@@ -5,8 +5,9 @@
 // route is kept for deep-links / back-compat + the permission gate; the list
 // itself is the shared component.
 
-import { View, Pressable, ScrollView } from 'react-native'
+import { View, ScrollView } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
@@ -52,18 +53,16 @@ export default function AcScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           Studio Management isn&apos;t enabled for your role at this location.
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
 
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4">
+    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-8">
       <LocationPill
         location={controlLocation}
         source={source}

@@ -149,9 +149,10 @@ export const ISSUE_STATUS_LABELS = Object.freeze({
   closed:       'Closed',
 })
 
+// The Tag tone each status is drawn in; the label above says it in words.
 export const ISSUE_STATUS_TONE = Object.freeze({
-  open:         { bg: 'bg-tone-apricot',  fg: 'text-tone-apricot-ink',  border: 'border-tone-apricot' },
-  in_progress:  { bg: 'bg-un1t-selected',   fg: 'text-un1t-accent-hover',   border: 'border-un1t-selected' },
-  resolved:     { bg: 'bg-tone-mint',  fg: 'text-tone-mint-ink',  border: 'border-tone-mint' },
-  closed:       { bg: 'bg-un1t-border/40',  fg: 'text-un1t-subtle', border: 'border-un1t-border' },
+  open:         'apricot',
+  in_progress:  'plum',
+  resolved:     'mint',
+  closed:       'neutral',
 })

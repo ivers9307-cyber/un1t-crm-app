@@ -6,7 +6,7 @@
 //   closed       → read-only
 // Resolve notes are mandatory (the submitter gets pushed them).
 import { useState, useEffect, useCallback } from 'react'
-import { View, ScrollView, ActivityIndicator, Image, Pressable } from 'react-native'
+import { View, ScrollView, ActivityIndicator, Image } from 'react-native'
 import { Text, TextInput } from '../../../../components/ui/Text'
 import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -16,20 +16,9 @@ import {
   getInboxIssue, getInboxAttachmentUrl, claimIssue, resolveIssue, closeIssue,
   ISSUE_STATUS_LABELS, ISSUE_STATUS_TONE,
 } from '../../../../lib/issues-api'
-import { Button } from '../../../../components/ui'
+import { Button, Notice, SectionTitle, Tag } from '../../../../components/ui'
 import BackHeaderLeft from '../../../../components/BackHeaderLeft'
 import { colors } from '../../../../lib/colors'
-
-function StatusPill({ status }) {
-  const tone = ISSUE_STATUS_TONE[status] || ISSUE_STATUS_TONE.open
-  return (
-    <View className={`${tone.bg} ${tone.border} border rounded-full px-2.5 py-0.5 self-start`}>
-      <Text className={`${tone.fg} text-[13px] font-semibold `}>
-        {ISSUE_STATUS_LABELS[status] || status}
-      </Text>
-    </View>
-  )
-}
 
 function PhotoCard({ issueId, attachment }) {
   const [url, setUrl] = useState(null)
@@ -45,20 +34,20 @@ function PhotoCard({ issueId, attachment }) {
   }, [issueId, attachment.id])
   if (failed) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-xl items-center justify-center" style={{ height: 200 }}>
-        <Ionicons name="warning-outline" size={20} color={colors.tone.apricot.ink} />
-        <Text className="text-[13px] text-tone-apricot-ink mt-1">Could not load photo</Text>
+      <View className="bg-un1t-surface rounded-xl items-center justify-center" style={{ height: 200 }}>
+        <Ionicons name="warning-outline" size={24} color={colors.tone.apricot.ink} />
+        <Text className="text-[15px] text-tone-apricot-ink mt-1">Could not load photo</Text>
       </View>
     )
   }
   if (!url) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-xl items-center justify-center" style={{ height: 200 }}>
-        <ActivityIndicator color={colors.subtle} />
+      <View className="bg-un1t-surface rounded-xl items-center justify-center" style={{ height: 200 }}>
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
-  return <Image source={{ uri: url }} resizeMode="cover" style={{ width: '100%', height: 240, borderRadius: 12 }} />
+  return <Image source={{ uri: url }} resizeMode="cover" style={{ width: '100%', height: 240, borderRadius: 12 }} accessibilityLabel="Photo of the problem" />
 }
 
 function fmtWhen(iso) {
@@ -133,36 +122,34 @@ export default function IssueInboxDetail() {
 
       {!canTriage ? (
         <View className="py-16 items-center px-6">
-          <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-          <Text className="text-[13px] text-un1t-subtle text-center mt-1">Triage is owner/master only.</Text>
+          <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-1">Triage is owner/master only.</Text>
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center p-6">
           <Ionicons name="alert-circle-outline" size={40} color={colors.danger} />
-          <Text className="text-sm text-un1t-subtle text-center mt-3 mb-4">{error}</Text>
-          <Pressable onPress={load} className="bg-un1t-surface border border-un1t-border px-5 py-2.5 rounded-xl active:opacity-80">
-            <Text className="text-un1t-text font-semibold">Try again</Text>
-          </Pressable>
+          <Text className="text-[15px] text-un1t-subtle text-center mt-3 mb-4">{error}</Text>
+          <Button variant="secondary" label="Try again" onPress={load} />
         </View>
       ) : !issue ? (
-        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.subtle} /></View>
+        <View className="flex-1 items-center justify-center"><ActivityIndicator color={colors.accent} accessibilityLabel="Loading" /></View>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-          <View className="flex-row items-center gap-2 mb-2">
-            <StatusPill status={issue.status} />
-            <Text className="text-[13px] text-un1t-subtle">
+        <ScrollView contentContainerClassName="px-4 pb-12" keyboardShouldPersistTaps="handled">
+          <View className="flex-row flex-wrap items-center gap-2 mb-3">
+            <Tag tone={ISSUE_STATUS_TONE[issue.status] || ISSUE_STATUS_TONE.open}>{ISSUE_STATUS_LABELS[issue.status] || issue.status}</Tag>
+            <Text className="shrink text-[15px] text-un1t-subtle">
               {issue.submitter?.full_name ? `${issue.submitter.full_name} · ` : ''}{fmtWhen(issue.created_at)}
             </Text>
           </View>
 
-          <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-4">
-            <Text className="text-[13px] font-semibold text-un1t-subtle mb-1">The report</Text>
+          <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
+            <SectionTitle className="mb-1">The report</SectionTitle>
             <Text className="text-base text-un1t-text">{issue.description}</Text>
           </View>
 
           {Array.isArray(issue.issue_attachments) && issue.issue_attachments.length > 0 && (
             <View className="mb-4">
-              <Text className="text-[13px] font-semibold text-un1t-subtle mb-2 px-1">Photos</Text>
+              <SectionTitle className="mb-2">Photos</SectionTitle>
               <View className="gap-3">
                 {issue.issue_attachments
                   .slice()
@@ -172,25 +159,13 @@ export default function IssueInboxDetail() {
             </View>
           )}
 
-          {actionError && (
-            <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 mb-3">
-              <Text className="text-un1t-danger text-sm">{actionError}</Text>
-            </View>
-          )}
+          {actionError && <Notice tone="rose" className="mb-3">{actionError}</Notice>}
 
           {isHistory ? (
             <View>
-              <View className="bg-tone-mint border border-tone-mint rounded-2xl p-4">
-                <View className="flex-row items-center gap-2 mb-1">
-                  <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
-                  <Text className="text-[13px] font-semibold text-tone-mint-ink">
-                    {issue.status === 'closed' ? 'Closed' : 'Resolved'} {issue.resolved_at ? fmtWhen(issue.resolved_at) : ''}
-                  </Text>
-                </View>
-                {issue.resolution_notes
-                  ? <Text className="text-base text-un1t-text mt-1">{issue.resolution_notes}</Text>
-                  : <Text className="text-sm text-un1t-subtle mt-1">No notes added.</Text>}
-              </View>
+              <Notice tone="mint" title={`${issue.status === 'closed' ? 'Closed' : 'Resolved'} ${issue.resolved_at ? fmtWhen(issue.resolved_at) : ''}`.trim()}>
+                {issue.resolution_notes || 'No notes added.'}
+              </Notice>
 
               {/* The server only closes a RESOLVED issue (archive step). */}
               {issue.status === 'resolved' && (
@@ -208,17 +183,18 @@ export default function IssueInboxDetail() {
                 </View>
               )}
 
-              <Text className="text-[13px] font-semibold text-un1t-subtle px-1 mb-2">Resolution note</Text>
+              <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Resolution note</Text>
               <TextInput
                 value={notes}
                 onChangeText={setNotes}
+                accessibilityLabel="Resolution note"
                 placeholder="What did you do to fix it?"
                 placeholderTextColor={colors.subtle}
                 multiline
-                className="rounded-xl border border-un1t-border bg-white px-3 py-2 text-un1t-text mb-3"
-                style={{ minHeight: 64 }}
+                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+                style={{ minHeight: 88, textAlignVertical: 'top' }}
               />
-              <Button label={busy === 'resolve' ? 'Resolving…' : 'Resolve & notify submitter'} onPress={doResolve} disabled={!!busy || !notes.trim()} loading={busy === 'resolve'} />
+              <Button label={busy === 'resolve' ? 'Resolving…' : 'Resolve and notify submitter'} onPress={doResolve} disabled={!!busy || !notes.trim()} loading={busy === 'resolve'} />
             </View>
           )}
         </ScrollView>

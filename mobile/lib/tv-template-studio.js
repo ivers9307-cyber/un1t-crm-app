@@ -25,3 +25,27 @@ export function templateStudioId({ isNew, templateLocationId = null, openedAtLoc
   // mid-edit cannot split its image from its row.
   return openedAtLocationId || activeLocationId || null
 }
+
+// ── what a template is made of ───────────────────────────────────────────
+// Template CONTENT, drawn on the TV: not the phone app's own colours.
+
+/** The colours a text zone can be drawn in on the TV. */
+export const ZONE_COLORS = [
+  { value: '#FFFFFF', label: 'White' }, { value: '#000000', label: 'Black' },
+  { value: '#0EA5E9', label: 'Blue' }, { value: '#EF4444', label: 'Red' },
+  { value: '#F59E0B', label: 'Orange' }, { value: '#10B981', label: 'Green' },
+  { value: '#A855F7', label: 'Purple' }, { value: '#FACC15', label: 'Yellow' },
+]
+
+/** The colour a zone with none saved is drawn in. */
+export const DEFAULT_ZONE_COLOR = '#FFFFFF'
+
+/** A text zone as the editor adds it. */
+export function newZone() {
+  return {
+    id: 'z' + Math.random().toString(36).slice(2, 10),
+    label: 'Text', x: 12, y: 40, width: 76, height: 18,
+    fontSize: 8, fontWeight: 700, color: DEFAULT_ZONE_COLOR,
+    align: 'center', vAlign: 'middle', uppercase: false, lineHeight: 1.15, defaultText: '',
+  }
+}

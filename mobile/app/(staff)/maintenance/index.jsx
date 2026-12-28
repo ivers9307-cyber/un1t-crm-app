@@ -9,9 +9,13 @@
 
 import { useState, useCallback } from 'react'
 import {
-  View, ScrollView, Pressable, ActivityIndicator, RefreshControl,
+  View, ScrollView, ActivityIndicator, RefreshControl,
 } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import ListRow from '../../../components/ui/ListRow'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
@@ -19,51 +23,31 @@ import { canMobile } from '../../../lib/permissions'
 import { getDueEquipment } from '../../../lib/maintenance-api'
 import { colors } from '../../../lib/colors'
 
-function DueRow({ item, today, onPress }) {
+function DueRow({ item, today, onPress, first }) {
   const overdue = item.next_due_on < today
   return (
-    <Pressable
+    <ListRow
+      first={first}
       onPress={onPress}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2 active:opacity-80"
-    >
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="flex-1 min-w-0">
-          <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>
-            {item.name}
-          </Text>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
-            {item.equipment_types?.name || 'Unknown type'}
-            {item.zone ? ` · ${item.zone}` : ''}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.subtle} />
-      </View>
-      <View
-        className={`self-start mt-2 rounded-full px-2.5 py-0.5 ${
-          overdue ? 'bg-tone-apricot border border-tone-apricot' : 'bg-un1t-selected border border-un1t-selected'
-        }`}
-      >
-        <Text className={`text-[13px] font-semibold ${overdue ? 'text-tone-apricot-ink' : 'text-un1t-accent-hover'}`}>
+      title={item.name}
+      detail={`${item.equipment_types?.name || 'Unknown type'}${item.zone ? ` · ${item.zone}` : ''}`}
+      tags={(
+        <Tag tone={overdue ? 'apricot' : 'mint'}>
           {overdue ? `Overdue since ${item.next_due_on}` : `Due ${item.next_due_on}`}
-        </Text>
-      </View>
-    </Pressable>
+        </Tag>
+      )}
+    />
   )
 }
 
-function OutOfServiceRow({ item }) {
+function OutOfServiceRow({ item, first }) {
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 mb-2">
-      <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>
-        {item.name}
-      </Text>
-      <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
-        {item.equipment_types?.name || 'Unknown type'}
-      </Text>
-      <View className="self-start mt-2 rounded-full px-2.5 py-0.5 bg-tone-rose border border-tone-rose">
-        <Text className="text-[13px] font-semibold text-un1t-danger">Out of service</Text>
-      </View>
-    </View>
+    <ListRow
+      first={first}
+      title={item.name}
+      detail={item.equipment_types?.name || 'Unknown type'}
+      tags={<Tag tone="rose">Out of service</Tag>}
+    />
   )
 }
 
@@ -113,8 +97,8 @@ export default function MaintenanceDueScreen() {
   if (!canView) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-6">
-        <Text className="text-base font-semibold text-un1t-text mt-3">Not available</Text>
-        <Text className="text-[13px] text-un1t-subtle text-center mt-1">
+        <Text className="text-base font-semibold text-un1t-text">Not available</Text>
+        <Text className="text-[15px] text-un1t-subtle text-center mt-1">
           Equipment inspections aren&apos;t enabled for your account.
         </Text>
       </View>
@@ -124,7 +108,7 @@ export default function MaintenanceDueScreen() {
   if (loading) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -135,41 +119,35 @@ export default function MaintenanceDueScreen() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+      contentContainerClassName="px-4 pb-12"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      {error && (
-        <View className="bg-tone-rose border border-tone-rose rounded-md p-3 mb-3 flex-row items-start">
-          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
-          <Text className="text-[13px] text-un1t-danger ml-2 flex-1">{error}</Text>
-        </View>
-      )}
+      {error && <Notice tone="rose" className="mb-3">{error}</Notice>}
 
       {!data?.enabled ? (
         <View className="items-center py-16 px-6">
           <Ionicons name="settings-outline" size={42} color={colors.subtle} />
-          <Text className="text-lg font-bold text-un1t-text mt-3 mb-1">Not set up yet</Text>
-          <Text className="text-sm text-un1t-subtle text-center">
+          <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Not set up yet</Text>
+          <Text className="text-[15px] text-un1t-subtle text-center">
             An admin needs to add equipment types and register assets on the web before inspections show up here.
           </Text>
         </View>
       ) : (
         <>
-          <Text className="text-[13px] font-semibold text-un1t-subtle mb-2">
-            Due for inspection
-          </Text>
+          <SectionTitle className="mb-1">Due for inspection</SectionTitle>
           {due.length === 0 ? (
             <View className="items-center py-10 px-6 mb-2">
               <Ionicons name="checkmark-circle-outline" size={36} color={colors.subtle} />
-              <Text className="text-base font-bold text-un1t-text mt-3 mb-1">Nothing due</Text>
-              <Text className="text-sm text-un1t-subtle text-center">
+              <Text className="text-base font-semibold text-un1t-text mt-3 mb-1">Nothing due</Text>
+              <Text className="text-[15px] text-un1t-subtle text-center">
                 Every in-service asset here is inspected and up to date.
               </Text>
             </View>
           ) : (
-            due.map((item) => (
+            due.map((item, i) => (
               <DueRow
                 key={item.id}
+                first={i === 0}
                 item={item}
                 today={data.today}
                 onPress={() => router.push({
@@ -182,11 +160,9 @@ export default function MaintenanceDueScreen() {
 
           {outOfService.length > 0 && (
             <>
-              <Text className="text-[13px] font-semibold text-un1t-subtle mt-6 mb-2">
-                Out of service
-              </Text>
-              {outOfService.map((item) => (
-                <OutOfServiceRow key={item.id} item={item} />
+              <SectionTitle className="mt-6 mb-1">Out of service</SectionTitle>
+              {outOfService.map((item, i) => (
+                <OutOfServiceRow key={item.id} first={i === 0} item={item} />
               ))}
             </>
           )}

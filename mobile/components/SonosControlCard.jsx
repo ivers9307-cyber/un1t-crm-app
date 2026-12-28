@@ -21,8 +21,9 @@
 // adding one is a native module (new binary through the stores, not an OTA).
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { View, Pressable, ActivityIndicator } from 'react-native'
+import { View, ActivityIndicator } from 'react-native'
 import { Text } from './ui/Text'
+import Button from './ui/Button'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import { isPlaying, playbackLabel } from 'shared/sonos-playback'
@@ -104,17 +105,19 @@ function useVolumeNudge(send) {
   }, [send])
 }
 
-function IconButton({ icon, label, onPress, disabled }) {
+// `main` is the one filled button: play or pause.
+function IconButton({ icon, label, onPress, disabled, main = false }) {
   return (
-    <Pressable
+    <Button
+      size="icon"
+      variant={main ? 'primary' : 'secondary'}
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="button"
       accessibilityLabel={label}
-      className="h-11 w-11 rounded-full border border-un1t-border items-center justify-center active:opacity-70 disabled:opacity-40"
-    >
-      <Ionicons name={icon} size={20} color={colors.text} />
-    </Pressable>
+      className="active:opacity-70"
+      icon={<Ionicons name={icon} size={22} color={disabled ? colors.disabledText : main ? colors.bg : colors.text} />}
+      style={main ? { width: 64 } : disabled ? undefined : { backgroundColor: colors.bg }}
+    />
   )
 }
 
@@ -201,23 +204,23 @@ export default function SonosControlCard({ schedule, group, favorites = [], loca
   })
 
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
+    <View className="bg-un1t-surface rounded-2xl p-4">
       <Text className="text-base font-semibold text-un1t-text">
         {schedule?.name || group?.name || 'Studio music'}
       </Text>
       {group ? (
-        <Text className="text-[13px] text-un1t-subtle">
+        <Text className="mt-0.5 text-[15px] text-un1t-subtle">
           {group.playerIds?.length ?? 0} speaker{(group.playerIds?.length ?? 0) === 1 ? '' : 's'}
         </Text>
       ) : null}
 
       {!state ? (
         <View className="flex-row items-center mt-2">
-          <ActivityIndicator color={colors.subtle} />
-          <Text className="text-[13px] text-un1t-subtle ml-2">Checking what&apos;s playing…</Text>
+          <ActivityIndicator color={colors.accent} />
+          <Text className="text-[15px] text-un1t-subtle ml-2">Checking what&apos;s playing…</Text>
         </View>
       ) : state.success === false || !state.live ? (
-        <Text className="text-sm text-un1t-subtle mt-2">
+        <Text className="text-[15px] text-un1t-subtle mt-2">
           {state.success === false
             ? (state.error || 'Something went wrong.')
             : (REASON_COPY[state.reason] || "Live control isn't available right now.")}
@@ -235,14 +238,14 @@ export default function SonosControlCard({ schedule, group, favorites = [], loca
 
       {partialFailure && (
         <View className="flex-row items-start mt-3">
-          <Ionicons name="alert-circle-outline" size={14} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
-          <Text className="text-[13px] text-tone-apricot-ink ml-1.5 flex-1">
-            Changed on some speakers but not all — check before trying again.
+          <Ionicons name="alert-circle-outline" size={18} color={colors.tone.apricot.ink} />
+          <Text className="text-[15px] text-tone-apricot-ink ml-1.5 flex-1">
+            Changed on some speakers but not all. Check before trying again.
           </Text>
         </View>
       )}
       {error && !partialFailure && (
-        <Text className="text-[13px] text-tone-rose-ink mt-3">{error}</Text>
+        <Text className="text-[15px] text-tone-rose-ink mt-3" accessibilityRole="alert">{error}</Text>
       )}
     </View>
   )
@@ -258,26 +261,26 @@ function LiveControls({ state, favorites, busy, pendingVolume, onSend, onNudge }
   return (
     <View>
       {/* Readout */}
-      <Text className="text-sm text-un1t-text mt-1">
+      <Text className="text-base text-un1t-text mt-2">
         {playbackLabel(state.playbackState)}
-        {state.track?.name ? ` — ${state.track.name}` : ''}
+        {state.track?.name ? ` · ${state.track.name}` : ''}
         {state.track?.artist ? <Text className="text-un1t-subtle"> · {state.track.artist}</Text> : null}
       </Text>
       {state.metadataFailed ? (
         // A failed metadata read looks identical to "nothing playing" —
         // both leave track/source null. Say so; the controls still work.
-        <Text className="text-[13px] text-un1t-subtle">Track info couldn&apos;t be read</Text>
+        <Text className="text-[15px] text-un1t-subtle">Track info couldn&apos;t be read</Text>
       ) : state.source ? (
-        <Text className="text-[13px] text-un1t-subtle">{state.source}</Text>
+        <Text className="text-[15px] text-un1t-subtle">{state.source}</Text>
       ) : null}
 
       {/* Transport */}
       <View className="flex-row items-center justify-center gap-4 mt-4">
         <IconButton icon="play-skip-back" label="Previous" onPress={() => onSend('skip_previous')} disabled={busy} />
         {isPlaying(state.playbackState) ? (
-          <IconButton icon="pause" label="Pause" onPress={() => onSend('pause')} disabled={busy} />
+          <IconButton main icon="pause" label="Pause" onPress={() => onSend('pause')} disabled={busy} />
         ) : (
-          <IconButton icon="play" label="Play" onPress={() => onSend('play')} disabled={busy} />
+          <IconButton main icon="play" label="Play" onPress={() => onSend('play')} disabled={busy} />
         )}
         <IconButton icon="play-skip-forward" label="Next" onPress={() => onSend('skip_next')} disabled={busy} />
       </View>
@@ -287,23 +290,23 @@ function LiveControls({ state, favorites, busy, pendingVolume, onSend, onNudge }
         {volumeUnreadable ? (
           <View className="flex-row items-center">
             <Ionicons name="volume-mute-outline" size={16} color={colors.subtle} />
-            <Text className="text-[13px] text-un1t-subtle ml-1.5">Volume couldn&apos;t be read</Text>
+            <Text className="shrink text-[15px] text-un1t-subtle ml-1.5">Volume couldn&apos;t be read</Text>
           </View>
         ) : volumeFixed ? (
           <View className="flex-row items-center">
             <Ionicons name="volume-medium-outline" size={16} color={colors.subtle} />
-            <Text className="text-[13px] text-un1t-subtle ml-1.5">These speakers are set to a fixed volume</Text>
+            <Text className="shrink text-[15px] text-un1t-subtle ml-1.5">These speakers are set to a fixed volume</Text>
           </View>
         ) : (
           <View className="flex-row items-center gap-4">
             <IconButton icon="remove" label="Volume down" onPress={() => onNudge('down')} disabled={busy} />
             <View
-              className="flex-row items-center w-16 justify-center"
+              className="flex-row items-center min-w-[80px] justify-center"
               accessible
               accessibilityLabel={`Volume ${shownVolume}`}
             >
-              <Ionicons name="volume-medium-outline" size={16} color={colors.subtle} />
-              <Text className="text-base text-un1t-text ml-1.5 tabular-nums">{shownVolume}</Text>
+              <Ionicons name="volume-medium-outline" size={20} color={colors.subtle} />
+              <Text className="text-lg font-semibold text-un1t-text ml-1.5 tabular-nums">{shownVolume}</Text>
             </View>
             <IconButton icon="add" label="Volume up" onPress={() => onNudge('up')} disabled={busy} />
           </View>
@@ -314,19 +317,20 @@ function LiveControls({ state, favorites, busy, pendingVolume, onSend, onNudge }
           two-deep modal is worse than a wrap of pills for a studio's handful. */}
       {favorites.length > 0 && (
         <View className="mt-4">
-          <Text className="text-[13px] text-un1t-subtle mb-2">Play favourite</Text>
+          <Text className="text-[15px] font-medium text-un1t-text mb-2">Play favourite</Text>
           <View className="flex-row flex-wrap gap-2">
             {favorites.map((f) => (
-              <Pressable
+              <Button
                 key={f.id}
+                size="sm"
+                variant="secondary"
+                label={f.name || f.id}
+                accessibilityLabel={`Play ${f.name || f.id}`}
                 onPress={() => onSend('load_favorite', f.id)}
                 disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={`Play ${f.name || f.id}`}
-                className="px-3 py-1.5 rounded-full border border-un1t-border bg-un1t-bg active:opacity-70 disabled:opacity-40"
-              >
-                <Text className="text-sm text-un1t-text">{f.name || f.id}</Text>
-              </Pressable>
+                className="max-w-full active:opacity-70"
+                style={busy ? undefined : { backgroundColor: colors.bg }}
+              />
             ))}
           </View>
         </View>

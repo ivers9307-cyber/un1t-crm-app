@@ -17,6 +17,9 @@ import {
   Modal, KeyboardAvoidingView, Platform, Image,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import Tag from '../../../components/ui/Tag'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -132,12 +135,10 @@ export default function TvScreen() {
   if (!allowed) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center p-6">
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           TV displays aren&apos;t enabled for your role at this location.
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -145,32 +146,28 @@ export default function TvScreen() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.subtle} />}
+      contentContainerClassName="px-4 pb-8"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      <View className="flex-row items-center justify-between mb-3">
-        <Text className="text-sm text-un1t-subtle flex-1 mr-3">
+      <View className="flex-row items-center justify-between mb-4">
+        <Text className="text-[15px] text-un1t-subtle flex-1 mr-3">
           TVs at {activeLocation?.name || 'your active location'}.
         </Text>
-        <Pressable
-          onPress={() => setRegisterOpen(true)}
-          accessibilityRole="button"
+        <Button
+          size="sm"
+          label="Register"
           accessibilityLabel="Register a TV"
-          className="flex-row items-center bg-un1t-accent px-3 py-1.5 rounded-lg active:opacity-80"
-        >
-          <Ionicons name="add" size={16} color={colors.bg} />
-          <Text className="text-un1t-bg font-semibold text-sm ml-1">Register</Text>
-        </Pressable>
+          onPress={() => setRegisterOpen(true)}
+          icon={<Ionicons name="add" size={18} color={colors.bg} />}
+        />
       </View>
 
       {tvs === null ? (
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       ) : error ? (
-        <View className="bg-tone-rose border border-tone-rose rounded-xl p-3">
-          <Text className="text-sm text-tone-rose-ink">{error}</Text>
-        </View>
+        <Notice tone="rose">{error}</Notice>
       ) : tvs.length === 0 ? (
-        <Text className="text-sm text-un1t-subtle">No TVs registered yet. Tap Register to add one and get an address for UC Cast Pro.</Text>
+        <Text className="text-base text-un1t-subtle">No TVs registered yet. Tap Register to add one and get an address for UC Cast Pro.</Text>
       ) : (
         <View className="gap-3">
           {tvs.map((tv) => (
@@ -224,7 +221,7 @@ function NowShowingThumb({ tv }) {
         ? tv.content.source_ref
         : null
   if (!uri) return null
-  return <Image source={{ uri }} resizeMode="cover" className="w-full h-28 rounded-xl bg-black mt-3" />
+  return <Image source={{ uri }} resizeMode="cover" className="w-full h-28 rounded-xl bg-un1t-text mt-3" />
 }
 
 function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, onOrientation }) {
@@ -236,17 +233,15 @@ function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, on
   // An old cached list has no short_code: show the long address as before.
   const castUrl = shortUrl || castUrlForToken(tv.token)
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-      <View className="flex-row items-center">
-        <Ionicons name="tv-outline" size={18} color={colors.accent} />
-        <Text className="text-base font-semibold text-un1t-text ml-2 flex-1" numberOfLines={1}>{tv.label}</Text>
-        {!tv.active && (
-          <View className="bg-tone-neutral rounded-full px-2 py-0.5">
-            <Text className="text-[13px] text-un1t-subtle">Inactive</Text>
-          </View>
-        )}
-        <Pressable onPress={onDelete} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Delete ${tv.label}`} className="ml-2 p-1">
-          <Ionicons name="trash-outline" size={17} color={colors.danger} />
+    <View className="bg-un1t-surface rounded-2xl p-4">
+      <View className="flex-row items-center gap-3">
+        <Ionicons name="tv-outline" size={22} color={colors.accent} />
+        <View className="flex-1">
+          <Text className="text-base font-semibold text-un1t-text">{tv.label}</Text>
+          {!tv.active && <Tag className="mt-1">Inactive</Tag>}
+        </View>
+        <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete ${tv.label}`} className="h-11 w-11 items-center justify-center rounded-[10px] active:bg-un1t-control">
+          <Ionicons name="trash-outline" size={20} color={colors.danger} />
         </Pressable>
       </View>
 
@@ -254,20 +249,19 @@ function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, on
           the TV right now, alongside the text summary below. */}
       <NowShowingThumb tv={tv} />
 
-      <View className="flex-row items-center mt-3">
-        <View className={`w-2 h-2 rounded-full mr-2 ${now.live ? 'bg-un1t-accent' : 'bg-un1t-border'}`} />
-        <Text className="text-[13px] text-un1t-subtle mr-2">On now</Text>
-        <Text className="text-sm text-un1t-text flex-1">{now.text}</Text>
+      <View className="mt-3">
+        <Text className="text-[13px] text-un1t-subtle">On now</Text>
+        <Text className={`text-[15px] ${now.live ? 'font-semibold text-un1t-accent-hover' : 'text-un1t-text'}`}>{now.text}</Text>
       </View>
 
-      <Pressable onPress={onOrientation} accessibilityRole="button" accessibilityLabel={`Change the orientation of ${tv.label}`} className="flex-row items-center mt-2 active:opacity-70">
-        <Ionicons name="phone-landscape-outline" size={14} color={colors.subtle} />
-        <Text className="text-[13px] text-un1t-subtle ml-1.5 mr-1">Orientation: <Text className="text-un1t-text">{orientationLabel(tv.rotation)}</Text></Text>
-        <Ionicons name="chevron-down" size={12} color={colors.subtle} />
+      <Pressable onPress={onOrientation} accessibilityRole="button" accessibilityLabel={`Change the orientation of ${tv.label}`} accessibilityValue={{ text: orientationLabel(tv.rotation) }} className="min-h-[44px] flex-row items-center mt-1 active:opacity-70">
+        <Ionicons name="phone-landscape-outline" size={18} color={colors.subtle} />
+        <Text className="shrink text-[15px] text-un1t-subtle ml-2 mr-1">Orientation: <Text className="text-un1t-text">{orientationLabel(tv.rotation)}</Text></Text>
+        <Ionicons name="chevron-down" size={16} color={colors.subtle} />
       </Pressable>
 
       {castUrl ? (
-        <View className="mt-3 bg-un1t-bg border border-un1t-border rounded-xl p-3">
+        <View className="mt-2 bg-un1t-bg rounded-xl p-3">
           <Text className="text-[13px] text-un1t-subtle mb-1">
             {shortUrl ? 'TV address (long-press to copy)' : 'Cast URL (long-press to copy)'}
           </Text>
@@ -281,24 +275,17 @@ function TvCard({ tv, schedule, onRemoveScheduled, onPush, onClear, onDelete, on
 
       <TvComingUp schedule={schedule} tvLabel={tv.label} onRemove={onRemoveScheduled} />
 
-      <View className="flex-row gap-2 mt-3">
-        <Pressable
-          onPress={onPush}
-          accessibilityRole="button"
-          accessibilityLabel={`Push content to ${tv.label}`}
-          className="flex-1 py-2 rounded-lg items-center bg-un1t-accent active:opacity-80"
-        >
-          <Text className="text-sm font-semibold text-un1t-bg">Push content</Text>
-        </Pressable>
+      <View className="flex-row flex-wrap gap-2 mt-4">
+        <Button label="Push content" accessibilityLabel={`Push content to ${tv.label}`} onPress={onPush} className="grow" />
         {showing && (
-          <Pressable
-            onPress={onClear}
-            accessibilityRole="button"
+          <Button
+            variant="quietDanger"
+            label="Clear"
             accessibilityLabel={`Clear ${tv.label}`}
-            className="py-2 px-4 rounded-lg items-center border border-un1t-border bg-un1t-bg active:opacity-70"
-          >
-            <Text className="text-sm font-semibold text-un1t-danger">Clear</Text>
-          </Pressable>
+            onPress={onClear}
+            className="active:opacity-70"
+            style={{ backgroundColor: colors.bg }}
+          />
         )}
       </View>
     </View>
@@ -325,29 +312,24 @@ function RegisterModal({ visible, onClose, onRegister }) {
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View className="flex-1 bg-black/40 justify-end">
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View className="bg-un1t-bg rounded-t-3xl p-5" style={{ paddingBottom: insets.bottom + 20 }}>
+          <View className="bg-un1t-bg rounded-t-[22px] p-5" style={{ paddingBottom: insets.bottom + 20 }}>
             <View className="flex-row items-center justify-between mb-3">
-              <Text className="text-lg font-bold text-un1t-text">Register a TV</Text>
-              <Pressable onPress={onClose} hitSlop={10}><Ionicons name="close" size={24} color={colors.text} /></Pressable>
+              <Text className="text-lg font-semibold text-un1t-text">Register a TV</Text>
+              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="-mr-2 h-11 w-11 items-center justify-center"><Ionicons name="close" size={24} color={colors.text} /></Pressable>
             </View>
-            <Text className="text-[13px] text-un1t-subtle mb-1">Label</Text>
+            <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Label</Text>
             <TextInput
               value={label}
               onChangeText={setLabel}
               autoFocus
+              accessibilityLabel="Label"
               placeholder="e.g. Lobby TV"
               placeholderTextColor={colors.subtle}
-              className="bg-un1t-surface border border-un1t-border rounded-xl px-3 py-2.5 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
             />
-            <Text className="text-[13px] text-un1t-muted mt-2">A short address is generated — type it into UC Cast Pro on the device.</Text>
-            <Pressable
-              onPress={submit}
-              disabled={!label.trim() || busy}
-              className={`mt-3 py-3 rounded-xl items-center ${label.trim() && !busy ? 'bg-un1t-accent' : 'bg-un1t-control'}`}
-            >
-              {busy ? <ActivityIndicator /> : <Text className={`font-semibold ${label.trim() ? 'text-un1t-bg' : 'text-un1t-disabled-text'}`}>Register</Text>}
-            </Pressable>
-            {!!error && <Text className="text-[13px] text-un1t-danger mt-2">{error}</Text>}
+            <Text className="text-[13px] text-un1t-subtle mt-2">You get a short address. Type it into UC Cast Pro on the device.</Text>
+            {!!error && <Notice tone="rose" className="mt-3">{error}</Notice>}
+            <Button label="Register" onPress={submit} disabled={!label.trim() || busy} loading={busy} className="mt-4" />
           </View>
         </KeyboardAvoidingView>
       </View>

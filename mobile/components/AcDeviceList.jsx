@@ -8,8 +8,12 @@
 // this just renders what /devices returns. Each card polls its own /devices/[id].
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { View, Pressable, ActivityIndicator, Alert, AppState } from 'react-native'
+import { View, ActivityIndicator, Alert, AppState } from 'react-native'
 import { Text } from './ui/Text'
+import Button from './ui/Button'
+import Notice from './ui/Notice'
+import SectionTitle from './ui/SectionTitle'
+import Tag from './ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import {
@@ -101,30 +105,22 @@ export default function AcDeviceList({ locationId }) {
   if (loading) {
     return (
       <View className="py-8 items-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
 
   if (error) {
-    return (
-      <View className="bg-tone-rose border border-tone-rose rounded-xl p-3 flex-row items-start">
-        <Ionicons name="alert-circle-outline" size={14} color={colors.danger} style={{ marginTop: 2 }} />
-        <Text className="text-[13px] text-tone-rose-ink ml-2 flex-1">{error}</Text>
-      </View>
-    )
+    return <Notice tone="rose">{error}</Notice>
   }
 
   if (!devices || devices.length === 0) {
     return (
-      <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-start">
-        <Ionicons name="settings-outline" size={14} color={colors.subtle} style={{ marginTop: 2 }} />
-        <Text className="text-[13px] text-un1t-subtle ml-2 flex-1">
-          No AC units are set up for you at this location yet. A master adds devices on the
-          web app under <Text className="text-un1t-text font-semibold">Settings → Locations → AC Devices</Text>
-          {' '}and ticks the ones you can control on your staff record.
-        </Text>
-      </View>
+      <Notice>
+        No AC units are set up for you at this location yet. A master adds devices on the
+        web app under <Text className="text-un1t-text font-semibold">Settings → Locations → AC Devices</Text>
+        {' '}and ticks the ones you can control on your staff record.
+      </Notice>
     )
   }
 
@@ -133,12 +129,10 @@ export default function AcDeviceList({ locationId }) {
   const groups = groupDevicesMobile(devices)
 
   return (
-    <View className="gap-5">
+    <View className="gap-6">
       {groups.map(({ name, devices: groupDevices }) => (
         <View key={name} className="gap-2">
-          <Text className="text-[13px] text-un1t-subtle px-1">
-            {name}
-          </Text>
+          <SectionTitle className="">{name}</SectionTitle>
           <View className="gap-3">
             {groupDevices.map((d) => (
               <DeviceCard key={d.id} device={d} locationId={locationId} />
@@ -260,134 +254,94 @@ function DeviceCard({ device, locationId }) {
     `${device.default_mode || 'cool'} · ${device.default_temp_c ?? 22}°C` +
     ` · fan ${device.default_fan || 'auto'} · ${device.session_minutes || 30} min`
 
+  // In words as well as colour. No reading is "Unknown", never "Off".
+  const stateWord = isOn ? 'On'
+    : !state && !stateError ? 'Checking…'
+      : !stateError && state?.state?.on === false ? 'Off' : 'Unknown'
+
   return (
-    <View
-      className={`rounded-2xl p-4 ${
-        isOn
-          ? 'bg-un1t-selected border-2 border-un1t-accent'
-          : 'bg-un1t-surface border border-un1t-border'
-      }`}
-    >
-      {/* Header row */}
-      <View className="flex-row items-start gap-3 mb-2">
-        <Ionicons name="snow-outline" size={20} color={isOn ? colors.accentHover : colors.accent} />
-        <View className="flex-1 min-w-0">
-          <View className="flex-row items-center gap-2">
-            <Text className="text-base font-bold text-un1t-text flex-shrink" numberOfLines={1}>
-              {device.label}
-            </Text>
-            <Text className="text-[13px] text-un1t-muted font-mono">
-              {providerLabel}
-            </Text>
-          </View>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5">{presetLabel}</Text>
+    <View className={`rounded-2xl border p-4 ${isOn ? 'bg-un1t-selected border-un1t-accent' : 'bg-un1t-surface border-un1t-surface'}`}>
+      <View className="flex-row items-start gap-3 mb-3">
+        <Ionicons name="snow-outline" size={22} color={colors.accent} />
+        <View className="flex-1">
+          <Text className="text-base font-semibold text-un1t-text">{device.label}</Text>
+          <Text className="text-[13px] text-un1t-subtle mt-0.5">{providerLabel} · {presetLabel}</Text>
         </View>
-        {isOn && controlSource === 'app' && (
-          <View className="items-end">
-            <View className="flex-row items-center">
-              <Ionicons name="time-outline" size={14} color={colors.accentHover} />
-              <Text className="text-xl font-bold text-un1t-accent-hover ml-1">
-                {minsLeft != null ? `${minsLeft}m` : '—'}
-              </Text>
-            </View>
-            <Text className="text-[13px] text-un1t-subtle">auto-off</Text>
-          </View>
-        )}
-        {isOn && controlSource === 'external' && minsLeft != null && (
-          <View className="items-end">
-            <View className="flex-row items-center">
-              <Ionicons name="time-outline" size={14} color={colors.accentHover} />
-              <Text className="text-xl font-bold text-un1t-accent-hover ml-1">{minsLeft}m</Text>
-            </View>
-            <Text className="text-[13px] text-un1t-subtle">auto-off · external</Text>
-          </View>
-        )}
-        {isOn && controlSource === 'external' && minsLeft == null && (
-          <View className="items-end">
-            <Text className="text-[13px] text-un1t-accent-hover">Running</Text>
-            <Text className="text-[13px] text-un1t-subtle">externally</Text>
-          </View>
-        )}
+        <Tag tone={isOn ? 'mint' : 'neutral'}>{stateWord}</Tag>
       </View>
 
-      {/* Soft error strip — keep the buttons usable so a vendor blip doesn't
-          strand the user. */}
-      {stateError && !isOn && (
-        <View className="bg-tone-apricot border border-tone-apricot rounded-md p-2 mb-2 flex-row items-start">
-          <Ionicons name="warning-outline" size={11} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
-          <Text className="text-[13px] text-tone-apricot-ink ml-1.5 flex-1">
-            Couldn&apos;t reach the AC vendor just now. Buttons still work.
+      {isOn && (controlSource === 'app' || minsLeft != null) && (
+        <View className="flex-row items-center gap-1.5 mb-3">
+          <Ionicons name="time-outline" size={18} color={colors.accentHover} />
+          <Text className="flex-1 text-base font-semibold text-un1t-accent-hover">
+            {minsLeft != null ? `Turns off in ${minsLeft} min` : 'No auto-off time'}
           </Text>
         </View>
       )}
 
+      {/* Soft error strip: keep the buttons usable so a vendor blip doesn't
+          strand the user. */}
+      {stateError && !isOn && (
+        <Notice tone="apricot" className="mb-3">
+          Couldn&apos;t reach the AC vendor just now. Buttons still work.
+        </Notice>
+      )}
+
       {!isOn ? (
-        <Pressable
+        <Button
+          label={busy === 'on' ? 'Turning on…' : 'Turn on'}
+          accessibilityLabel={`Turn on ${device.label}`}
           onPress={turnOn}
-          disabled={busy === 'on'}
-          className="bg-un1t-accent active:opacity-80 disabled:opacity-50 px-4 py-3.5 rounded-xl flex-row items-center justify-center"
-        >
-          {busy === 'on'
-            ? <ActivityIndicator color={colors.bg} />
-            : <Ionicons name="snow" size={18} color={colors.bg} />}
-          <Text className="text-base font-bold text-white ml-2">
-            {busy === 'on' ? 'Turning on…' : 'Turn on'}
-          </Text>
-        </Pressable>
+          loading={busy === 'on'}
+          icon={<Ionicons name="snow" size={18} color={colors.bg} />}
+        />
       ) : (
-        <View className="gap-2">
+        <View className="gap-3">
           {controlSource === 'app' && session?.profiles?.full_name && (
-            <Text className="text-[13px] text-un1t-subtle">
+            <Text className="text-[15px] text-un1t-subtle">
               Started by {session.profiles.full_name}
             </Text>
           )}
           {controlSource === 'external' && (
-            <View className="bg-tone-apricot border border-tone-apricot rounded-md p-2 flex-row items-start">
-              <Ionicons name="warning-outline" size={11} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
-              <Text className="text-[13px] text-tone-apricot-ink ml-1.5 flex-1">
-                Turned on externally. No auto-off timer — use Off when done.
-              </Text>
-            </View>
+            <Notice tone="apricot">
+              Turned on externally. No auto-off timer. Use Turn off when done.
+            </Notice>
           )}
           {state?.state && (
-            <View className="bg-un1t-bg/40 rounded-md px-3 py-1.5">
-              <Text className="text-[13px] text-un1t-subtle">
-                {state.state.on ? 'on' : 'off'}
-                {state.state.mode ? ` · ${state.state.mode}` : ''}
-                {state.state.target_temp_c != null ? ` · ${state.state.target_temp_c}°C` : ''}
-                {state.state.fan ? ` · fan ${state.state.fan}` : ''}
-                {/* Not "Live" — the last observed reading, not a fresh
-                    vendor call. When it was taken is the difference
-                    between "the AC is off" and "it was off 5 min ago". */}
-                {asOfLabel(state.state_as_of, tz) ? ` · as of ${asOfLabel(state.state_as_of, tz)}` : ''}
-              </Text>
-            </View>
+            <Text className="text-[13px] text-un1t-subtle">
+              Last reading: {state.state.on ? 'on' : 'off'}
+              {state.state.mode ? ` · ${state.state.mode}` : ''}
+              {state.state.target_temp_c != null ? ` · ${state.state.target_temp_c}°C` : ''}
+              {state.state.fan ? ` · fan ${state.state.fan}` : ''}
+              {/* Not "Live": the last observed reading, not a fresh
+                  vendor call. When it was taken is the difference
+                  between "the AC is off" and "it was off 5 min ago". */}
+              {asOfLabel(state.state_as_of, tz) ? ` · as of ${asOfLabel(state.state_as_of, tz)}` : ''}
+            </Text>
           )}
-          <View className="flex-row gap-2">
+          <View className="flex-row flex-wrap gap-2">
             {controlSource === 'app' && (
-              <Pressable
+              <Button
+                variant="secondary"
+                label={`Add ${device.session_minutes || 30} min`}
+                accessibilityLabel={`Add ${device.session_minutes || 30} minutes to ${device.label}`}
                 onPress={extend}
-                disabled={busy === 'extend'}
-                className="flex-1 bg-un1t-border/40 active:opacity-70 disabled:opacity-50 px-3 py-2.5 rounded-xl flex-row items-center justify-center"
-              >
-                {busy === 'extend'
-                  ? <ActivityIndicator color={colors.subtle} />
-                  : <Ionicons name="add" size={14} color={colors.subtle} />}
-                <Text className="text-sm font-semibold text-un1t-subtle ml-1.5">
-                  +{device.session_minutes || 30}m
-                </Text>
-              </Pressable>
+                loading={busy === 'extend'}
+                icon={<Ionicons name="add" size={18} color={colors.text} />}
+                className="grow active:opacity-70"
+                style={{ backgroundColor: colors.bg }}
+              />
             )}
-            <Pressable
+            <Button
+              variant="quietDanger"
+              label="Turn off"
+              accessibilityLabel={`Turn off ${device.label}`}
               onPress={confirmTurnOff}
-              disabled={busy === 'off'}
-              className="flex-1 bg-tone-rose border border-tone-rose active:opacity-70 disabled:opacity-50 px-3 py-2.5 rounded-xl flex-row items-center justify-center"
-            >
-              {busy === 'off'
-                ? <ActivityIndicator color={colors.danger} />
-                : <Ionicons name="power" size={14} color={colors.danger} />}
-              <Text className="text-sm font-semibold text-tone-rose-ink ml-1.5">Off</Text>
-            </Pressable>
+              loading={busy === 'off'}
+              icon={<Ionicons name="power" size={18} color={colors.tone.rose.ink} />}
+              className="grow active:opacity-70"
+              style={{ backgroundColor: colors.bg }}
+            />
           </View>
         </View>
       )}

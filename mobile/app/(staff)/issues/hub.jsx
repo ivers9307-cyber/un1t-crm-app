@@ -9,41 +9,15 @@
 // Redirect is instant).
 
 import { useState, useCallback } from 'react'
-import { View, Pressable, ScrollView } from 'react-native'
+import { View, ScrollView } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { useRouter, Redirect, useFocusEffect } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { resolveLayoutForUser } from '../../../lib/mobile-layout'
 import { canMobile } from '../../../lib/permissions'
 import { reportsLanding } from '../../../lib/reports'
 import { listInboxIssues } from '../../../lib/issues-api'
-import { colors } from '../../../lib/colors'
-
-function ChoiceCard({ icon, title, subtitle, badge, onPress }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className="bg-un1t-surface border border-un1t-border rounded-2xl p-4 flex-row items-center active:opacity-70"
-    >
-      <View className="w-12 h-12 rounded-full bg-un1t-border/40 items-center justify-center mr-4">
-        <Ionicons name={icon} size={24} color={colors.text} />
-      </View>
-      <View className="flex-1">
-        <View className="flex-row items-center">
-          <Text className="text-base font-semibold text-un1t-text">{title}</Text>
-          {badge ? (
-            <View className="ml-2 bg-un1t-accent rounded-full min-w-[20px] min-h-[20px] px-1.5 items-center justify-center">
-              <Text className="text-[13px] text-white font-bold">{badge}</Text>
-            </View>
-          ) : null}
-        </View>
-        <Text className="text-sm text-un1t-subtle mt-0.5">{subtitle}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.subtle} />
-    </Pressable>
-  )
-}
+import ChoiceCard from '../../../components/ChoiceCard'
 
 export default function ReportsHub() {
   const router = useRouter()
@@ -73,20 +47,20 @@ export default function ReportsHub() {
 
   // Both surfaces → let them choose what to view.
   return (
-    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="p-4">
-      <Text className="text-sm text-un1t-subtle mb-3">What would you like to view?</Text>
+    <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-8">
+      <Text className="text-[15px] text-un1t-subtle mb-4">What would you like to view?</Text>
       <View className="gap-3">
         <ChoiceCard
           icon="document-text-outline"
           title="My reports"
-          subtitle="Report a problem & track your own submissions"
+          subtitle="Report a problem and track your own submissions"
           onPress={() => router.push('/issues')}
         />
         <ChoiceCard
           icon="construct-outline"
           title="Issue inbox"
           subtitle="Triage issues reported at this studio"
-          badge={openCount > 0 ? String(openCount) : null}
+          badge={openCount > 0 ? `${openCount} open` : null}
           onPress={() => router.push('/issues/inbox')}
         />
       </View>

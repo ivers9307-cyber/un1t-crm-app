@@ -514,6 +514,25 @@ export function groupSwitchView(group, devices, { connected, partial } = {}) {
   }
 }
 
+/**
+ * APPLOOK.8: a group switch's state in words, and the tag it is shown in, so
+ * the state is never told by colour alone. "Off" is only for relays that say
+ * they are off: a member whose `output` is null is counted as unknown (rule 1).
+ *
+ * @param {ReturnType<typeof groupSwitchView>} view
+ * @param {object[]} [members]  the group's device rows
+ * @returns {{ text: string, tag: 'mint'|'apricot'|'neutral' }}
+ */
+export function groupStateView(view, members) {
+  if (view?.countText) return { text: view.countText, tag: view.tone === 'mixed' ? 'apricot' : 'neutral' }
+  if (view?.tone === 'offline') return { text: 'Offline', tag: 'neutral' }
+  if (view?.tone === 'on') return { text: 'On', tag: 'mint' }
+  const list = Array.isArray(members) ? members : []
+  const unknown = list.filter((d) => typeof d?.last_state?.output !== 'boolean').length
+  if (unknown > 0 && unknown === list.length) return { text: 'Unknown', tag: 'neutral' }
+  return { text: unknown > 0 ? `Off · ${unknown} unknown` : 'Off', tag: 'neutral' }
+}
+
 // The group twin of HOLDS_TEXT, for a toggle answer that says
 // `holds_until_changed` without the route's own `notice`.
 export const GROUP_HOLDS_TEXT = 'No schedule runs this group — it stays as set until you change it.'

@@ -63,6 +63,10 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { View, Pressable, ScrollView, ActivityIndicator, RefreshControl } from 'react-native'
 import { Text } from '../../../components/ui/Text'
+import Button from '../../../components/ui/Button'
+import Notice from '../../../components/ui/Notice'
+import SectionTitle from '../../../components/ui/SectionTitle'
+import Tag from '../../../components/ui/Tag'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
@@ -75,10 +79,10 @@ import {
 import {
   plugTone, plugDisplayName, toggleResultText, errorText, isQueued,
   arrangeShellyCards, groupSwitchView, groupToggleOutcome, deviceSwitchView, memberMeta,
-  groupReasonLine, groupIconName, memberToggleLabel, totalWattsText, unadoptedBannerText, nextClassWindow,
+  groupReasonLine, groupIconName, groupStateView, memberToggleLabel, totalWattsText, unadoptedBannerText, nextClassWindow,
   showBackToSchedule, groupAutoOutcome,
   nextClassLabel, screenHeaderLine,
-  PLUG_TONE_TEXT, PLUG_TONE_DOT,
+  PLUG_TONE_TEXT,
 } from '../../../lib/shelly'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
 import LocationPill from '../../../components/LocationPill'
@@ -90,20 +94,6 @@ const POLL_MS = 30_000
 const NOTE_CLEAR_MS = 6_000
 
 const WEB_HINT = 'Groups, schedules and setup live on the web CRM.'
-
-function NoticeCard({ icon, tone, children }) {
-  const isError = tone === 'error'
-  return (
-    <View
-      className={`rounded-2xl p-3 flex-row items-start mb-3 ${
-        isError ? 'bg-tone-rose border border-tone-rose' : 'bg-un1t-surface border border-un1t-border'
-      }`}
-    >
-      <Ionicons name={icon} size={14} color={isError ? colors.danger : colors.subtle} style={{ marginTop: 2 }} />
-      <Text className={`text-[13px] ml-2 flex-1 ${isError ? 'text-tone-rose-ink' : 'text-un1t-subtle'}`}>{children}</Text>
-    </View>
-  )
-}
 
 // Switch colours (a style, not a class: the track is a plain <View>). Green
 // on, pale grey off, amber mixed (some of a group on), pale for a group whose
@@ -135,24 +125,22 @@ const NOTE_CLASS = Object.freeze({
 // true / false / 'mixed' / undefined (unknown); mixed and unknown sit the
 // knob in the middle.
 function ToggleSwitch({ tone, checked, disabled, busy, small, onPress, accessibilityLabel, accessibilityValue }) {
-  const w = small ? 40 : 52
-  const h = small ? 24 : 30
+  const w = small ? 44 : 52
+  const h = small ? 26 : 30
   const knob = h - 6
   const left = checked === true ? w - knob - 3 : checked === false ? 3 : (w - knob) / 2
   const off = disabled || busy
   return (
     <View className="flex-row items-center">
-      {busy && <ActivityIndicator color={colors.subtle} style={{ marginRight: 8 }} />}
+      {busy && <ActivityIndicator color={colors.accent} style={{ marginRight: 8 }} />}
       <Pressable
         onPress={onPress}
         disabled={off}
-        // ≥ 44 pt touch target: the small track is 40×24, the large 52×30.
-        hitSlop={small ? { top: 10, bottom: 10, left: 4, right: 4 } : { top: 7, bottom: 7, left: 4, right: 4 }}
         accessibilityRole="switch"
         accessibilityLabel={accessibilityLabel}
         accessibilityValue={accessibilityValue ? { text: accessibilityValue } : undefined}
         accessibilityState={{ checked, disabled: off, busy: Boolean(busy) }}
-        className="active:opacity-70"
+        className="min-h-[44px] min-w-[44px] items-center justify-center active:opacity-70"
         style={{ opacity: off ? 0.4 : 1 }}
       >
         <View style={{ width: w, height: h, borderRadius: h / 2, backgroundColor: TRACK[tone] || TRACK.off }}>
@@ -171,8 +159,8 @@ function ToggleSwitch({ tone, checked, disabled, busy, small, onPress, accessibi
 }
 
 // One device row: a member under a group, or a "Not in a group" row. Keeps
-// every rule of the old PlugRow — freshness dot, queued/pending notes, the
-// offline "your choice is queued" line, controls off only on connected===false.
+// every rule of the old PlugRow: queued/pending notes, the offline "your
+// choice is queued" line, controls off only on connected===false.
 function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
   const health = plugTone(device, connected)
   const meta = memberMeta(device)
@@ -181,26 +169,21 @@ function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
   const controlsOff = connected === false
   return (
     <View className={`py-3 ${first ? '' : 'border-t border-un1t-border'}`}>
-      <View className="flex-row items-center">
-        <View className="w-2 h-2 rounded-full mr-2" style={{ backgroundColor: PLUG_TONE_DOT[health.tone] }} />
-        <View className="flex-1 pr-3">
-          <Text className="text-sm font-semibold text-un1t-text" numberOfLines={1}>{plugDisplayName(device)}</Text>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={1}>
-            {meta.state}
-            {/* The freshness verdict only when it is not the healthy green —
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1">
+          <Text className="text-base font-medium text-un1t-text">{plugDisplayName(device)}</Text>
+          <Text className="text-[15px] text-un1t-subtle mt-0.5">
+            {/* Offline: what it said before it dropped off, not what it is doing. */}
+            {meta.offline ? `Last reading: ${meta.state.toLowerCase()}` : meta.state}
+            {!meta.offline && meta.power ? ` · ${meta.power}` : ''}
+            {/* The freshness verdict only when it is not the healthy green.
                 "Online" on every row is noise; "Last seen 9 min ago" is not. */}
             {health.tone !== 'green' && !meta.offline ? (
               <Text className={PLUG_TONE_TEXT[health.tone]}>{` · ${health.label}`}</Text>
             ) : null}
           </Text>
+          {meta.offline ? <Tag className="mt-1">Offline</Tag> : null}
         </View>
-        {meta.offline ? (
-          <View className="rounded-full px-2 py-0.5 mr-3 bg-tone-neutral">
-            <Text className="text-[13px] font-semibold text-un1t-subtle">Offline</Text>
-          </View>
-        ) : meta.power ? (
-          <Text className="text-[13px] text-un1t-subtle mr-3">{meta.power}</Text>
-        ) : null}
         <ToggleSwitch
           small
           tone={sw.tone}
@@ -215,12 +198,12 @@ function DeviceRow({ device, connected, busy, locked, note, onToggle, first }) {
       </View>
       {/* An offline plug is still settable — say so rather than looking broken. */}
       {!controlsOff && health.reason === 'offline' && !note && (
-        <Text className="text-[13px] text-un1t-subtle mt-1.5 ml-4">
-          Offline — your choice is queued and applied when the plug is back.
+        <Text className="text-[13px] text-un1t-subtle mt-1.5">
+          Your choice is queued and applied when the plug is back.
         </Text>
       )}
       {note && (
-        <Text className={`text-[13px] mt-1.5 ml-4 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
+        <Text className={`text-[15px] mt-1.5 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
       )}
     </View>
   )
@@ -230,28 +213,20 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
   const sw = groupSwitchView(group, devices, { connected, partial })
   // withCount:false — the count is printed once, on the amber line below.
   const reason = groupReasonLine(group, zone, Date.now(), { withCount: false })
+  // The switch's state in words, so it is never told by its colour alone.
+  const stateView = groupStateView(sw, members)
   const offerAuto = showBackToSchedule(group) && !sw.empty
   // SHELLYPHONECOLLAPSE.1 — members stay hidden until asked for; the group
   // switch is the control, the list is detail.
   const [expanded, setExpanded] = useState(false)
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl p-4">
-      <View className="flex-row items-center">
-        <View
-          className="w-9 h-9 rounded-full bg-un1t-bg border border-un1t-border items-center justify-center mr-3"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Ionicons name={groupIconName(group.icon)} size={18} color={colors.text} />
-        </View>
-        <View className="flex-1 pr-3">
-          <Text className="text-base font-semibold text-un1t-text" numberOfLines={1}>{group.name}</Text>
-          <Text className="text-[13px] text-un1t-subtle mt-0.5" numberOfLines={2}>{reason}</Text>
-          {sw.countText && (
-            <Text className={`text-[13px] font-semibold mt-0.5 ${sw.tone === 'mixed' ? 'text-tone-apricot-ink' : 'text-un1t-subtle'}`}>
-              {sw.countText}
-            </Text>
-          )}
+    <View className="bg-un1t-surface rounded-2xl p-4">
+      <View className="flex-row items-center gap-3">
+        <Ionicons name={groupIconName(group.icon)} size={22} color={colors.accent} />
+        <View className="flex-1">
+          <Text className="text-base font-semibold text-un1t-text">{group.name}</Text>
+          <Text className="text-[15px] text-un1t-subtle mt-0.5">{reason}</Text>
+          <Tag tone={stateView.tag} className="mt-1.5">{stateView.text}</Tag>
         </View>
         <ToggleSwitch
           tone={sw.tone}
@@ -264,36 +239,34 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
         />
       </View>
       {offerAuto && (
-        <Pressable
+        <Button
+          size="sm"
+          variant="secondary"
+          label="Back to schedule"
+          accessibilityLabel={`Back to schedule, ${group.name}`}
           onPress={() => onAuto(group, members)}
           disabled={busy || connected === false}
-          hitSlop={{ top: 12, bottom: 12 }}
-          accessibilityRole="button"
-          accessibilityLabel={`Back to schedule, ${group.name}`}
-          className="self-start mt-2 active:opacity-70"
-          style={{ opacity: busy || connected === false ? 0.4 : 1 }}
-        >
-          <Text className="text-[13px] font-semibold text-un1t-accent-hover">Back to schedule</Text>
-        </Pressable>
+          className="self-start mt-3 active:opacity-70"
+          style={busy || connected === false ? undefined : { backgroundColor: colors.bg }}
+        />
       )}
       {note && (
-        <Text className={`text-[13px] mt-2 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
+        <Text className={`text-[15px] mt-2 ${NOTE_CLASS[note.tone] || NOTE_CLASS.ok}`} accessibilityRole="text">{note.text}</Text>
       )}
       {members.length > 0 && (
         <Pressable
           onPress={() => setExpanded((v) => !v)}
-          hitSlop={{ top: 12, bottom: 12 }}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           accessibilityLabel={`${memberToggleLabel(members.length, expanded)}, ${group.name}`}
-          className="self-start flex-row items-center mt-2 active:opacity-70"
+          className="self-start min-h-[44px] flex-row items-center mt-1 active:opacity-70"
         >
-          <Text className="text-[13px] font-semibold text-un1t-subtle">{memberToggleLabel(members.length, expanded)}</Text>
-          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={colors.subtle} style={{ marginLeft: 4 }} />
+          <Text className="text-[15px] font-medium text-un1t-accent-hover">{memberToggleLabel(members.length, expanded)}</Text>
+          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.accentHover} style={{ marginLeft: 4 }} />
         </Pressable>
       )}
       {expanded && members.length > 0 && (
-        <View className="mt-2">
+        <View className="border-t border-un1t-border">
           {members.map((d, i) => (
             <DeviceRow key={d.id} device={d} first={i === 0} {...rowProps(d)} locked={busy} />
           ))}
@@ -305,9 +278,9 @@ function GroupCard({ group, members, devices, connected, zone, busy, note, parti
 
 function DeviceListCard({ title, devices, rowProps }) {
   return (
-    <View className="bg-un1t-surface border border-un1t-border rounded-2xl px-4 pt-3 pb-1">
-      <Text className="text-[13px] font-semibold text-un1t-subtle ">{title}</Text>
-      <View className="mt-1">
+    <View>
+      <SectionTitle className="mt-2 mb-2">{title}</SectionTitle>
+      <View className="bg-un1t-surface rounded-2xl px-4">
         {devices.map((d, i) => (
           <DeviceRow key={d.id} device={d} first={i === 0} {...rowProps(d)} />
         ))}
@@ -647,12 +620,10 @@ export default function ShellyScreen() {
           detecting={detecting}
           className="self-center mb-4"
         />
-        <Text className="text-sm text-un1t-subtle text-center">
+        <Text className="text-base text-un1t-subtle text-center">
           Device control isn&apos;t enabled for your role at this location.
         </Text>
-        <Pressable onPress={() => router.back()} className="mt-4">
-          <Text className="text-sm text-un1t-accent-hover">Back</Text>
-        </Pressable>
+        <Button variant="secondary" label="Back" onPress={() => router.back()} className="mt-4" />
       </View>
     )
   }
@@ -663,8 +634,8 @@ export default function ShellyScreen() {
     return (
       <ScrollView
         className="flex-1 bg-un1t-bg"
-        contentContainerStyle={{ padding: 16 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+        contentContainerClassName="px-4 pb-8"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       >
         {/* The pill stays even here — a studio whose first read failed is
             still a studio the operator may want to swap away from. */}
@@ -675,7 +646,7 @@ export default function ShellyScreen() {
           onPick={(id) => router.setParams({ loc: id })}
           detecting={detecting}
         />
-        <NoticeCard icon="alert-circle-outline" tone="error">{error}</NoticeCard>
+        <Notice tone="rose">{error}</Notice>
       </ScrollView>
     )
   }
@@ -683,7 +654,7 @@ export default function ShellyScreen() {
   if (devices === null) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <ActivityIndicator color={colors.subtle} />
+        <ActivityIndicator color={colors.accent} accessibilityLabel="Loading" />
       </View>
     )
   }
@@ -714,8 +685,8 @@ export default function ShellyScreen() {
   return (
     <ScrollView
       className="flex-1 bg-un1t-bg"
-      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} />}
+      contentContainerClassName="px-4 pb-8"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
       <LocationPill
         location={controlLocation}
@@ -725,45 +696,40 @@ export default function ShellyScreen() {
         detecting={detecting}
       />
       {headerLine ? (
-        <Text className="text-sm text-un1t-subtle -mt-2 mb-3">{headerLine}</Text>
+        <Text className="text-[15px] text-un1t-subtle mb-4">{headerLine}</Text>
       ) : null}
-      {banner && (
-        <View className="rounded-2xl p-3 flex-row items-start mb-3 bg-tone-apricot border border-tone-apricot">
-          <Ionicons name="warning-outline" size={14} color={colors.tone.apricot.ink} style={{ marginTop: 2 }} />
-          <Text className="text-[13px] ml-2 flex-1 text-tone-apricot-ink">{banner}</Text>
-        </View>
-      )}
+      {banner && <Notice tone="apricot" className="mb-3">{banner}</Notice>}
       {notConnected && (
-        <NoticeCard icon="flash-off-outline">
-          Not connected — set up on the web CRM under{' '}
-          <Text className="text-un1t-text font-semibold">Automations → Smart plugs</Text>.
-        </NoticeCard>
+        <Notice tone="apricot" className="mb-3">
+          Not connected. Set it up on the web CRM under{' '}
+          <Text className="font-semibold">Automations → Smart plugs</Text>.
+        </Notice>
       )}
       {connectionNeedsAttention && (
-        <NoticeCard icon="alert-circle-outline">
-          Shelly needs attention — check the connection on the web CRM under{' '}
-          <Text className="text-un1t-text font-semibold">Automations → Smart plugs</Text>.
-        </NoticeCard>
+        <Notice tone="apricot" className="mb-3">
+          Shelly needs attention. Check the connection on the web CRM under{' '}
+          <Text className="font-semibold">Automations → Smart plugs</Text>.
+        </Notice>
       )}
       {unknownConnection && (
         // The rows stay: the device list read fine and only the connection row
         // did not, which is exactly what this third state exists for.
-        <NoticeCard icon="help-circle-outline">Couldn&apos;t read the connection — retrying.</NoticeCard>
+        <Notice className="mb-3">Couldn&apos;t read the connection. Retrying.</Notice>
       )}
 
       {devices.length === 0 ? (
         !notConnected && (
-          <NoticeCard icon="flash-outline">
+          <Notice>
             No plugs are adopted at this location yet. Someone with Device control adopts them on the web CRM under{' '}
-            <Text className="text-un1t-text font-semibold">Automations → Smart plugs</Text>.
-          </NoticeCard>
+            <Text className="font-semibold">Automations → Smart plugs</Text>.
+          </Notice>
         )
       ) : (
         // Keyed on the location so a flip REMOUNTS the cards rather than
         // reusing them under the new pill.
         <View key={locationId} className="gap-3">
           {groups === null && (
-            <NoticeCard icon="help-circle-outline">Couldn&apos;t read the groups — showing every plug. Retrying.</NoticeCard>
+            <Notice>Couldn&apos;t read the groups. Showing every plug. Retrying.</Notice>
           )}
           {arranged.groups.map(({ group, members }) => (
             <GroupCard
@@ -790,7 +756,7 @@ export default function ShellyScreen() {
       {/* Subordinate on purpose: the rows above are the last good reading and
           still worth looking at. */}
       {retrying && (
-        <Text className="text-[13px] text-un1t-subtle mt-3">Couldn&apos;t refresh just now — retrying.</Text>
+        <Text className="text-[13px] text-un1t-subtle mt-3">Couldn&apos;t refresh just now. Retrying.</Text>
       )}
 
       <Text className="text-[13px] text-un1t-subtle mt-4">{WEB_HINT}</Text>
