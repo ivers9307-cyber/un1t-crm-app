@@ -6,6 +6,13 @@
 // link, change email preferences) and the link's last part is a token: anyone
 // holding the address can act as that person. The TikTok Pixel is not loaded
 // on them, so no such address is ever sent to TikTok.
+//
+// The Pixel's own rule is stricter than that list, so a page nobody thought
+// to list is refused by default (`tiktokPixelMayLoad`): it loads only on the
+// home page or a one-part address (`/trial`, a landing page), and only when
+// every query parameter is one an ad or the studio choice puts there. An
+// address with a booking, entry, registration or purchase id in it, in the
+// path or the query, never loads it.
 
 export const PRIVATE_LINK_PREFIXES = Object.freeze([
   '/cancel/',
@@ -21,6 +28,7 @@ export const PRIVATE_LINK_PREFIXES = Object.freeze([
   '/deposit/',
   '/bca/',
   '/host-connect/',
+  '/event-pay/',
 ])
 
 /** True when the path is, or is under, a page opened by a private link. */
@@ -28,4 +36,24 @@ export function isPrivateLinkPath(pathname) {
   const raw = String(pathname || '').toLowerCase()
   const path = raw.endsWith('/') ? raw : `${raw}/`
   return PRIVATE_LINK_PREFIXES.some((prefix) => path.startsWith(prefix))
+}
+
+// Query parameters that say where a visitor came from or which studio they
+// chose. Anything else in the query (purchase, registration, wl, a token) and
+// the Pixel stays off.
+const SAFE_QUERY_KEYS = new Set(['studio', 'ttclid', 'fbclid', 'gclid', 'meta_ad_id'])
+const isSafeQueryKey = (key) => SAFE_QUERY_KEYS.has(key) || key.startsWith('utm_')
+
+/** True when the TikTok Pixel may load on this address. Refuses when unsure. */
+export function tiktokPixelMayLoad(pathname, search) {
+  const path = String(pathname || '/').toLowerCase()
+  if (isPrivateLinkPath(path)) return false
+  const parts = path.split('/').filter(Boolean)
+  if (parts.length > 1) return false
+  try {
+    for (const key of new URLSearchParams(String(search || '')).keys()) {
+      if (!isSafeQueryKey(key.toLowerCase())) return false
+    }
+  } catch { return false }
+  return true
 }

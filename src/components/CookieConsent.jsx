@@ -24,7 +24,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { SITE_META_PIXEL_ID, metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { reportConsent } from '@/lib/consent-telemetry'
-import { isPrivateLinkPath } from '@/lib/pixel-private-paths'
+import { tiktokPixelMayLoad } from '@/lib/pixel-private-paths'
 
 const STORAGE_KEY = 'un1t_cookie_consent_v1'
 const EXPIRY_DAYS = 180
@@ -104,9 +104,10 @@ function loadMarketing() {
     window.fbq('track', 'PageView')
   }
 
-  // TikTok Pixel. TIKTOKPIXEL.1 — never on a page opened by a private link:
-  // the Pixel reports the page's address, and there the address is the key.
-  if (!TIKTOK_PIXEL_ID.includes('XXXX') && !isPrivateLinkPath(window.location.pathname)) {
+  // TikTok Pixel. TIKTOKPIXEL.1 — the Pixel reports the page's address, so it
+  // loads only where the address holds nothing private: the home page or a
+  // one-part page, with ad parameters only (tiktokPixelMayLoad).
+  if (!TIKTOK_PIXEL_ID.includes('XXXX') && tiktokPixelMayLoad(window.location.pathname, window.location.search)) {
     !(function (w, d, t) {
       w.TiktokAnalyticsObject = t
       var ttq = (w[t] = w[t] || [])

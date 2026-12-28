@@ -187,12 +187,13 @@ function fireBrowserPurchase({ purchaseId, amountCents, currency, contentName })
   } catch { /* pixel not loaded / blocked */ }
 }
 
-// TIKTOKPIXEL.1 — the same purchase for the TikTok Pixel, under the same id.
-// Separate from the Meta call above so one pixel being blocked never stops
-// the other.
+// TIKTOKPIXEL.1 — the same purchase for the TikTok Pixel. Separate from the
+// Meta call above so one pixel being blocked never stops the other. The event
+// id is a fresh one, not the purchase id: TikTok has no server copy to pair
+// it with, and the purchase id opens the purchase's status.
 function fireTikTokTrialPurchase({ purchaseId, amountCents, currency, contentName }) {
   if (!purchaseId) return
-  fireTikTokPurchase({ eventId: `trialpurchase-${purchaseId}`, value: (amountCents || 0) / 100, currency: currency || 'EUR', contentName })
+  fireTikTokPurchase({ eventId: `ttpurchase-${newLeadEventId()}`, value: (amountCents || 0) / 100, currency: currency || 'EUR', contentName })
 }
 
 /**
