@@ -28,6 +28,11 @@
 // so that shape has no continue button. The flat tiles keep theirs, which
 // calls `onContinue(chosen)`.
 //
+// TRIALPHONE.1 — `compact` (the paid trial): on a narrow screen every day is
+// on show in rows of seven and the times sit two to a row, so nothing runs
+// off an edge; on a phone the step label and message go and the title is
+// numbered (`stepNumber`). From `lg` the step is exactly as without it.
+//
 // `onSkip` (optional): with the list empty or unreadable, a typed button
 // (`copy.skip_class_label`) lets the visitor go on without a class: a paid
 // trial still sells on a timetable blip. `showClassName` puts the class name
@@ -109,7 +114,12 @@ export function isDayFirst(groups) {
 export const DAY_ROW_CLS = 'relative flex gap-1.5 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:grid lg:grid-cols-7 lg:overflow-visible lg:snap-none'
 const DAY_TILE_SIZE_CLS = 'shrink-0 snap-start w-[3.25rem] min-h-[44px] lg:w-auto lg:min-h-0'
 
-function DayTile({ group, selected, onPick }) {
+// TRIALPHONE.1 — the compact shapes, below `lg` only.
+export const DAY_GRID_CLS = 'grid grid-cols-7 gap-[5px] lg:gap-1.5'
+const DAY_TILE_COMPACT_CLS = 'min-w-0 min-h-[44px] lg:min-h-0 rounded-lg lg:rounded-xl py-1 lg:px-1 lg:py-2'
+const SLOT_COMPACT_CLS = 'min-w-0 flex flex-col items-start gap-1 px-3 py-2 lg:w-full lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-4 lg:py-3'
+
+function DayTile({ group, selected, onPick, compact = false }) {
   const [weekday, dateNumber = ''] = labelParts(group.day_label)
   return (
     <button
@@ -117,26 +127,26 @@ function DayTile({ group, selected, onPick }) {
       data-day={group.day}
       onClick={() => onPick(group.day)}
       aria-pressed={selected}
-      className={`${DAY_TILE_SIZE_CLS} rounded-xl px-1 py-2 text-center transition ${selected ? 'bg-black text-white' : 'bg-white border border-black/15 text-black hover:border-black/40'}`}
+      className={`${compact ? DAY_TILE_COMPACT_CLS : `${DAY_TILE_SIZE_CLS} rounded-xl px-1 py-2`} text-center transition ${selected ? 'bg-black text-white' : 'bg-white border border-black/15 text-black hover:border-black/40'}`}
     >
-      <span className={`block text-[11px] ${selected ? 'text-white/70' : 'text-black/60'}`}>{weekday}</span>
-      <span className="block font-display font-extrabold text-xl leading-tight">{dateNumber}</span>
+      <span className={`block ${compact ? 'max-lg:text-[10px] max-lg:leading-tight lg:text-[11px]' : 'text-[11px]'} ${selected ? 'text-white/70' : 'text-black/60'}`}>{weekday}</span>
+      <span className={`block font-display font-extrabold leading-tight ${compact ? 'text-base lg:text-xl lg:leading-tight' : 'text-xl'}`}>{dateNumber}</span>
       <span className="sr-only">{group.day_label}</span>
     </button>
   )
 }
 
-function SlotRow({ cls, selected, onPick }) {
+function SlotRow({ cls, selected, onPick, compact = false }) {
   return (
     <button
       type="button"
       data-tile={cls.event_id}
       onClick={() => onPick(cls)}
       aria-pressed={selected}
-      className={`w-full flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition ${selected ? 'bg-black text-white' : 'bg-white border border-black/15 text-black hover:border-black/40'}`}
+      className={`${compact ? SLOT_COMPACT_CLS : 'w-full flex items-center justify-between gap-3 px-4 py-3'} rounded-xl text-left transition ${selected ? 'bg-black text-white' : 'bg-white border border-black/15 text-black hover:border-black/40'}`}
     >
       <span className="font-display font-extrabold text-lg leading-none tabular-nums">{cls.time}</span>
-      <span className={`text-sm font-semibold uppercase tracking-wide truncate ${selected ? 'text-white/90' : 'text-black/80'}`}>{cls.name}</span>
+      <span className={`${compact ? 'max-w-full text-[11px] lg:text-sm lg:tracking-wide' : 'text-sm tracking-wide'} font-semibold uppercase truncate ${selected ? 'text-white/90' : 'text-black/80'}`}>{cls.name}</span>
       <span className="sr-only">{cls.day_label}</span>
     </button>
   )
@@ -209,14 +219,14 @@ export function useClassList({ page = null, publicPath = null, campaign = null, 
 /**
  * @param {{ list: { classes: object[], loading: boolean, configured: boolean, unavailable: boolean },
  *   copy: object, chosen: object|null, onPick: (cls: object) => void, onContinue: (cls: object|null) => void,
- *   onSkip?: (() => void)|null, showClassName?: boolean, stepLabel?: string|null,
+ *   onSkip?: (() => void)|null, showClassName?: boolean, compact?: boolean, stepNumber?: number|null, stepLabel?: string|null,
  *   ctaLabel: string, error?: string|null,
  *   title: import('react').ReactNode, body: import('react').ReactNode, reassurance?: string|null }} props
  */
 export default function ClassPickStep({
   list, copy, chosen, onPick, onContinue, onSkip = null,
   showClassName = false, stepLabel = 'Step 1 of 2', ctaLabel, error = null,
-  title, body, reassurance = null,
+  title, body, reassurance = null, compact = false, stepNumber = null,
 }) {
   const c = copy && typeof copy === 'object' ? copy : {}
   const { classes = [], loading = true, configured = true, unavailable = false } = list || {}
@@ -248,9 +258,11 @@ export default function ClassPickStep({
 
   return (
     <>
-      {stepLabel && <div className="text-[11px] uppercase tracking-[0.3em] font-semibold text-black/55">{stepLabel}</div>}
-      <h2 className="font-display font-extrabold uppercase text-2xl sm:text-3xl mt-2 mb-2">{title}</h2>
-      {body ? <p className="text-black/60 text-base mb-5">{body}</p> : null}
+      {stepLabel && <div className={`${compact ? 'hidden sm:block ' : ''}text-[11px] uppercase tracking-[0.3em] font-semibold text-black/55`}>{stepLabel}</div>}
+      <h2 className={`font-display font-extrabold uppercase sm:text-3xl sm:mt-2 sm:mb-2 ${compact ? 'text-xl mt-1 mb-3' : 'text-2xl mt-2 mb-2'}`}>
+        {compact && stepNumber ? <span className="sm:hidden">{stepNumber}. </span> : null}{title}
+      </h2>
+      {body ? <p className={`${compact ? 'hidden sm:block ' : ''}text-black/60 text-base mb-5`}>{body}</p> : null}
       {loading ? (
         <p className="text-black/50 text-base py-6 text-center">Checking the timetable…</p>
       ) : !configured ? (
@@ -269,11 +281,11 @@ export default function ClassPickStep({
         </>
       ) : dayFirst ? (
         <>
-          <div ref={dayRowRef} className={DAY_ROW_CLS} role="group" aria-label="Day">
-            {groups.map((g) => <DayTile key={g.day} group={g} selected={g.day === day} onPick={setDayPick} />)}
+          <div ref={dayRowRef} className={compact ? DAY_GRID_CLS : DAY_ROW_CLS} role="group" aria-label="Day">
+            {groups.map((g) => <DayTile key={g.day} group={g} selected={g.day === day} onPick={setDayPick} compact={compact} />)}
           </div>
-          <div className="mt-4 space-y-2" role="group" aria-label="Class">
-            {daySlots.map((cls) => <SlotRow key={cls.event_id} cls={cls} selected={chosen?.event_id === cls.event_id} onPick={pickAndContinue} />)}
+          <div className={compact ? 'mt-4 grid grid-cols-2 gap-2 lg:grid-cols-1' : 'mt-4 space-y-2'} role="group" aria-label="Class">
+            {daySlots.map((cls) => <SlotRow key={cls.event_id} cls={cls} selected={chosen?.event_id === cls.event_id} onPick={pickAndContinue} compact={compact} />)}
           </div>
           {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
           {reassurance ? <p className="text-center text-sm text-black/55 mt-4">{reassurance}</p> : null}

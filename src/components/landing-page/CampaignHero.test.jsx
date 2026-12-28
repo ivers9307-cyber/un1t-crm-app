@@ -202,3 +202,19 @@ describe('TRIALTOP.1 — the price line and the button to the card', () => {
     expect(container.querySelector('[data-hero-cta]')).toBeNull()
   })
 })
+
+describe('TRIALPHONE.1 — the short line on a phone', () => {
+  it('replaces the sub-copy, eyebrow and button on a phone only', () => {
+    const { container } = render(<CampaignHero eyebrow="E" heading="H" subhead="Long" subheadShort="Short" cta={{ href: '#trial', label: 'Go' }} />)
+    expect(container.querySelector('[data-hero-short]').className).toContain('sm:hidden')
+    for (const t of ['E', 'Long']) expect(screen.getByText(t).className).toContain('hidden sm:block')
+    expect(container.querySelector('[data-hero-cta]').className).toMatch(/lg:hidden .*\bhidden\b.*sm:inline-block/)
+    expect(container.querySelector('[data-hero-media]').className).not.toContain('min-h-[240px]')
+  })
+  it('a page without one keeps its words and its height', () => {
+    const { container } = render(<CampaignHero eyebrow="E" heading="H" subhead="Long" />)
+    expect(container.querySelector('[data-hero-short]')).toBeNull()
+    for (const t of ['E', 'Long']) expect(screen.getByText(t).className).not.toContain('hidden')
+    expect(container.querySelector('[data-hero-media]').className).toContain('min-h-[240px]')
+  })
+})

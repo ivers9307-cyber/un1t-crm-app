@@ -26,6 +26,8 @@ export const VALID_STEPS = [
   'studio_chosen',
   'class_chosen',
   'class_skipped',
+  // TRIALPHONE.1 — the first thing typed on the details step (the CRM's alone).
+  'form_start',
   'checkout_view',
   'hatch_redirect',
   'paid',
@@ -37,6 +39,15 @@ export const VALID_STEPS = [
   'hatch_retry_view',
 ]
 
+// TRIALPHONE.1 — the kind of device a trial step came from, by the widths the
+// page changes shape at (Tailwind's sm and lg). Nothing else about it is read.
+export const FUNNEL_DEVICES = Object.freeze(['phone', 'tablet', 'computer'])
+export function funnelDevice(win) {
+  const w = Number(win?.innerWidth) || 0
+  if (w <= 0) return undefined
+  return w < 640 ? 'phone' : w < 1024 ? 'tablet' : 'computer'
+}
+
 const cap = (v, n = 200) => (v == null ? null : String(v).slice(0, n))
 // TRIALLEAK.1 — an ad value that is still an unfilled Meta macro
 // (`{{adset.id}}`) is stored as nothing, not as a campaign of that name.
@@ -44,6 +55,7 @@ const cap = (v, n = 200) => (v == null ? null : String(v).slice(0, n))
 const adCap = (v) => cleanAdValue(v) ?? null
 const cleanMeta = (meta) => {
   const out = { ...meta }
+  if ('device' in out && !FUNNEL_DEVICES.includes(out.device)) delete out.device
   for (const k of ['utm_source', 'utm_medium']) {
     if (!(k in out)) continue
     const v = cleanAdValue(out[k])

@@ -148,6 +148,7 @@ export function OneClassLayout({ tone = 'light', logo, cta, footer, blocks = [],
         eyebrow={hero.eyebrow}
         heading={hero.heading}
         subhead={hero.subhead}
+        subheadShort={hero.subheadShort}
         offerLine={hero.offerLine}
         cta={hero.cta}
       >

@@ -66,6 +66,11 @@
 // a wide screen it would point at what is already in view. The paid trial
 // passes both; a page that passes neither renders exactly as before.
 //
+// TRIALPHONE.1 — `subheadShort` (the paid trial): on a phone this one line
+// replaces the sub-copy, the eyebrow and the button go and the box is as tall
+// as its words, so the card's class times are on the first screen. From `sm`
+// nothing changes (the button stays between `sm` and `lg`).
+//
 // The video box is the one dark island on a light page: `bg-black` sits on
 // the element whose text is white, which is the rule no-low-contrast-accent-
 // text asks for.
@@ -91,8 +96,9 @@ export function heroFocusClass(videoFocus) {
 
 export default function CampaignHero({
   videoUrl, posterUrl, soundLabel = 'Tap for sound', videoFocus = 'top', soundDefault = 'on',
-  eyebrow, heading, subhead, offerLine = null, cta = null, children, renderText = null,
+  eyebrow, heading, subhead, subheadShort = null, offerLine = null, cta = null, children, renderText = null,
 }) {
+  const short = Boolean(subheadShort)
   const text = (key, value) => (renderText ? renderText([key], value) : value)
   const videoRef = useRef(null)
   const wantSound = soundDefault === 'on'
@@ -165,8 +171,8 @@ export default function CampaignHero({
       {/* MOBILEFUNNEL.1 — minmax(0,1fr) below lg: the day strip scrolls
           sideways, and an auto column would grow to its full width (864px
           on /newstart) and push the page past the screen. */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-[minmax(0,1fr)] gap-5 lg:gap-8 lg:grid-cols-[1.3fr_1fr] lg:items-start">
-        <div data-hero-media="" className="relative overflow-hidden rounded-3xl bg-black text-white flex flex-col justify-end min-h-[240px] sm:block sm:min-h-0 sm:aspect-[5/4] lg:aspect-[4/5] lg:max-h-[720px] lg:sticky lg:top-24">
+      <div className={`max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-[minmax(0,1fr)] ${short ? 'gap-3 sm:gap-5' : 'gap-5'} lg:gap-8 lg:grid-cols-[1.3fr_1fr] lg:items-start`}>
+        <div data-hero-media="" className={`relative overflow-hidden rounded-3xl bg-black text-white flex flex-col justify-end ${short ? '' : 'min-h-[240px]'} sm:block sm:min-h-0 sm:aspect-[5/4] lg:aspect-[4/5] lg:max-h-[720px] lg:sticky lg:top-24`}>
           {videoUrl ? (
             <video
               ref={videoRef}
@@ -195,13 +201,14 @@ export default function CampaignHero({
               {muted ? `🔊 ${soundLabel}` : '🔇 Sound on'}
             </button>
           )}
-          <div data-hero-words="" className={`relative px-5 pb-5 pt-16 sm:absolute sm:inset-x-0 sm:bottom-0 sm:px-8 sm:pb-8 ${HERO_WORDS_SCRIM_CLS}`}>
-            {eyebrow && <div className="text-[11px] uppercase tracking-[0.3em] font-semibold text-white/75 mb-2 sm:mb-3">{text('eyebrow', eyebrow)}</div>}
+          <div data-hero-words="" className={`relative px-5 ${short ? 'pb-4 pt-20 sm:pt-16' : 'pb-5 pt-16'} sm:absolute sm:inset-x-0 sm:bottom-0 sm:px-8 sm:pb-8 ${HERO_WORDS_SCRIM_CLS}`}>
+            {eyebrow && <div className={`${short ? 'hidden sm:block ' : ''}text-[11px] uppercase tracking-[0.3em] font-semibold text-white/75 mb-2 sm:mb-3`}>{text('eyebrow', eyebrow)}</div>}
             <h1 className="font-display font-extrabold uppercase text-[1.75rem] sm:text-[clamp(2rem,6vw,3.5rem)] leading-[1.02] tracking-tight">{text('heading', heading)}</h1>
             {offerLine && <p data-hero-offer="" className="mt-2 sm:mt-3 font-display font-extrabold text-2xl sm:text-3xl leading-tight">{offerLine}</p>}
-            {subhead && <p className="mt-2 sm:mt-4 text-[15px] sm:text-lg text-white/85 max-w-xl leading-snug sm:leading-relaxed">{text('subhead', subhead)}</p>}
+            {short && <p data-hero-short="" className="sm:hidden mt-1 text-[15px] text-white/85 leading-snug">{subheadShort}</p>}
+            {subhead && <p className={`${short ? 'hidden sm:block ' : ''}mt-2 sm:mt-4 text-[15px] sm:text-lg text-white/85 max-w-xl leading-snug sm:leading-relaxed`}>{text('subhead', subhead)}</p>}
             {cta?.href && cta?.label && (
-              <a data-hero-cta="" href={cta.href} className="lg:hidden mt-4 block w-full sm:w-auto sm:inline-block rounded-full bg-white text-black text-center py-3.5 px-8 font-bold text-base">{cta.label}</a>
+              <a data-hero-cta="" href={cta.href} className={`lg:hidden mt-4 ${short ? 'hidden' : 'block'} w-full sm:w-auto sm:inline-block rounded-full bg-white text-black text-center py-3.5 px-8 font-bold text-base`}>{cta.label}</a>
             )}
           </div>
         </div>

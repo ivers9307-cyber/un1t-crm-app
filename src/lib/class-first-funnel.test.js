@@ -38,7 +38,9 @@ describe('oneClassPresentation', () => {
   })
   it('a paid_trial block with no media takes the page hero photo as its poster and the trial expect defaults', () => {
     const p = oneClassPresentation({ type: 'paid_trial', eyebrow: '14 day reset', heading: 'The 14 Day Reset', subhead: 'S' }, { heroImageUrl: 'https://x/hero.jpg' })
-    expect(p.hero).toEqual({ videoUrl: null, posterUrl: 'https://x/hero.jpg', soundLabel: 'Tap for sound', videoFocus: 'top', soundDefault: 'on', eyebrow: '14 day reset', heading: 'The 14 Day Reset', subhead: 'S' })
+    expect(p.hero).toEqual({ videoUrl: null, posterUrl: 'https://x/hero.jpg', soundLabel: 'Tap for sound', videoFocus: 'top', soundDefault: 'on', eyebrow: '14 day reset', heading: 'The 14 Day Reset', subhead: 'S', subheadShort: PAID_TRIAL_CLASS_FIRST_DEFAULTS.subhead_short })
+    expect(oneClassPresentation({ type: 'paid_trial', subhead_short: 'Mine' }).hero.subheadShort).toBe('Mine')
+    expect(oneClassPresentation({ type: 'corp_promo' }).hero).not.toHaveProperty('subheadShort')
     expect(p.expect.eyebrow).toBe('What to expect')
     expect(p.expect.cards).toHaveLength(3)
     expect(p.expect.cards[0]).toEqual(PAID_TRIAL_CLASS_FIRST_DEFAULTS.expect_cards[0])
