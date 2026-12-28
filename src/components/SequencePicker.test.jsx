@@ -3,7 +3,7 @@
 // SEQPAGEGATE.1 review N3 — POST /api/sequences/[id]/enrol now answers
 // another studio's sequence and a missing one with the same 404
 // { success:false, error:'Not found' }. Surfaced raw, the picker would tell
-// an operator whose automation was just deleted only "Not found". It says
+// an operator whose sequence was just deleted only "Not found". It says
 // what happened instead. Fictional ids only.
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
@@ -24,10 +24,10 @@ function stubFetch({ preview, enrol }) {
   }))
 }
 
-describe('SequencePicker: an automation that is gone (SEQPAGEGATE.1)', () => {
+describe('SequencePicker: a sequence that is gone (SEQPAGEGATE.1)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-  it('a 404 on the preview says the automation no longer exists', async () => {
+  it('a 404 on the preview says the sequence no longer exists', async () => {
     stubFetch({ preview: () => jsonRes(404, { success: false, error: 'Not found' }), enrol: () => { throw new Error('no enrol') } })
     const { findByText, container } = render(<SequencePicker contactIds={[CONTACT]} locationId={LOC} />)
     fireEvent.click(await findByText('Welcome flow'))
@@ -61,7 +61,7 @@ describe('SequencePicker: an automation that is gone (SEQPAGEGATE.1)', () => {
   })
 
   it('the message is plain words with no em-dash', () => {
-    expect(SEQUENCE_GONE_MESSAGE).toBe('This automation no longer exists.')
+    expect(SEQUENCE_GONE_MESSAGE).toBe('This sequence no longer exists.')
     expect(SEQUENCE_GONE_MESSAGE).not.toContain('—')
   })
 })
