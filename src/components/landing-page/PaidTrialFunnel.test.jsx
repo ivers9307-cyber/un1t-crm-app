@@ -298,7 +298,9 @@ describe('TRIALSTUDIO.10 / CLASSFIRST.1 — PaidTrialFunnel', () => {
     const hatch = { ...HATCH, block: { ...HATCH.block, done_title: 'Welcome to Hatch', pending_body: 'Hang tight, un1t.online will email your receipt.' } }
     render(<PaidTrialFunnel studios={[STILLORGAN, hatch]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} />)
     expect(screen.getByText('Loading your booking')).toBeTruthy()
-    expect(screen.getByText('Hang tight, un1t.online will email your receipt.')).toBeTruthy()
+    // HATCHWAIT.1 — nothing about a payment until the status route has answered.
+    expect(screen.getByText('One moment please.')).toBeTruthy()
+    expect(screen.queryByText('Hang tight, un1t.online will email your receipt.')).toBeNull()
 
     // 40 polls: the first at 300ms, then every 3s. A resume never asks for the class list.
     await advance(300 + 39 * 3000)
@@ -896,6 +898,9 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     window.history.replaceState(null, '', `/trial?studio=hatch&purchase=${PURCHASE_ID}&utm_source=crm&utm_medium=email&utm_campaign=trial-abandoned`)
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
     expect(screen.getByText('Loading your booking')).toBeTruthy()
+    // HATCHWAIT.1 — they may not have paid: nothing here says they did.
+    expect(screen.getByText('One moment please.')).toBeTruthy()
+    expect(screen.queryByText(/your payment is being confirmed/)).toBeNull()
     await advance(400)
     expect(screen.getByRole('button', { name: /Continue to payment · €39/ })).toBeTruthy()
     const note = screen.getByRole('status').textContent
@@ -911,6 +916,8 @@ describe('HATCHTRACK.1 — Hatch retry, first touch, pixel', () => {
     pollData = { retryable: true }
     window.history.replaceState(null, '', `/trial?purchase=${PURCHASE_ID}&studio=hatch&paid=1`)
     render(<PaidTrialFunnel studios={[STILLORGAN, HATCH]} initialStudio="hatch" resumePurchaseId={PURCHASE_ID} hatchTerms={HATCH_TERMS} />)
+    // HATCHWAIT.1 — back from paying: told so at once.
+    expect(screen.getByText(/your payment is being confirmed/)).toBeTruthy()
     await advance(10_000)
     expect(screen.getByText('Loading your booking')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Continue to payment/ })).toBeNull()

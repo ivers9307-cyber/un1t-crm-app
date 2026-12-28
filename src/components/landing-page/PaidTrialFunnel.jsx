@@ -289,6 +289,11 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
   const purchaseIdRef = useRef(resuming || retryOnLoad ? resumePurchaseId : null)
   // HATCHTRACK.1 — un1t.online's success return (`paid=1`), read once on mount.
   const returnedPaidRef = useRef(false)
+  // HATCHWAIT.1 — whether Hatch's "your payment is being confirmed" may show:
+  // only once something says they paid. The follow-up email's button opens the
+  // same screen for people who have not.
+  const [paymentLikely, setPaymentLikely] = useState(false)
+  const markReturnedPaid = () => { returnedPaidRef.current = true; setPaymentLikely(true) }
   const purchaseFiredRef = useRef(false)
   // TRIALSTEPS.1 — the visit's id on the CRM's step rows, the studios this
   // page load has already filed a view under, and whether it has filed its
@@ -401,7 +406,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       // kept for the tab and used again (the preview stores nothing).
       const fromUrl = readAttributionFromUrl(window.location.search)
       attributionRef.current = preview ? fromUrl : firstTouchAttribution(fromUrl)
-      returnedPaidRef.current = new URLSearchParams(window.location.search).get('paid') === '1'
+      if (new URLSearchParams(window.location.search).get('paid') === '1') markReturnedPaid()
       // RESUMESOURCE.1 — the checkout a follow-up link names (`from`), sent
       // with the next purchase so it keeps that checkout's source.
       const from = new URLSearchParams(window.location.search).get('from') || ''
@@ -667,13 +672,13 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
       // Paid already, or the CRM could not look: the being-confirmed screen,
       // never a pay button (a second payment would settle nothing).
       if (j.code === 'already_paid' || j.code === 'confirming') {
-        returnedPaidRef.current = true
+        markReturnedPaid()
         setConfirmNote(j.code === 'confirming' ? (j.error || CHECK_LATER_TEXT) : null)
         setStep('confirming')
         return
       }
       if (j.code === 'not_resumable') {
-        if (['granted', 'paid', 'help'].includes(j.state)) { returnedPaidRef.current = true; setStep('confirming'); return }
+        if (['granted', 'paid', 'help'].includes(j.state)) { markReturnedPaid(); setStep('confirming'); return }
         backToStart(j.state === 'expired' ? EXPIRED_TEXT : INCOMPLETE_TEXT); return
       }
       if (r.status === 404) { backToStart('We could not find that purchase. Please start again.'); return }
@@ -705,7 +710,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
         // Not retryable while still pending: it may be paid (the mirror shows a
         // payment, or its checkout predates the paid=1 return). Being confirmed,
         // never a form to pay again on.
-        if (d.retryable !== true) { returnedPaidRef.current = true; setStep('confirming') }
+        if (d.retryable !== true) { markReturnedPaid(); setStep('confirming') }
       } catch { /* the button still works; the server judges the row again */ }
     })()
     return () => { stopped = true }
@@ -788,6 +793,8 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           fireStep('hatch_retry_view', { studio: studioKey })
           return
         }
+        // HATCHWAIT.1 — pending but not payable again: a payment may be on its way.
+        if (isHatch && d.state === 'pending') setPaymentLikely(true)
         // TRIALLEAK.1 — still unpaid and still payable (a reload, or the copied
         // link in another browser): the checkout goes back in front of them.
         // Two polls first, each of which re-asks the provider, so a payment
@@ -931,7 +938,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
     return (
       <div className={`${TRIAL_CARD} text-center`}>
         <p className="font-display font-extrabold text-2xl text-black mb-2">Loading your booking</p>
-        <p className={TRIAL_MUTED}>{isHatch ? (block.pending_body || PAID_TRIAL_PENDING_BODY) : 'One moment please.'}</p>
+        <p className={TRIAL_MUTED}>{isHatch && paymentLikely ? (block.pending_body || PAID_TRIAL_PENDING_BODY) : 'One moment please.'}</p>
         {confirmNote ? <p className={`mt-3 ${TRIAL_MUTED}`} role="status">{confirmNote}</p> : null}
       </div>
     )
