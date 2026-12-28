@@ -112,7 +112,7 @@ export async function submitInvoice({
     return { success: false, error: `Could not read the selected file: ${err.message || err}` }
   }
   if (!arrayBuffer || arrayBuffer.byteLength === 0) {
-    return { success: false, error: 'The selected file appears to be empty — try picking it again.' }
+    return { success: false, error: 'The selected file appears to be empty. Try picking it again.' }
   }
 
   // 1. Mint the signed direct-to-storage upload slot (tiny JSON).

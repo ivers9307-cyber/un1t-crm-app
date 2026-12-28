@@ -304,7 +304,7 @@ export function patchConversation(locations, rowId, patch) {
 export function digestCountsNotice(locations) {
   const list = locations || []
   if (list.some(l => l?.counts_unavailable)) {
-    return 'Couldn’t check read state — unread marks may be missing.'
+    return 'Couldn’t check read state. Unread marks may be missing.'
   }
   if (list.some(l => l?.counts_partial)) {
     return 'Read state is incomplete on this page.'

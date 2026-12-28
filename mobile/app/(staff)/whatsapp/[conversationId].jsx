@@ -320,7 +320,7 @@ export default function Conversation() {
       // quality list. Alert.prompt is iOS-only; Android sends without.
       Alert.prompt(
         'What was wrong?',
-        'Optional — helps tune Mia.',
+        'Optional. It helps tune Mia.',
         [
           { text: 'Skip', onPress: () => submit(null) },
           { text: 'Send', onPress: (note) => submit(note || null) },
@@ -352,7 +352,7 @@ export default function Conversation() {
       <Stack.Screen
         options={{
           title: name,
-          headerLeft: () => <BackHeaderLeft router={router} label="Inbox" />,
+          headerLeft: () => <BackHeaderLeft router={router} label="Messages" />,
           headerRight: conv
             ? () => (
                 <View className="flex-row items-center">

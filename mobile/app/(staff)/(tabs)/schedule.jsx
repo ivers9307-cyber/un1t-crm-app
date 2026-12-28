@@ -32,7 +32,7 @@ import {
   weekStart, addDays, daysOfWeek, isoDate, parseIsoDate, DAY_LABELS,
   shortDate, timeRange, hoursBetween, studioTodayIso,
 } from '../../../lib/dates'
-import { zoneOfLocationRow } from '../../../lib/studio-zone'
+import { dateOnlyLabel, zoneOfLocationRow } from '../../../lib/studio-zone'
 import {
   getMyShifts, getTeamShifts, getMyTimeOff, createSwapRequest, adjustShiftAssignment,
   cancelTimeOffRequest,
@@ -891,7 +891,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
           <SheetHeader title="Adjust shift times" onClose={onClose} />
 
           <Text className="text-[15px] text-un1t-subtle mb-4">
-            {shift.shift_templates?.name || 'Shift'} · {shift.shift_date}{'\n'}
+            {shift.shift_templates?.name || 'Shift'} · {dateOnlyLabel(shift.shift_date)}{'\n'}
             Block default: <Text className="font-medium text-un1t-text">{blockStart}–{blockEnd}</Text>.
             {' '}Leave equal to inherit.
           </Text>

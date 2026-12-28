@@ -396,10 +396,10 @@ export function admitPickedFile(files, { name, size } = {}) {
     // sentence — this is the friendly version, at the door, before any
     // upload starts. (A picker can genuinely report 0 for a cloud file that
     // never downloaded.)
-    return `${name || 'That file'} appears to be empty — pick it again.`
+    return `${name || 'That file'} appears to be empty. Pick it again.`
   }
   if (attachmentBudget(list).used + n > MAX_REPLY_ATTACHMENT_TOTAL_BYTES) {
-    return `${name || 'That file'} would push this reply over 7 MB of attachments — send it in its own email instead.`
+    return `${name || 'That file'} would push this reply over 7 MB of attachments. Send it in its own email instead.`
   }
   return null
 }

@@ -6,7 +6,7 @@ import {
 
 // What api() hands a screen: the server's envelope, or one api() minted.
 const NETWORK = { success: false, transport: true, error: 'Network error: TypeError: Network request failed' }
-const SESSION = { success: false, transport: true, error: 'Network error: could not refresh your session — check your connection and try again' }
+const SESSION = { success: false, transport: true, error: 'Network error: could not refresh your session. Check your connection and try again' }
 const HTML_502 = { success: false, transport: true, status: 502, error: 'Non-JSON response (502)' }
 
 describe('doorOutcome — every tap and scan ends in words', () => {

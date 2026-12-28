@@ -82,7 +82,7 @@ export async function readPickedFiles(picked = [], { resolveMime, label = 'file'
       return { ok: false, error: `Could not read ${label} ${i + 1}: ${err?.message || err}` }
     }
     if (!bytes || bytes.byteLength === 0) {
-      return { ok: false, error: `${label} ${i + 1} appears to be empty — attach it again.` }
+      return { ok: false, error: `${label} ${i + 1} appears to be empty. Attach it again.` }
     }
     files.push({ name, mime, bytes })
   }

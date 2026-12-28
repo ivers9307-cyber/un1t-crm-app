@@ -193,7 +193,7 @@ describe('groupToggleOutcome', () => {
 
   it('a queued body with no message still says it is saved', () => {
     expect(groupToggleOutcome({ success: true, pending: true, applied: 'none' }, 'on', 2).text)
-      .toBe('Saved — the group will follow as soon as Shelly answers.')
+      .toBe('Saved. The group will follow as soon as Shelly answers.')
   })
 
   it('partial → the route\'s message first, and an amber "N of M on" to paint until the next poll', () => {
@@ -234,7 +234,7 @@ describe('groupToggleOutcome', () => {
       const json = body([{ device_id: 'b', code: 'device', shelly_code: 'DEVICE_OFFLINE', permanent: false }])
       expect(groupToggleOutcome(json, 'on', 2, nameOf)).toEqual({
         tone: 'warn',
-        text: 'Switched on for 1 of 2. Back light did not answer — it will follow when it is back online.',
+        text: 'Switched on for 1 of 2. Back light did not answer. It will follow when it is back online.',
         partial: { on: 1, count: 2 },
       })
     })
@@ -242,7 +242,7 @@ describe('groupToggleOutcome', () => {
     it('a permanent refusal says Shelly refused it, and never promises it will follow', () => {
       const json = body([{ device_id: 'b', code: 'device', shelly_code: 'BAD_CHANNEL', permanent: true }])
       const { text } = groupToggleOutcome(json, 'off', 2, nameOf)
-      expect(text).toBe('Switched off for 1 of 2. Shelly refused Back light — check it in the Shelly app.')
+      expect(text).toBe('Switched off for 1 of 2. Shelly refused Back light. Check it in the Shelly app.')
       expect(text).not.toMatch(/back online/)
     })
 
@@ -274,7 +274,7 @@ describe('groupToggleOutcome', () => {
       const json = body(ids.map((id) => ({ device_id: id, code: 'device', permanent: false })), { applied: 'none' })
       const many = (id) => `Light ${id.toUpperCase()}`
       expect(groupToggleOutcome(json, 'on', 5, many).text)
-        .toBe('Saved. Nothing has moved yet. Light A, Light B, Light C and 2 others did not answer — they will follow when they are back online.')
+        .toBe('Saved. Nothing has moved yet. Light A, Light B, Light C and 2 others did not answer. They will follow when they are back online.')
       const four = body(ids.slice(0, 4).map((id) => ({ device_id: id, code: 'device', permanent: false })), { applied: 'none' })
       expect(groupToggleOutcome(four, 'on', 4, many).text).toContain('Light A, Light B, Light C and 1 other did not answer')
     })
@@ -294,7 +294,7 @@ describe('groupToggleOutcome', () => {
   it('a failure renders the route\'s sentence; a missing answer a human one', () => {
     expect(groupToggleOutcome({ success: false, error: 'Group not found' }, 'on', 2))
       .toEqual({ tone: 'error', text: 'Group not found', partial: null })
-    expect(groupToggleOutcome(null, 'on', 2)).toEqual({ tone: 'error', text: 'That did not work — try again', partial: null })
+    expect(groupToggleOutcome(null, 'on', 2)).toEqual({ tone: 'error', text: 'That did not work. Try again', partial: null })
   })
 })
 
@@ -379,8 +379,8 @@ describe('totalWattsText', () => {
 
 describe('unadoptedBannerText', () => {
   it('above 0 → the banner, singular and plural', () => {
-    expect(unadoptedBannerText(3)).toBe('3 devices on your Shelly account aren’t set up here — set them up on the web CRM.')
-    expect(unadoptedBannerText(1)).toBe('1 device on your Shelly account isn’t set up here — set it up on the web CRM.')
+    expect(unadoptedBannerText(3)).toBe('3 devices on your Shelly account aren’t set up here. Set them up on the web CRM.')
+    expect(unadoptedBannerText(1)).toBe('1 device on your Shelly account isn’t set up here. Set it up on the web CRM.')
   })
 
   it('0 and null (an unread discover list) hide it', () => {
@@ -482,7 +482,7 @@ describe('autoOutcomeText', () => {
 
   it('an unreadable timetable switched nothing', () => {
     expect(autoOutcomeText([{ device_id: 'a', applied: null, code: 'occurrences' }], nameOf))
-      .toBe("Couldn't read today's classes — nothing was switched. Try again in a minute.")
+      .toBe("Couldn't read today's classes. Nothing was switched. Try again in a minute.")
   })
 
   it('names who did not answer, who was refused and who was skipped', () => {
@@ -492,7 +492,7 @@ describe('autoOutcomeText', () => {
       { device_id: 'c', applied: null, code: 'x', permanent: true },
     ]
     expect(autoOutcomeText(results, nameOf)).toBe(
-      'Back on schedule for 1 of 3. Shelly refused Lamp — check it in the Shelly app. Fan did not answer — it will follow when it is back online.',
+      'Back on schedule for 1 of 3. Shelly refused Lamp. Check it in the Shelly app. Fan did not answer. It will follow when it is back online.',
     )
     expect(autoOutcomeText([{ device_id: 'a', applied: null, code: 'plan_mismatch' }, { device_id: 'b', applied: null, code: 'plan_mismatch' }], nameOf))
       .toBe('Nothing moved yet. Bar and Fan were not switched.')
@@ -500,7 +500,7 @@ describe('autoOutcomeText', () => {
 
   it('an account-wide code is said once, pointing at the web CRM', () => {
     const results = [{ device_id: 'a', applied: null, code: 'rate_limited' }, { device_id: 'b', applied: null, code: 'rate_limited' }]
-    expect(autoOutcomeText(results, nameOf)).toBe('Nothing moved yet. Shelly is busy right now — the group will follow within a minute.')
+    expect(autoOutcomeText(results, nameOf)).toBe('Nothing moved yet. Shelly is busy right now. The group will follow within a minute.')
   })
 })
 
@@ -520,7 +520,7 @@ describe('groupAutoOutcome', () => {
   it('partial / none read results[] (pending BEFORE success); a route message wins', () => {
     const results = [{ device_id: 'a', applied: 'on' }, { device_id: 'b', applied: null, code: 'offline' }]
     expect(groupAutoOutcome({ success: true, applied: 'partial', results }, nameOf)).toEqual({
-      tone: 'warn', text: 'Back on schedule for 1 of 2. Fan did not answer — it will follow when it is back online.',
+      tone: 'warn', text: 'Back on schedule for 1 of 2. Fan did not answer. It will follow when it is back online.',
     })
     expect(groupAutoOutcome({ success: true, applied: 'none', results, message: 'Route words.' }, nameOf).text).toBe('Route words.')
     expect(groupAutoOutcome({ success: true, applied: 'none', pending: true, results: [] }, nameOf).tone).toBe('warn')
@@ -528,6 +528,6 @@ describe('groupAutoOutcome', () => {
 
   it('a failure renders the route\'s sentence; a missing answer a human one', () => {
     expect(groupAutoOutcome({ success: false, error: 'Group not found' }, nameOf)).toEqual({ tone: 'error', text: 'Group not found' })
-    expect(groupAutoOutcome(null, nameOf)).toEqual({ tone: 'error', text: 'That did not work — try again' })
+    expect(groupAutoOutcome(null, nameOf)).toEqual({ tone: 'error', text: 'That did not work. Try again' })
   })
 })

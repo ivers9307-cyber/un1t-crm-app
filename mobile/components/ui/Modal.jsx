@@ -20,13 +20,18 @@ export default function Modal({ open, onClose, title, footer, dismissable = true
   const isTablet = useIsTablet()
   return (
     <RNModal visible={open} transparent animationType="fade" onRequestClose={() => dismissable && onClose?.()}>
-      <Pressable className={`${modalOverlayClasses()} ${modalContainerClasses({ isTablet })}`} onPress={() => dismissable && onClose?.()}>
-        <Pressable className={modalPanelClasses({ isTablet })} onPress={() => {}}>
-          {title != null && <Text className="mb-3 text-lg font-semibold text-un1t-text">{title}</Text>}
+      <View className={`${modalOverlayClasses()} ${modalContainerClasses({ isTablet })}`}>
+        {/* Beside the panel, not around it: a pressable parent hides everything
+            inside it from VoiceOver. */}
+        {dismissable ? (
+          <Pressable className="absolute inset-0" onPress={() => onClose?.()} accessibilityRole="button" accessibilityLabel="Close" />
+        ) : null}
+        <View className={modalPanelClasses({ isTablet })}>
+          {title != null && <Text accessibilityRole="header" className="mb-3 text-lg font-semibold text-un1t-text">{title}</Text>}
           {children}
           {footer != null && <View className="mt-4 flex-row justify-end gap-2">{footer}</View>}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </RNModal>
   )
 }

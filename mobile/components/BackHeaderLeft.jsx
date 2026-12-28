@@ -27,7 +27,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 import { colors } from '../lib/colors'
 
-export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/', tint = colors.accent }) {
+export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/' }) {
   const router = useRouter()
   return (
     <Pressable
@@ -40,8 +40,8 @@ export default function BackHeaderLeft({ label = 'Back', fallbackHref = '/', tin
       accessibilityLabel={label}
       className="min-h-[44px] flex-row items-center -ml-1"
     >
-      <Ionicons name="chevron-back" size={26} color={tint} />
-      <Text className="text-base font-medium" style={{ color: tint }}>{label}</Text>
+      <Ionicons name="chevron-back" size={26} color={colors.accent} />
+      <Text className="text-base font-medium text-un1t-accent">{label}</Text>
     </Pressable>
   )
 }

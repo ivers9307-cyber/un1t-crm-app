@@ -70,7 +70,7 @@ const SUGGEST_DEBOUNCE_MS = 250
 function tagChip(contact) {
   return contactTag(contact) === 'member'
     ? { label: 'Member', tone: 'mint' }
-    : { label: 'Lead', tone: 'plum' }
+    : { label: 'Lead', tone: 'neutral' }
 }
 
 export default function ForwardMessage() {

@@ -205,7 +205,7 @@ export function walkUpPaidCheck(res, registrationId) {
   }
   const reg = res.data.find((r) => r && r.id === registrationId)
   if (!reg) return R('missing', 'warn', 'Not found in Entries', 'Open Entries to look for them.')
-  if (reg.status === 'confirmed' || reg.status === 'placed') return R('paid', 'ok', 'Paid — they are on the list')
+  if (reg.status === 'confirmed' || reg.status === 'placed') return R('paid', 'ok', 'Paid. They are on the list')
   if (reg.status === 'pending_payment') {
     return reg.lapsed === true
       ? R('lapsed', 'warn', 'Not paid', 'Their hold has run out, so the place is no longer kept for them.')

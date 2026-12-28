@@ -271,7 +271,7 @@ export default function RaceControlBoard({ eventId, headerRight, onRaceName }) {
   function confirmReset(registrationId, teamName) {
     Alert.alert(
       'Reset this team?',
-      `Clears the start and finish time for ${teamName || 'this team'} — they go back to Next Up.`,
+      `Clears the start and finish time for ${teamName || 'this team'}. They go back to Next Up.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Reset', style: 'destructive', onPress: () => fireAction(registrationId, 'race-reset') },

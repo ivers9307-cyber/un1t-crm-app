@@ -30,7 +30,7 @@ import {
   coachPressActions, replacePickerTitle, replaceResultAlert,
 } from '../../lib/schedule-manage'
 import { studioTodayIso } from '../../lib/dates'
-import { zoneOfLocationRow } from '../../lib/studio-zone'
+import { dateOnlyLabel, zoneOfLocationRow } from '../../lib/studio-zone'
 import BlockCard from './BlockCard'
 import CoachPickerSheet from './CoachPickerSheet'
 import { colors } from '../../lib/colors'
@@ -258,7 +258,7 @@ export default function ManageMode({ activeLocation, weekStart, weekEnd, selecte
     }
     Alert.alert(
       assignment.profiles?.full_name || 'Coach',
-      `${block.shift_templates?.name || 'Shift'} · ${block.block_date}`,
+      `${block.shift_templates?.name || 'Shift'} · ${dateOnlyLabel(block.block_date)}`,
       [...coachPressActions(block, studioTodayIso(zoneOfLocationRow(activeLocation))).map((k) => buttons[k]), { text: 'Cancel', style: 'cancel' }],
     )
   }

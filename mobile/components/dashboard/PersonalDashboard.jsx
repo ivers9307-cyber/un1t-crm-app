@@ -70,7 +70,9 @@ import DueInspectionsCard from './DueInspectionsCard'
 // the web Today feed). Self-contained: renders nothing when the
 // viewer has no queue permissions or nothing is pending.
 import NeedsAttentionCard from './NeedsAttentionCard'
+import { dateOnlyLabel } from '../../lib/studio-zone'
 import { colors } from '../../lib/colors'
+import { chipClasses } from '../../lib/ui-styles'
 
 // MOBILESCHED.2 — override → the block's own time → template, the same
 // resolution shiftDurationHours uses beside it. Was override → template, so a
@@ -172,7 +174,7 @@ function ShiftLine({ shift: s, day, first, showLocation, onShiftPress }) {
             {s.status === 'swapped' ? <Tag>Swapped</Tag> : null}
             {hasOpenSwap(s) ? <Tag tone="apricot">{SWAP_PENDING_LABEL}</Tag> : null}
             {locationTag ? (
-              <View className={`self-start rounded-[7px] px-2 py-0.5 ${locationTag.bg}`}>
+              <View className={`self-start ${chipClasses(locationTag.bg)}`}>
                 <Text className="text-[13px] font-medium text-un1t-text">{s.locations.name}</Text>
               </View>
             ) : null}
@@ -527,7 +529,7 @@ export default function PersonalDashboard({ refreshKey }) {
     // coach-facing surfaces agree on who owns the paid window.
     Alert.alert(
       shiftLabel,
-      `${shiftTime(shift)} · ${shiftDurationHours(shift)}h\n\nYour hours are set by your manager — if you worked different hours, tell them.`,
+      `${shiftTime(shift)} · ${shiftDurationHours(shift)}h\n\nYour hours are set by your manager. If you worked different hours, tell them.`,
       options,
     )
   }
@@ -994,7 +996,7 @@ export default function PersonalDashboard({ refreshKey }) {
                 key={t.id}
                 icon="calendar-outline"
                 title={`${t.type} · awaiting decision`}
-                details={[t.start_date === t.end_date ? t.start_date : `${t.start_date} – ${t.end_date}`]}
+                details={[t.start_date === t.end_date ? dateOnlyLabel(t.start_date) : `${dateOnlyLabel(t.start_date)} – ${dateOnlyLabel(t.end_date)}`]}
                 isLast={isLast}
                 tags={<Tag tone="apricot">Pending</Tag>}
                 actions={(

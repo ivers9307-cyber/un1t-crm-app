@@ -35,10 +35,10 @@ function Choice({ label, selected, onPress, disabled = false }) {
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ selected, disabled }}
-      className={`min-h-[48px] px-4 py-2 mr-2 mb-2 rounded-[10px] flex-row items-center justify-center ${selected ? 'bg-un1t-accent' : 'bg-un1t-control'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
+      className={`min-h-[48px] px-4 py-2 mr-2 mb-2 rounded-[10px] flex-row items-center justify-center border ${selected ? 'border-un1t-accent bg-un1t-selected' : 'border-un1t-border bg-un1t-bg'} ${disabled ? 'opacity-50' : 'active:opacity-60'}`}
     >
-      {selected ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}
-      <Text className={`shrink text-base ${selected ? 'text-white font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
+      {selected ? <Ionicons name="checkmark" size={16} color={colors.accentHover} /> : null}
+      <Text className={`shrink text-base ${selected ? 'text-un1t-accent-hover font-semibold ml-1' : 'text-un1t-text'}`}>{label}</Text>
     </Pressable>
   )
 }

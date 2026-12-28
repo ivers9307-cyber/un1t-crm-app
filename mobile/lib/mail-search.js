@@ -176,7 +176,7 @@ export function noMatchesCopy(query) {
   const q = String(query || '').trim()
   return {
     title: q ? `No mail matches “${q}”.` : 'No mail matches that search.',
-    body: 'Try different words — search covers subjects, senders and the text of every message, in every view.',
+    body: 'Try different words. Search covers subjects, senders and the text of every message, in every view.',
   }
 }
 

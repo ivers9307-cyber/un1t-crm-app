@@ -135,6 +135,7 @@ import EmailBody, { openHref } from '../../../components/mail/EmailBody'
 import { splitTextLinks, linkLabel } from '../../../lib/mail-blocks'
 import { readableText } from 'shared/mail-entities'
 import { colors } from '../../../lib/colors'
+import { chipClasses } from '../../../lib/ui-styles'
 
 function formatTime(iso) {
   if (!iso) return ''
@@ -1017,7 +1018,7 @@ export default function EmailConversation() {
       }
       patchFile(entry.key, { status: 'ready', ref: up.draft, error: null })
     } catch {
-      patchFile(entry.key, { status: 'failed', error: 'Upload failed — check your connection.' })
+      patchFile(entry.key, { status: 'failed', error: 'Upload failed. Check your connection.' })
     }
   }
 
@@ -1430,14 +1431,14 @@ export default function EmailConversation() {
             )}
             <View className="flex-row items-center flex-wrap gap-x-1.5">
               {chip ? (
-                <View className={`px-2 py-0.5 rounded-[7px] ${chip.cls}`}>
+                <View className={chipClasses(chip.cls)}>
                   <Text className={`text-[13px] font-medium ${chip.text}`}>{chip.label}</Text>
                 </View>
               ) : null}
               {/* 🔴 The no-mailbox case is said in WORDS, never shortened to a
                   chip: mailbox_id is ON DELETE SET NULL, so a deleted address
                   orphans its correspondence rather than hiding it. */}
-              <View className="px-2 py-0.5 rounded-[7px] bg-tone-neutral" style={{ flexShrink: 1 }}>
+              <View className={chipClasses('bg-tone-neutral')} style={{ flexShrink: 1 }}>
                 <Text className="text-[13px] font-medium text-tone-neutral-ink" numberOfLines={1}>
                   {accountChipLabel(conversation?.mailbox)}
                 </Text>

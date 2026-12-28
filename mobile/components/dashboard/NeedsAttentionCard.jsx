@@ -19,6 +19,7 @@ import { useRouter, useFocusEffect } from 'expo-router'
 import { useAuth } from '../../lib/auth-context'
 import { fetchTodayFeedRows } from '../../lib/today-feed-api'
 import { mobileRouteForFeedRow } from '../../lib/today-feed-nav'
+import { dateOnlyLabel } from '../../lib/studio-zone'
 import { canUseTasksHere } from '../../lib/tasks-access'
 import { SectionHeader, ListCard, PendingRow } from './cards'
 
@@ -34,12 +35,15 @@ const ROW_ICONS = {
   lowfill: 'flag-outline',
 }
 
+// A task's sublabel is its due date, bare.
+const inWords = (sublabel) => (/^\d{4}-\d{2}-\d{2}$/.test(sublabel) ? dateOnlyLabel(sublabel) : sublabel)
+
 // One context line under a row: the detail string (e.g. the churn
 // delta) followed by up to three item labels — same composition as
 // the web feedSubtitle().
 function subtitleFor(row) {
   const items = (row.items || []).map((it) =>
-    it.sublabel ? `${it.label} (${it.sublabel})` : it.label)
+    it.sublabel ? `${it.label} (${inWords(it.sublabel)})` : it.label)
   return [row.detail, ...items].filter(Boolean).join(' · ') || undefined
 }
 

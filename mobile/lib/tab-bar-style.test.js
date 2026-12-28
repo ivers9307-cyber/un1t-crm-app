@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
-import { tabLabelSize, tabBadge, TAB_LABEL_MARGIN } from './tab-bar-style.js'
+import { tabLabelSize, tabBadge, tabSpokenLabel, TAB_LABEL_MARGIN } from './tab-bar-style.js'
 
 describe('tabLabelSize', () => {
   it('is 12 up to six tabs, from a 360-wide phone up', () => {
@@ -36,5 +36,24 @@ describe('tabBadge', () => {
     expect(tabBadge(7)).toBe(7)
     expect(tabBadge(99)).toBe(99)
     expect(tabBadge(100)).toBe('99+')
+  })
+})
+describe('tabSpokenLabel', () => {
+  const visible = ['index', 'schedule', 'whatsapp', 'more']
+  it('counts only the tabs on the bar', () => {
+    expect(tabSpokenLabel('Home', 'index', visible)).toBe('Home, tab, 1 of 4')
+    expect(tabSpokenLabel('More', 'more', visible)).toBe('More, tab, 4 of 4')
+  })
+  it('says the count beside a tab, and nothing when there is none', () => {
+    expect(tabSpokenLabel('Messages', 'whatsapp', visible, 7)).toBe('Messages, 7 waiting, tab, 3 of 4')
+    expect(tabSpokenLabel('Messages', 'whatsapp', visible, 250)).toBe('Messages, 99+ waiting, tab, 3 of 4')
+    expect(tabSpokenLabel('Messages', 'whatsapp', visible, 0)).toBe('Messages, tab, 3 of 4')
+  })
+  it('leaves a tab that is not on the bar alone', () => {
+    expect(tabSpokenLabel('Race', 'race', visible)).toBeUndefined()
+  })
+  it('is on every tab of the bar', () => {
+    const layout = fs.readFileSync('mobile/app/(staff)/(tabs)/_layout.jsx', 'utf8')
+    expect(layout.match(/tabBarAccessibilityLabel: spoken\(/g)).toHaveLength(5)
   })
 })

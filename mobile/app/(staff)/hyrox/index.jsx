@@ -48,7 +48,7 @@ export default function HyroxList() {
   if (!allowed) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
-        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox' }} />
+        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox Training Club' }} />
         <Ionicons name="lock-closed-outline" size={30} color={colors.subtle} />
         <Text className="text-[15px] text-un1t-subtle mt-3 text-center">You don't have access to Hyrox planning.</Text>
       </View>
@@ -58,7 +58,7 @@ export default function HyroxList() {
   if (state.sessions == null) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center">
-        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox' }} />
+        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox Training Club' }} />
         <ActivityIndicator color={colors.accent} />
       </View>
     )
@@ -67,7 +67,7 @@ export default function HyroxList() {
   if (error) {
     return (
       <View className="flex-1 bg-un1t-bg px-4">
-        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox' }} />
+        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox Training Club' }} />
         <Notice tone="rose" title="Couldn't load Hyrox" onAction={load} actionLabel="Try again">{error}</Notice>
       </View>
     )
@@ -76,7 +76,7 @@ export default function HyroxList() {
   if (!state.block) {
     return (
       <View className="flex-1 bg-un1t-bg items-center justify-center px-8">
-        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox' }} />
+        <Stack.Screen options={{ ...headerOptions, title: 'Hyrox Training Club' }} />
         <Ionicons name="barbell-outline" size={32} color={colors.subtle} />
         <Text className="text-[15px] text-un1t-subtle mt-3 text-center">No active Hyrox block for this studio.</Text>
         <Text className="text-[15px] text-un1t-subtle mt-1 text-center">Generate one from the web planner to start.</Text>

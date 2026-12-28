@@ -26,7 +26,7 @@ export const COMPANY_SENDER_FOOTER = 'Sent from the company address'
 /** While the list is asked for and unanswered — the modal disables Send on it. */
 export const AWAITING_SENDER_FOOTER = 'Checking studio accounts…'
 /** The list could not be loaded: says so, and says what the send will do. */
-export const UNAVAILABLE_SENDER_FOOTER = 'Couldn’t load studio accounts — will send from the company address'
+export const UNAVAILABLE_SENDER_FOOTER = 'Couldn’t load studio accounts. This will send from the company address'
 
 /**
  * The modal's mailbox state when listMail FAILED — distinct from [] ("the
@@ -47,7 +47,7 @@ export const MAILBOXES_UNAVAILABLE = 'unavailable'
 export const MAILBOXES_FORBIDDEN = 'forbidden'
 
 /** No Mail access at the contact's studio: says so, and says what the send will do. */
-export const NO_ACCESS_SENDER_FOOTER = 'You don’t have Mail access at this studio — will send from the company address'
+export const NO_ACCESS_SENDER_FOOTER = 'You don’t have Mail access at this studio. This will send from the company address'
 
 /**
  * listMail's answer → the modal's mailbox state: the array on success (null-

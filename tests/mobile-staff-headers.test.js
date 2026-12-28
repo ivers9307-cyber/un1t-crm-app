@@ -42,6 +42,12 @@ describe('staff headers', () => {
     const wrong = files.filter((f) => /header(Style|TintColor|TitleStyle)\s*:|<BackHeaderLeft[^>]*\btint=/.test(fs.readFileSync(f, 'utf8')))
     expect(wrong).toEqual([])
   })
+  it('a page with nothing under it still has a back link (opened from a notification)', () => {
+    const header = fs.readFileSync('mobile/components/StaffStackHeader.jsx', 'utf8')
+    expect(header).toMatch(/: <BackHeaderLeft label=/)
+    expect(header).not.toMatch(/back \? <BackHeaderLeft/)
+  })
+
   // The shared header takes up space, so a page starts below it. Adding its
   // height again lifts the message box off the keyboard by the same amount.
   it('no screen adds the header height to its keyboard offset', () => {

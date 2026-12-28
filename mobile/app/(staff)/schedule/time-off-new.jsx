@@ -40,7 +40,7 @@ import { zoneOfLocationRow } from '../../../lib/studio-zone'
 import { timeOffTypesFor, defaultTimeOffTypeFor, isRestrictedEmployment } from 'shared/time-off'
 import MonthCalendar from '../../../components/MonthCalendar'
 import { colors } from '../../../lib/colors'
-import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import ChoiceChips from '../../../components/ChoiceChips'
 
 export default function TimeOffNew() {
   const { profile } = useAuth()
@@ -255,20 +255,8 @@ function TimeOffForm() {
             → "Unavailable"), since a one-option control is pointless. */}
         <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Type</Text>
         {types.length > 1 ? (
-          <View className="flex-row flex-wrap gap-2 mb-5">
-            {types.map(t => (
-              <Pressable
-                key={t.value}
-                onPress={() => setType(t.value)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: type === t.value }}
-                className={choiceClasses({ active: type === t.value })}
-              >
-                <Text className={choiceTextClasses({ active: type === t.value })}>
-                  {t.label}
-                </Text>
-              </Pressable>
-            ))}
+          <View className="mb-5">
+            <ChoiceChips options={types.map(t => ({ key: t.value, label: t.label }))} value={type} onChange={setType} />
           </View>
         ) : (
           <View className="bg-un1t-surface rounded-2xl px-4 py-3 mb-5">

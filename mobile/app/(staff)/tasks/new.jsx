@@ -23,7 +23,7 @@ import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavail
 import { isoDate, addDays } from '../../../lib/dates'
 import { Button } from '../../../components/ui'
 import Notice from '../../../components/ui/Notice'
-import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import ChoiceChips from '../../../components/ChoiceChips'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -33,27 +33,6 @@ const PRIORITIES = [
   { key: 'high', label: 'High' },
   { key: 'urgent', label: 'Urgent' },
 ]
-
-function Pills({ options, value, onChange }) {
-  return (
-    <View className="flex-row flex-wrap gap-2">
-      {options.map(opt => {
-        const active = value === opt.key
-        return (
-          <Pressable
-            key={opt.key}
-            onPress={() => onChange(opt.key)}
-            className={choiceClasses({ active })}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-          >
-            <Text className={choiceTextClasses({ active })}>{opt.label}</Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
 
 export default function TaskNew() {
   const { activeLocation, profile } = useAuth()
@@ -154,12 +133,12 @@ export default function TaskNew() {
 
         <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Assign to</Text>
         <View className="mb-5">
-          <Pills options={assigneeOptions} value={assigneeId} onChange={setAssigneeId} />
+          <ChoiceChips options={assigneeOptions} value={assigneeId} onChange={setAssigneeId} />
         </View>
 
         <Text className="text-[15px] font-medium text-un1t-text mb-1.5">Priority</Text>
         <View className="mb-5">
-          <Pills options={PRIORITIES} value={priority} onChange={setPriority} />
+          <ChoiceChips options={PRIORITIES} value={priority} onChange={setPriority} />
         </View>
 
         <View className="flex-row items-center justify-between mb-1">

@@ -207,13 +207,13 @@ describe('contactEmailFooter — says which path the send will take', () => {
     expect(contactEmailFooter({
       mailboxes: MAILBOXES_UNAVAILABLE, mailboxId: null, contactEmail: 'sarah@example.com', contactLocationId: STILL,
     })).toBe(UNAVAILABLE_SENDER_FOOTER)
-    expect(UNAVAILABLE_SENDER_FOOTER).toBe('Couldn’t load studio accounts — will send from the company address')
+    expect(UNAVAILABLE_SENDER_FOOTER).toBe('Couldn’t load studio accounts. This will send from the company address')
   })
 
   it('says the caller has no Mail access at this studio on a 403 — and still sends from the company address (MAIL-403.1)', () => {
     expect(resolveContactEmailSend({ mailboxes: MAILBOXES_FORBIDDEN, mailboxId: null, ...contact })).toEqual({ path: 'company', reason: 'forbidden' })
     expect(contactEmailFooter({ mailboxes: MAILBOXES_FORBIDDEN, mailboxId: null, ...contact })).toBe(NO_ACCESS_SENDER_FOOTER)
-    expect(NO_ACCESS_SENDER_FOOTER).toBe('You don’t have Mail access at this studio — will send from the company address')
+    expect(NO_ACCESS_SENDER_FOOTER).toBe('You don’t have Mail access at this studio. This will send from the company address')
   })
 
   it('footer and send agree on every input — the one claim this file exists to pin', () => {

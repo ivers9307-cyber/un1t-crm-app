@@ -16,19 +16,13 @@
 import { useWindowDimensions } from 'react-native'
 import {
   TABLET_BREAKPOINT_PT,
-  MASTER_PANE_WIDTH_PT,
   isTabletWidth,
 } from './tablet-breakpoint.js'
 
-export { TABLET_BREAKPOINT_PT, MASTER_PANE_WIDTH_PT }
+export { TABLET_BREAKPOINT_PT }
 
 /** @returns {boolean} */
 export function useIsTablet() {
   const { width } = useWindowDimensions()
   return isTabletWidth(width)
-}
-
-/** Convenience: 'phone' | 'tablet' for switch / memo keys. */
-export function useDeviceClass() {
-  return useIsTablet() ? 'tablet' : 'phone'
 }

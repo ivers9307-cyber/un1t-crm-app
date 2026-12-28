@@ -1,42 +1,31 @@
 #!/usr/bin/env node
-// APPLOOK.1: the staff app's look counter, the phone twin of check:look.
-// Counts old hand styling on the staff screens in mobile/ and fails when a
-// total rises above its ceiling in .mobile-look.json. Totals may only fall.
+// APPLOOK: the staff app's look check, the phone twin of check:look. Fails on
+// any old hand styling on the staff side of mobile/. The exceptions, each with
+// its reason, are EXEMPT in scripts/lib/mobile-look.mjs.
 //
-//   npm run check:mobile-look               check
-//   npm run check:mobile-look -- --write    lower the ceiling to today's counts
-//   npm run check:mobile-look -- --files    also list the files that hold any
+//   npm run check:mobile-look
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MOBILE_CATEGORIES, countMobileSources, isStaffMobileSource, risesAbove } from './lib/mobile-look.mjs'
+import { EXEMPT, MOBILE_CATEGORIES, findMobileLook, isStaffMobileSource } from './lib/mobile-look.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const CEILING = path.join(ROOT, '.mobile-look.json')
 
 const sources = {}
-for (const dir of ['mobile/app/(staff)', 'mobile/components']) {
+for (const dir of ['mobile/app', 'mobile/components', 'mobile/lib']) {
   for (const entry of fs.readdirSync(path.join(ROOT, dir), { recursive: true })) {
     const file = `${dir}/${entry.split(path.sep).join('/')}`
     if (isStaffMobileSource(file)) sources[file] = fs.readFileSync(path.join(ROOT, file), 'utf8')
   }
 }
-const { totals, files } = countMobileSources(sources)
-const ceiling = fs.existsSync(CEILING) ? JSON.parse(fs.readFileSync(CEILING, 'utf8')) : null
-const rises = risesAbove(totals, ceiling)
-const write = process.argv.includes('--write')
-
-if (process.argv.includes('--files')) {
-  for (const [f, c] of Object.entries(files)) console.log(`${Object.values(c).join('\t')}\t${f}`)
-}
-if (rises.length && !(write && !ceiling)) {
-  console.error('Old hand styling went up on the staff app:')
-  for (const { category, was, now } of rises) {
-    console.error(`  ${MOBILE_CATEGORIES[category].label}: ${was} -> ${now}. Use ${MOBILE_CATEGORIES[category].use}.`)
+const found = findMobileLook(sources)
+if (found.length) {
+  console.error('Old hand styling on the staff app:')
+  for (const f of found) {
+    const { label, use } = MOBILE_CATEGORIES[f.category]
+    console.error(`  ${f.file}:${f.line}  ${f.found}  (${label}). Use ${use}.`)
   }
-  console.error('See where: npm run check:mobile-look -- --files')
   process.exit(1)
 }
-if (write) fs.writeFileSync(CEILING, `${JSON.stringify(totals, null, 2)}\n`)
-console.log(`check:mobile-look OK: ${Object.entries(totals).map(([c, n]) => `${MOBILE_CATEGORIES[c].label} ${n}`).join(', ')}.`)
+console.log(`check:mobile-look OK: none in ${Object.keys(sources).length} files, ${EXEMPT.length} listed exceptions.`)

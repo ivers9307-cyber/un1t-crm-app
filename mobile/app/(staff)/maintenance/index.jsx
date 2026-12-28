@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { canMobile } from '../../../lib/permissions'
 import { getDueEquipment } from '../../../lib/maintenance-api'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 function DueRow({ item, today, onPress, first }) {
@@ -33,7 +34,7 @@ function DueRow({ item, today, onPress, first }) {
       detail={`${item.equipment_types?.name || 'Unknown type'}${item.zone ? ` · ${item.zone}` : ''}`}
       tags={(
         <Tag tone={overdue ? 'apricot' : 'mint'}>
-          {overdue ? `Overdue since ${item.next_due_on}` : `Due ${item.next_due_on}`}
+          {overdue ? `Overdue since ${dateOnlyLabel(item.next_due_on)}` : `Due ${dateOnlyLabel(item.next_due_on)}`}
         </Tag>
       )}
     />

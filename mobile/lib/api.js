@@ -105,7 +105,7 @@ export async function api(path, options = {}) {
     return {
       success: false,
       transport: true,
-      error: 'Network error: could not refresh your session — check your connection and try again',
+      error: 'Network error: could not refresh your session. Check your connection and try again',
     }
   }
 

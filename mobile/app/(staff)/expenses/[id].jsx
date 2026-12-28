@@ -41,7 +41,8 @@ import {
 // approved claim read `.bg` off undefined.
 import { expenseStatusBadge } from '../../../lib/expense-review'
 import AttachButton from '../../../components/invoices/AttachButton'
-import { choiceClasses, choiceTextClasses } from '../../../lib/ui-styles'
+import ChoiceChips from '../../../components/ChoiceChips'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 export default function ExpenseClaimDetailScreen() {
@@ -95,7 +96,7 @@ export default function ExpenseClaimDetailScreen() {
   async function doRevoke() {
     Alert.alert(
       'Revoke this claim?',
-      'You can edit and resubmit afterwards — this just pulls it back before the approver looks.',
+      'You can edit and resubmit afterwards. This just pulls it back before the approver looks.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Revoke', style: 'destructive', onPress: async () => {
@@ -232,7 +233,7 @@ export default function ExpenseClaimDetailScreen() {
                     <Text className="text-[15px] text-un1t-text">{EXPENSE_CATEGORY_LABELS[it.category]}</Text>
                   </View>
                   <Text className="text-[15px] text-un1t-subtle">
-                    {it.expense_date}{it.vendor ? ` · ${it.vendor}` : ''}
+                    {dateOnlyLabel(it.expense_date)}{it.vendor ? ` · ${it.vendor}` : ''}
                   </Text>
                   {it.description && (
                     <Text className="text-[15px] text-un1t-subtle mt-0.5" numberOfLines={2}>{it.description}</Text>
@@ -322,7 +323,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
   async function captureFromCamera() {
     setError(null)
     const perm = await ImagePicker.requestCameraPermissionsAsync()
-    if (perm.status !== 'granted') { setError('Camera permission denied — grant in Settings.'); return }
+    if (perm.status !== 'granted') { setError('Camera permission denied. Grant it in Settings.'); return }
     const r = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,
@@ -340,7 +341,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
   async function pickFromLibrary() {
     setError(null)
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (perm.status !== 'granted') { setError('Photo library permission denied — grant in Settings.'); return }
+    if (perm.status !== 'granted') { setError('Photo library permission denied. Grant it in Settings.'); return }
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,
@@ -436,20 +437,12 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
 
       {/* Category */}
       <Text className="text-[15px] font-medium text-un1t-text mb-1">Category</Text>
-      <View className="flex-row flex-wrap gap-2 mb-3">
-        {EXPENSE_CATEGORIES.map((c) => (
-          <Pressable
-            key={c}
-            onPress={() => setForm({ ...form, category: c })}
-            accessibilityRole="button"
-            accessibilityState={{ selected: form.category === c }}
-            className={choiceClasses({ active: form.category === c })}
-          >
-            <Text className={choiceTextClasses({ active: form.category === c })}>
-              {EXPENSE_CATEGORY_LABELS[c]}
-            </Text>
-          </Pressable>
-        ))}
+      <View className="mb-3">
+        <ChoiceChips
+          options={EXPENSE_CATEGORIES.map((c) => ({ key: c, label: EXPENSE_CATEGORY_LABELS[c] }))}
+          value={form.category}
+          onChange={(c) => setForm({ ...form, category: c })}
+        />
       </View>
 
       {/* Amount + VAT */}

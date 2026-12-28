@@ -11,15 +11,9 @@
 // read `.bg` off undefined.
 
 import { expenseClaimLifecycle } from 'shared/accountant-queue-lifecycle'
-import { colors } from './colors.js'
 
-// `tag` is the tone for the Tag part (components/ui/Tag).
-const TONE_STYLE = {
-  green: { color: colors.accent, bg: 'bg-tone-mint', tag: 'mint', text: 'text-tone-mint-ink' },
-  amber: { color: colors.tone.apricot.ink, bg: 'bg-tone-apricot', tag: 'apricot', text: 'text-tone-apricot-ink' },
-  red:   { color: colors.danger, bg: 'bg-tone-rose', tag: 'rose',   text: 'text-tone-rose-ink' },
-  slate: { color: colors.subtle, bg: 'bg-tone-neutral', tag: 'neutral', text: 'text-un1t-subtle' },
-}
+// Lifecycle tone -> the tone of the Tag part (components/ui/Tag).
+const TAG_TONE = { green: 'mint', amber: 'apricot', red: 'rose', slate: 'neutral' }
 
 const KEY_ICON = {
   draft: 'create-outline',
@@ -35,7 +29,7 @@ const KEY_ICON = {
 }
 
 /**
- * Badge for an expense claim: { key, label, icon, color, bg, text, detail }.
+ * Badge for an expense claim: { key, label, icon, tag, detail }.
  * Uses the server's `lifecycle`; a payload without one (older server)
  * falls back to the status-only derivation, which never over-claims.
  */
@@ -43,12 +37,11 @@ export function expenseStatusBadge(claim) {
   const lc = claim?.lifecycle && claim.lifecycle.label
     ? claim.lifecycle
     : expenseClaimLifecycle({ status: claim?.status, xero_synced_at: claim?.xero_synced_at })
-  const style = TONE_STYLE[lc.tone] || TONE_STYLE.slate
   return {
     key: lc.key,
     label: lc.label,
     icon: KEY_ICON[lc.key] || 'checkmark-circle-outline',
     detail: lc.detail || null,
-    ...style,
+    tag: TAG_TONE[lc.tone] || TAG_TONE.slate,
   }
 }

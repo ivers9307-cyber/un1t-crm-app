@@ -23,6 +23,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { tasksAccessState } from '../../../lib/tasks-access'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import TasksUnavailable, { TasksPending } from '../../../components/TasksUnavailable'
+import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { colors } from '../../../lib/colors'
 
 export default function TaskDetail() {
@@ -148,7 +149,7 @@ export default function TaskDetail() {
             <View className="flex-row items-center mb-2">
               <Ionicons name="calendar-outline" size={20} color={colors.subtle} />
               <Text className="text-base text-un1t-text ml-2 flex-1">
-                Due {task.due_date}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
+                Due {dateOnlyLabel(task.due_date)}{task.due_time ? ` · ${String(task.due_time).slice(0,5)}` : ''}
               </Text>
             </View>
           )}

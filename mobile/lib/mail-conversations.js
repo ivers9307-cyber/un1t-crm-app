@@ -89,12 +89,12 @@ export const TICKET_VIEW_TABS = Object.freeze([
   {
     id: 'inbox', label: 'Inbox', wire: null,
     emptyTitle: 'Inbox zero',
-    emptyBody: 'Nothing here — new mail lands in this list as it arrives.',
+    emptyBody: 'Nothing here. New mail lands in this list as it arrives.',
   },
   {
     id: 'needs_reply', label: 'Needs reply', wire: 'needs_reply',
     emptyTitle: 'Nobody is waiting on us',
-    emptyBody: 'Every conversation has been answered — the ball is with the member.',
+    emptyBody: 'Every conversation has been answered. The ball is with the member.',
   },
   {
     // MAIL-SENT.1 — the traditional split: outbound-only threads live here
@@ -106,7 +106,7 @@ export const TICKET_VIEW_TABS = Object.freeze([
   {
     id: 'archived', label: 'Archived', wire: 'archived',
     emptyTitle: 'Nothing archived yet',
-    emptyBody: 'Archive a conversation when it is dealt with — a new reply from the member brings it back.',
+    emptyBody: 'Archive a conversation when it is dealt with. A new reply from the member brings it back.',
   },
   {
     // MAIL-SPAM.1 — the quarantine, and the phone's first sight of it. Rows
@@ -130,7 +130,7 @@ export const DEFAULT_TICKET_VIEW = 'inbox'
 export const NO_MAILBOX_EMPTY = Object.freeze({
   title: 'No email accounts here',
   body: 'Either this studio has no inbound email address set up yet, or you have not been '
-    + 'given access to one. Access is granted per account — an owner can add an address or '
+    + 'given access to one. Access is granted per account. An owner can add an address or '
     + 'grant you access to an existing one.',
 })
 
@@ -384,7 +384,7 @@ export function conversationReplyAudienceMeta(conversation, replyRecipients) {
   if (replyRecipients?.over_cap) {
     return {
       disabled: true,
-      text: `This thread has ${to.length} recipients — too many for one reply. Remove some on the web before replying.`,
+      text: `This thread has ${to.length} recipients, too many for one reply. Remove some on the web before replying.`,
     }
   }
 
@@ -448,7 +448,7 @@ export function conversationReplyPlaceholder(conversation, replyRecipients) {
   // Checked first, exactly like conversationReplyAudienceMeta and web's `canReply`:
   // a conversation with no requester address cannot be replied to at all, whatever
   // reply_recipients says.
-  if (!conversation?.requester_email) return 'No requester address — add an internal note instead'
+  if (!conversation?.requester_email) return 'No requester address. Add an internal note instead'
 
   const to = conversationReplyAudience(conversation, replyRecipients)
   if (to.length === 0) return 'Reply…'
@@ -483,7 +483,7 @@ export function conversationThreadAudienceLines(conversation, replyRecipients) {
   const requester = conversation?.requester_email || ''
 
   if (replyRecipients?.empty) {
-    return { primary: 'Nobody is left on this thread — every recipient was removed.', opener: null }
+    return { primary: 'Nobody is left on this thread. Every recipient was removed.', opener: null }
   }
 
   const people = (Array.isArray(replyRecipients?.to) ? replyRecipients.to : []).filter(Boolean)
@@ -529,7 +529,7 @@ export function conversationThreadAudienceLines(conversation, replyRecipients) {
 // Split into `cls`/`text` like TICKET_STATUS_META: RN does not inherit text
 // colour through a View.
 const BOUNCE_ADVICE = Object.freeze({
-  hard: 'That address does not exist or refused the message outright — check it with them before replying again.',
+  hard: 'That address does not exist or refused the message outright. Check it with them before replying again.',
   soft: 'The address exists but could not take it right now (mailbox full, message too big, or their server was down). Worth trying again later.',
   transient: 'Their mail server rejected it. The reason from the provider is below.',
 })
@@ -563,7 +563,7 @@ export function conversationDeliveryMeta(message) {
       status,
       tone: 'alarm',
       label: 'Not delivered',
-      headline: 'Not delivered — the member never got this reply',
+      headline: 'Not delivered. The member never got this reply',
       advice: BOUNCE_ADVICE[message.delivery_bounce_type] || BOUNCE_ADVICE.transient,
       detail,
       cls: 'bg-tone-rose border-tone-rose',
@@ -579,7 +579,7 @@ export function conversationDeliveryMeta(message) {
       tone: 'warn',
       label: 'Marked as spam',
       headline: 'Marked as spam by the recipient',
-      advice: 'It reached them, but they reported it. Further email to this address is likely to be filtered — reach them another way.',
+      advice: 'It reached them, but they reported it. Further email to this address is likely to be filtered. Reach them another way.',
       detail,
       cls: 'bg-tone-apricot border-tone-apricot',
       text: 'text-tone-apricot-ink',
@@ -615,7 +615,7 @@ export function conversationDeliveryMeta(message) {
       status: null,
       tone: 'quiet',
       label: 'Not tracked',
-      detail: 'The CRM did not send this — it was read out of the mailbox’s Sent folder, so there is no delivery information for it and none can arrive.',
+      detail: 'The CRM did not send this. It was read out of the mailbox’s Sent folder, so there is no delivery information for it and none can arrive.',
     }
   }
 
@@ -786,10 +786,10 @@ export function formatAttachmentSize(value) {
  */
 export function conversationAttachmentSkippedLabel(reason) {
   switch (reason) {
-    case 'quota': return 'Not stored — mailbox was full'
-    case 'too_large': return 'Not stored — over the size limit'
-    case 'too_many': return 'Not stored — too many files on one email'
-    case 'rehost_failed': return 'Not stored — upload failed'
+    case 'quota': return 'Not stored: mailbox was full'
+    case 'too_large': return 'Not stored: over the size limit'
+    case 'too_many': return 'Not stored: too many files on one email'
+    case 'rehost_failed': return 'Not stored: upload failed'
     case 'pruned': return 'Removed to free space'
     default: return 'Not stored'
   }

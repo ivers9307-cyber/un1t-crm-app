@@ -21,9 +21,11 @@ export default function StaffStackHeader({ back, options, route, navigation, com
   const insets = useSafeAreaInsets()
   const top = useTopInset()
   const sheet = isSheet({ navigation, route, options })
+  // Always a way back: a page opened from a notification has nothing under it,
+  // and BackHeaderLeft then goes Home.
   const left = options.headerLeft
     ? options.headerLeft({ canGoBack: Boolean(back), tintColor: colors.accent })
-    : back ? <BackHeaderLeft label={options.headerBackTitle || 'Back'} /> : null
+    : <BackHeaderLeft label={(back && options.headerBackTitle) || 'Back'} />
   const right = options.headerRight?.({ canGoBack: Boolean(back), tintColor: colors.accent }) ?? null
   const title = typeof options.headerTitle === 'string' ? options.headerTitle : options.title
 

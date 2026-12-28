@@ -167,7 +167,7 @@ export default function ApprovalsInbox() {
       return
     }
     const warn = res.warning || (Array.isArray(res.warnings) && res.warnings.length ? res.warnings.join('\n') : null)
-    if (warn) Alert.alert('Approved — note', warn)
+    if (warn) Alert.alert('Approved, with a note', warn)
     load()
   }
 

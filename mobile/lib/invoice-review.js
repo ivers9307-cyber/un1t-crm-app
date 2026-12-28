@@ -12,15 +12,9 @@
 import { contractorInvoiceLifecycle } from 'shared/contractor-invoice-review'
 import { DEFAULT_TZ } from 'shared/zoned-time'
 import { studioDateLabel } from './studio-zone'
-import { colors } from './colors.js'
 
-// `tag` is the tone for the Tag part (components/ui/Tag).
-const TONE_STYLE = {
-  green: { tint: colors.accent, bg: 'bg-tone-mint', tag: 'mint', text: 'text-tone-mint-ink' },
-  amber: { tint: colors.tone.apricot.ink, bg: 'bg-tone-apricot', tag: 'apricot', text: 'text-tone-apricot-ink' },
-  red:   { tint: colors.danger, bg: 'bg-tone-rose', tag: 'rose',   text: 'text-tone-rose-ink' },
-  slate: { tint: colors.subtle, bg: 'bg-tone-neutral', tag: 'neutral', text: 'text-un1t-subtle' },
-}
+// Lifecycle tone -> the tone of the Tag part (components/ui/Tag).
+const TAG_TONE = { green: 'mint', amber: 'apricot', red: 'rose', slate: 'neutral' }
 
 const KEY_ICON = {
   submitted: 'time-outline',
@@ -34,7 +28,7 @@ const KEY_ICON = {
 }
 
 /**
- * Badge for an invoice row: { label, icon, tint, bg, text }.
+ * Badge for an invoice row: { label, icon, tag }.
  * Uses the server's `lifecycle`; a payload without one (older server)
  * falls back to the invoice-only derivation, which never over-claims.
  */
@@ -42,11 +36,10 @@ export function invoiceStatusBadge(inv) {
   const lc = inv?.lifecycle && inv.lifecycle.label
     ? inv.lifecycle
     : contractorInvoiceLifecycle({ status: inv?.status, xero_synced_at: inv?.xero_synced_at })
-  const style = TONE_STYLE[lc.tone] || TONE_STYLE.slate
   return {
     label: lc.label,
     icon: KEY_ICON[lc.key] || 'checkmark-circle-outline',
-    ...style,
+    tag: TAG_TONE[lc.tone] || TAG_TONE.slate,
   }
 }
 
@@ -113,7 +106,7 @@ export function reviewComparisonView(data, zone = DEFAULT_TZ) {
       : 'Roster vs invoice',
     rows: figureRows(primary),
     invoiced: euro(data.invoice_amount),
-    verdict: { summary: primary.summary, tone, ...TONE_STYLE[tone] },
+    verdict: { summary: primary.summary, tone, tag: TAG_TONE[tone] },
     note: rc.snapshot_missing
       ? 'Approved before snapshots were saved, so this is the current roster.'
       : null,

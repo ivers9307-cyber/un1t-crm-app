@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest'
 import {
   plugStateLabel, plugTone, isQueued, toggleResultText, errorText, plugDisplayName,
   groupTone, groupReasonLine, lightStateLabel, memberPowerText, overrideUntilLabel,
-  PLUG_FRESH_MS, PLUG_STALE_MS, PLUG_TONE_TEXT, PLUG_TONE_DOT, HOLDS_TEXT,
+  PLUG_FRESH_MS, PLUG_STALE_MS, PLUG_TONE_TEXT, HOLDS_TEXT,
 } from './shelly'
 
 const NOW = Date.parse('2026-08-23T12:00:00.000Z')
@@ -146,7 +146,7 @@ describe('plugTone — freshness windows', () => {
 
   it('past the stale window with a known-good connection is red', () => {
     expect(plugTone(online(PLUG_STALE_MS + 1), true, NOW)).toEqual({
-      tone: 'red', label: 'Stale — check the Shelly connection', reason: 'stale',
+      tone: 'red', label: 'Stale. Check the Shelly connection', reason: 'stale',
     })
     expect(plugTone(online(60 * 60_000), true, NOW).tone).toBe('red')
   })
@@ -172,10 +172,9 @@ describe('plugTone — freshness windows', () => {
     expect(plugTone(justNow, true).tone).toBe('green')
   })
 
-  it('every tone a verdict can carry has a text class and a dot colour', () => {
+  it('every tone a verdict can carry has a text class', () => {
     for (const tone of ['grey', 'green', 'amber', 'red']) {
       expect(PLUG_TONE_TEXT[tone]).toBeTruthy()
-      expect(PLUG_TONE_DOT[tone]).toBeTruthy()
     }
   })
 })
@@ -221,9 +220,9 @@ describe('toggleResultText', () => {
   })
 
   it('falls back to our copy per code', () => {
-    expect(toggleResultText({ pending: true, code: 'key_rejected' })).toMatch(/re-paste the Shelly key on the web CRM/)
+    expect(toggleResultText({ pending: true, code: 'key_rejected' })).toMatch(/Re-paste the Shelly key on the web CRM/)
     expect(toggleResultText({ pending: true, code: 'rate_limited' })).toMatch(/Shelly is busy right now/)
-    expect(toggleResultText({ pending: true, code: 'bad_host' })).toMatch(/fix the Shelly server on the web CRM/)
+    expect(toggleResultText({ pending: true, code: 'bad_host' })).toMatch(/Fix the Shelly server on the web CRM/)
     expect(toggleResultText({ pending: true, code: 'pending' })).toMatch(/back online/)
   })
 

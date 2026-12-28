@@ -96,7 +96,7 @@ export default function Login() {
     const result = await verifyCode(email.trim(), otp)
     setSubmitting(false)
     if (!result.success) {
-      setError("That code didn't work — check it and try again.")
+      setError("That code didn't work. Check it and try again.")
       return
     }
     // "/" hands the launch to the identity resolver (app/index.jsx), which
@@ -123,7 +123,7 @@ export default function Login() {
     setPairError(null)
     const t = pairToken.trim()
     if (t.length < 16) {
-      setPairError("That token doesn't look right — paste the full token from /admin/studio-devices.")
+      setPairError("That token doesn't look right. Paste the full token from /admin/studio-devices.")
       return
     }
     try {

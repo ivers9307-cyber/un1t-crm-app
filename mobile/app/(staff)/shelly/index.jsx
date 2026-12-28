@@ -547,7 +547,7 @@ export default function ShellyScreen() {
       await load(() => true)
     } catch {
       // Human copy, not the exception — see the load() catch above.
-      setNote(device.id, { tone: 'error', text: 'That did not work — try again' })
+      setNote(device.id, { tone: 'error', text: 'That did not work. Try again' })
     } finally {
       setBusyIds((prev) => withId(prev, device.id, false))
     }
@@ -574,7 +574,7 @@ export default function ShellyScreen() {
       setNote(key, { tone: out.tone, text: out.text })
       await load(() => true)
     } catch {
-      setNote(key, { tone: 'error', text: 'That did not work — try again' })
+      setNote(key, { tone: 'error', text: 'That did not work. Try again' })
     } finally {
       setBusyGroupIds((prev) => withId(prev, group.id, false))
     }
@@ -599,7 +599,7 @@ export default function ShellyScreen() {
       setNote(key, { tone: out.tone, text: out.text })
       await load(() => true)
     } catch {
-      setNote(key, { tone: 'error', text: 'That did not work — try again' })
+      setNote(key, { tone: 'error', text: 'That did not work. Try again' })
     } finally {
       setBusyGroupIds((prev) => withId(prev, group.id, false))
     }
