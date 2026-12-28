@@ -1,5 +1,6 @@
 // VISIT-ORIGIN.1 — where a public-site visitor came from, without a
-// tracking cookie.
+// tracking cookie. (FIRSTLINK.1 below adds one first-party cookie, only
+// after marketing consent.)
 //
 // Ad clicks are attributed from URL params (utm_* + fbclid, ADS-REPORT.2 /
 // METADATASET.1). Everyone else — the website's own pages, Google, the
@@ -45,6 +46,81 @@ function storedVisitAttribution() {
   } catch { return {} }
 }
 
+// FIRSTLINK.1 — the first ad link, kept for 30 days in a first-party cookie,
+// ONLY for a visitor who accepted marketing cookies. The tab memory above is
+// gone when the tab closes, so someone who taps an ad on Monday and buys on
+// Thursday was stored with no source at all. The cookie is written once (the
+// first link is never replaced), fills in only a visit that has no ad
+// parameters of its own, and is deleted when marketing consent is refused or
+// withdrawn. It holds the link's tags and Meta ad id, never `fbclid` (a click
+// id is tied to its click; Meta's own cookie carries that) and nothing about
+// the person.
+export const FIRST_LINK_COOKIE = 'un1t_first_link'
+export const FIRST_LINK_DAYS = 30
+// The banner's own cookie (CookieConsent.jsx) and how long its answer lasts.
+export const CONSENT_COOKIE = 'un1t_cookie_consent_v1'
+export const CONSENT_DAYS = 180
+const DAY_MS = 24 * 60 * 60 * 1000
+const FIRST_LINK_KEYS = AD_KEYS.filter((k) => k !== 'fbclid')
+
+function cookieJson(cookieString, name) {
+  try {
+    for (const part of String(cookieString || '').slice(0, 20000).split(';')) {
+      const eq = part.indexOf('=')
+      if (eq !== -1 && part.slice(0, eq).trim() === name) return JSON.parse(decodeURIComponent(part.slice(eq + 1)))
+    }
+  } catch { /* a cookie that does not parse is no cookie */ }
+  return null
+}
+
+/** True when the banner's cookie says marketing cookies were accepted and the answer has not expired. */
+export function marketingConsentGiven(cookieString, now = Date.now()) {
+  const c = cookieJson(cookieString, CONSENT_COOKIE)
+  if (!c || typeof c !== 'object' || c.marketing !== true) return false
+  const ts = Number(c.ts)
+  return Number.isFinite(ts) && now - ts >= 0 && now - ts < CONSENT_DAYS * DAY_MS
+}
+
+/** The first link the cookie holds, cleaned, or {} when there is none or it is past 30 days. */
+export function readFirstLink(cookieString, now = Date.now()) {
+  const c = cookieJson(cookieString, FIRST_LINK_COOKIE)
+  if (!c || typeof c !== 'object') return {}
+  const ts = Number(c.ts)
+  if (!Number.isFinite(ts) || now - ts < 0 || now - ts >= FIRST_LINK_DAYS * DAY_MS) return {}
+  const out = cleanAdParams(c)
+  delete out.fbclid
+  return out
+}
+
+/**
+ * Browser: keep this visit's ad link as the first link, when marketing
+ * cookies were accepted, the visit has one, and none is held yet. Called on
+ * every page load and again when the banner is accepted (a new visitor's
+ * consent comes after the page has loaded). Never throws.
+ */
+export function rememberFirstLink(now = Date.now()) {
+  try {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false
+    if (!marketingConsentGiven(document.cookie, now)) return false
+    if (Object.keys(readFirstLink(document.cookie, now)).length) return false
+    const visit = storedVisitAttribution()
+    const link = {}
+    for (const k of FIRST_LINK_KEYS) if (visit[k]) link[k] = visit[k]
+    if (!Object.keys(link).length) return false
+    const secure = window.location?.protocol === 'https:' ? ';Secure' : ''
+    document.cookie = `${FIRST_LINK_COOKIE}=${encodeURIComponent(JSON.stringify({ ...link, ts: now }))};path=/;max-age=${FIRST_LINK_DAYS * 24 * 60 * 60};SameSite=Lax${secure}`
+    return true
+  } catch { return false }
+}
+
+/** Browser: delete the first-link cookie (marketing consent refused or withdrawn). Never throws. */
+export function forgetFirstLink() {
+  try {
+    if (typeof document === 'undefined') return
+    document.cookie = `${FIRST_LINK_COOKIE}=;path=/;max-age=0;SameSite=Lax`
+  } catch { /* nothing to delete */ }
+}
+
 /**
  * Browser: the ad parameters for a submission, first touch first. `current` is
  * what this page load's URL carried (readAttributionFromUrl); each value the
@@ -61,7 +137,18 @@ export function firstTouchAttribution(current) {
   if (Object.keys(merged).length > Object.keys(stored).length) {
     try { window.sessionStorage.setItem(VISIT_ATTRIBUTION_KEY, JSON.stringify(merged)) } catch { /* storage unavailable */ }
   }
-  return { ...(current && typeof current === 'object' ? current : {}), ...merged }
+  // FIRSTLINK.1 — a visit with no ad parameters of its own takes the first
+  // link remembered from an earlier visit (consent-gated); a visit that has
+  // its own offers it as the first link when none is held.
+  let earlier = {}
+  if (!Object.keys(merged).length) {
+    try {
+      if (marketingConsentGiven(document.cookie)) earlier = readFirstLink(document.cookie)
+    } catch { /* no cookies here */ }
+  } else {
+    rememberFirstLink()
+  }
+  return { ...(current && typeof current === 'object' ? current : {}), ...merged, ...earlier }
 }
 
 const MAX_REFERRER = 300

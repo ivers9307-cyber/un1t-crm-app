@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { rememberVisitOrigin, readVisitOrigin, sanitiseVisitOrigin, visitOriginLabel, VISIT_ORIGIN_KEY, VISIT_ATTRIBUTION_KEY, firstTouchAttribution } from './visit-origin'
+import { readFileSync } from 'node:fs'
+import { rememberVisitOrigin, readVisitOrigin, sanitiseVisitOrigin, visitOriginLabel, VISIT_ORIGIN_KEY, VISIT_ATTRIBUTION_KEY, firstTouchAttribution, marketingConsentGiven, readFirstLink, rememberFirstLink, forgetFirstLink, FIRST_LINK_COOKIE, CONSENT_COOKIE } from './visit-origin'
 
 describe('sanitiseVisitOrigin (VISIT-ORIGIN.1)', () => {
   it('keeps origin + path of an http(s) referrer and drops its query and fragment', () => {
@@ -148,5 +149,130 @@ describe('firstTouchAttribution', () => {
     go('/trial', '?studio=hatch')
     rememberVisitOrigin()
     expect(firstTouchAttribution({})).toEqual({ utm_campaign: 'hatch-reset', fbclid: 'ABC', meta_ad_id: '120' })
+  })
+})
+
+// FIRSTLINK.1 — the first ad link, for 30 days, only after marketing consent.
+describe('FIRSTLINK.1 — the 30-day first-link cookie', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const NOW = Date.UTC(2027, 0, 10)
+  const store = new Map()
+  // A document whose `cookie` behaves like a browser's: assigning sets or
+  // (max-age=0) deletes one cookie; reading lists them all.
+  const jar = new Map()
+  const fakeDocument = () => ({
+    referrer: '',
+    get cookie() { return [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
+    set cookie(line) {
+      const [pair, ...attrs] = String(line).split(';')
+      const eq = pair.indexOf('=')
+      const name = pair.slice(0, eq)
+      if (attrs.some((a) => a.trim() === 'max-age=0')) jar.delete(name)
+      else jar.set(name, pair.slice(eq + 1))
+    },
+  })
+  const consent = (c) => jar.set(CONSENT_COOKIE, encodeURIComponent(JSON.stringify(c)))
+  const cookieOf = (obj) => `${FIRST_LINK_COOKIE}=${encodeURIComponent(JSON.stringify(obj))}`
+  beforeEach(() => {
+    store.clear()
+    jar.clear()
+    globalThis.window = {
+      location: { pathname: '/trial', search: '', protocol: 'https:' },
+      sessionStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, v) } },
+    }
+    globalThis.document = fakeDocument()
+  })
+  const newTab = () => store.clear()
+  const tiktok = { utm_source: 'tiktok', utm_medium: 'paid_social', utm_campaign: 'stillorgan-14-day-reset', utm_content: 'NoPlan' }
+
+  it('reads marketing consent from the banner cookie, and only while it lasts', () => {
+    const c = (o) => `a=1; ${CONSENT_COOKIE}=${encodeURIComponent(JSON.stringify(o))}; b=2`
+    expect(marketingConsentGiven(c({ marketing: true, ts: NOW - DAY }), NOW)).toBe(true)
+    expect(marketingConsentGiven(c({ marketing: false, ts: NOW - DAY }), NOW)).toBe(false)
+    expect(marketingConsentGiven(c({ marketing: 'true', ts: NOW - DAY }), NOW)).toBe(false)
+    expect(marketingConsentGiven(c({ marketing: true, ts: NOW - 181 * DAY }), NOW)).toBe(false)
+    expect(marketingConsentGiven(c({ marketing: true }), NOW)).toBe(false)
+    expect(marketingConsentGiven(c({ marketing: true, ts: NOW + DAY }), NOW)).toBe(false)
+    expect(marketingConsentGiven(`${CONSENT_COOKIE}=not-json`, NOW)).toBe(false)
+    expect(marketingConsentGiven('', NOW)).toBe(false)
+    expect(marketingConsentGiven(undefined, NOW)).toBe(false)
+  })
+
+  it('reads the first link for 30 days, cleaned, and never a click id', () => {
+    expect(readFirstLink(cookieOf({ ...tiktok, ts: NOW - 29 * DAY }), NOW)).toEqual(tiktok)
+    expect(readFirstLink(cookieOf({ ...tiktok, ts: NOW - 30 * DAY }), NOW)).toEqual({})
+    expect(readFirstLink(cookieOf({ ...tiktok }), NOW)).toEqual({})
+    expect(readFirstLink(cookieOf({ utm_source: 'tiktok', fbclid: 'abc', email: 'x@y.z', utm_content: '{{ad.name}}', ts: NOW }), NOW)).toEqual({ utm_source: 'tiktok' })
+    expect(readFirstLink(`${FIRST_LINK_COOKIE}=%7Bbroken`, NOW)).toEqual({})
+    expect(readFirstLink('', NOW)).toEqual({})
+  })
+
+  it('a consenting visitor who taps an ad and returns in a new tab days later is stored with that ad', () => {
+    consent({ marketing: true, ts: Date.now() })
+    firstTouchAttribution({ ...tiktok, fbclid: 'click-1' })
+    const kept = readFirstLink(document.cookie)
+    expect(kept).toEqual(tiktok) // the click id is not kept
+    newTab()
+    expect(firstTouchAttribution({})).toEqual(tiktok)
+  })
+
+  it('without marketing consent nothing is written and nothing is read', () => {
+    firstTouchAttribution(tiktok)
+    expect(jar.has(FIRST_LINK_COOKIE)).toBe(false)
+    consent({ marketing: false, ts: Date.now() })
+    firstTouchAttribution(tiktok)
+    expect(jar.has(FIRST_LINK_COOKIE)).toBe(false)
+    // A cookie left from before consent was withdrawn is not used either.
+    jar.set(FIRST_LINK_COOKIE, encodeURIComponent(JSON.stringify({ ...tiktok, ts: Date.now() })))
+    newTab()
+    expect(firstTouchAttribution({})).toEqual({})
+  })
+
+  it('accepting the banner after the page loaded keeps the link the visit arrived on', () => {
+    firstTouchAttribution(tiktok) // page load: no consent yet
+    expect(jar.has(FIRST_LINK_COOKIE)).toBe(false)
+    consent({ marketing: true, ts: Date.now() })
+    expect(rememberFirstLink()).toBe(true)
+    expect(readFirstLink(document.cookie)).toEqual(tiktok)
+  })
+
+  it('the first link is never replaced, and a visit with its own link keeps its own', () => {
+    consent({ marketing: true, ts: Date.now() })
+    firstTouchAttribution(tiktok)
+    newTab()
+    const meta = { utm_source: 'ig', utm_campaign: 'META_Trial_39_3km', meta_ad_id: '120251' }
+    expect(firstTouchAttribution(meta)).toEqual(meta) // this visit's own link, unmixed
+    expect(readFirstLink(document.cookie)).toEqual(tiktok) // still the first
+    expect(rememberFirstLink()).toBe(false)
+  })
+
+  it('a visit with no link at all writes nothing', () => {
+    consent({ marketing: true, ts: Date.now() })
+    expect(firstTouchAttribution({})).toEqual({})
+    expect(rememberFirstLink()).toBe(false)
+    expect(jar.has(FIRST_LINK_COOKIE)).toBe(false)
+  })
+
+  it('forgetting deletes the cookie, and nothing here throws without a browser', () => {
+    consent({ marketing: true, ts: Date.now() })
+    firstTouchAttribution(tiktok)
+    forgetFirstLink()
+    expect(jar.has(FIRST_LINK_COOKIE)).toBe(false)
+    newTab()
+    globalThis.document = undefined
+    expect(() => forgetFirstLink()).not.toThrow()
+    expect(rememberFirstLink()).toBe(false)
+    expect(firstTouchAttribution({})).toEqual({})
+  })
+
+  it('the banner uses the same consent cookie, keeps the link on accept and deletes it on refusal', () => {
+    const banner = readFileSync(new URL('../components/CookieConsent.jsx', import.meta.url), 'utf8')
+    expect(banner).toContain(`const STORAGE_KEY = '${CONSENT_COOKIE}'`)
+    expect(banner).toContain('const EXPIRY_DAYS = 180')
+    expect(banner).toMatch(/if \(c\.marketing\) rememberFirstLink\(\)\n\s+else forgetFirstLink\(\)/)
+    expect(banner).toMatch(/saveConsent\(c\)\n\s+forgetFirstLink\(\)/)
+    const notice = readFileSync(new URL('../app/privacy/members/page.js', import.meta.url), 'utf8')
+    expect(notice).toContain(FIRST_LINK_COOKIE)
+    expect(notice).toContain('30 days')
   })
 })

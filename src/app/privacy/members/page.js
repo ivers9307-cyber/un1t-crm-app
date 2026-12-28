@@ -205,6 +205,14 @@ function PlatformMemberPrivacyPolicy() {
             <li><strong>Marketing</strong> — for example Meta, Google and TikTok pixels, used for advertising.</li>
           </ul>
           <p>
+            If you accept marketing cookies, we also set one cookie of our own
+            (<code>un1t_first_link</code>) that remembers, for 30 days, which
+            advert or link first brought you to our website, so that we can tell
+            which advertising led to a later purchase. It holds the link&apos;s
+            campaign tags only, nothing that identifies you, and it is deleted if
+            you refuse or withdraw marketing cookies.
+          </p>
+          <p>
             Non-essential cookies are only set with your consent, which you give
             through our cookie banner. You can change or withdraw consent at any
             time through the banner settings or your browser controls.
