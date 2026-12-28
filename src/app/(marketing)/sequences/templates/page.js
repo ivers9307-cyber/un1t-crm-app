@@ -1,4 +1,4 @@
-// /automations/templates — the Automation recipes gallery.
+// /sequences/templates — the Automation recipes gallery.
 //
 // Operator-facing browse-and-install surface for the pre-built
 // sequence recipes in src/lib/sequence-templates.js. Server-
@@ -32,7 +32,7 @@ export const dynamic = 'force-dynamic'
 
 // Pretty-print the snake_case trigger_type values used internally
 // into something readable. Mirrors the labels in
-// /automations/page.js (AutomationsFlowList) — keep these in sync when new
+// /sequences/page.js (AutomationsFlowList) — keep these in sync when new
 // triggers are added.
 const triggerLabels = {
   manual: 'Manually enrolled',
@@ -99,12 +99,12 @@ export default async function AutomationRecipesGallery() {
 
   return (
     <div className="max-w-7xl px-4 pb-8 md:px-8">
-      <Link href="/automations" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm`}>
-        <ArrowLeft size={16} aria-hidden="true" /> Back to automations
+      <Link href="/sequences" className={`${TEXT_LINK} mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm`}>
+        <ArrowLeft size={16} aria-hidden="true" /> Back to sequences
       </Link>
       <PageHeader
-        title="Automation recipes"
-        context="Ready-made automations to start from. Install one as a draft, then change its trigger, steps, words and timing like any other."
+        title="Sequence recipes"
+        context="Ready-made sequences to start from. Install one as a draft, then change its trigger, steps, words and timing like any other."
       />
 
       <div className="space-y-8">

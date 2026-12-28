@@ -1,4 +1,4 @@
-// C123 GATES-4 (b) — the Clone button on the /automations flow list showed to
+// C123 GATES-4 (b) — the Clone button on the /sequences flow list showed to
 // every flow builder (email OR whatsapp), but POST /api/sequences/[id]/clone
 // needs `email` (at some studio, membership of the source's studio, then
 // `email` there), so a WhatsApp-only builder saw a button that always 403'd.

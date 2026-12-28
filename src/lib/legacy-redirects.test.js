@@ -71,6 +71,9 @@ const DELETED_STUB_SOURCES = [
   // studio-devices/webhook-dead-letter/fleet — each now have their own
   // persistent nav home per Task 2, so the hub page is dead weight).
   '/admin',
+  // OPSAUTO.1 — moved, not deleted: the message flows went to /sequences.
+  '/automations/templates',
+  '/automations/:id([0-9a-fA-F]{8}-[0-9a-fA-F-]{27})',
 ]
 
 describe('legacy-redirects', () => {

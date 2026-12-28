@@ -395,7 +395,7 @@ export async function enrolContacts({
   const enrolledCount = (inserted || []).length
 
   // SEQCOUNTERS.1 — no counter bump: the enrolled-counter RPC this used to
-  // call never existed. /automations counts sequence_enrollments rows instead.
+  // call never existed. /sequences counts sequence_enrollments rows instead.
 
   // `skipped` counts everything we declined to enrol, including rows the
   // index rejected on conflict (toInsert.length - enrolledCount), which the

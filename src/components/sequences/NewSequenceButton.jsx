@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { Button, useToast } from '@/components/ui'
 
-export default function NewSequenceButton({ label = 'New automation' }) {
+export default function NewSequenceButton({ label = 'New sequence' }) {
   const router = useRouter()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -25,14 +25,14 @@ export default function NewSequenceButton({ label = 'New automation' }) {
       })
       const j = await r.json()
       if (j.success && j.sequence?.id) {
-        router.push(`/automations/${j.sequence.id}`)
+        router.push(`/sequences/${j.sequence.id}`)
       } else {
         setBusy(false)
-        toast.error(j.error || 'Could not create the automation.')
+        toast.error(j.error || 'Could not create the sequence.')
       }
     } catch {
       setBusy(false)
-      toast.error('Network error creating the automation.')
+      toast.error('Network error creating the sequence.')
     }
   }
 

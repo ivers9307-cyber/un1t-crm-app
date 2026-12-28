@@ -1,7 +1,7 @@
 // SEQCOUNTERS.1 — the "N enrolled" chip read email_sequences.total_enrolled,
 // a counter nothing maintained. It now shows enrolled_count, counted by the
 // page from sequence_enrollments. A failed list read says so instead of
-// "No automations yet". Fictional values only.
+// "No sequences yet". Fictional values only.
 import { describe, it, expect, vi } from 'vitest'
 import { renderToStaticMarkup as toMarkup } from 'react-dom/server'
 import { ToastProvider } from '@/components/ui'
@@ -31,10 +31,10 @@ describe('AutomationsFlowList (SEQCOUNTERS.1)', () => {
     expect(html).not.toMatch(/\d+ enrolled/)
   })
 
-  it('a failed read: a notice, never "No automations yet"', () => {
+  it('a failed read: a notice, never "No sequences yet"', () => {
     const html = renderToStaticMarkup(<AutomationsFlowList sequences={[]} loadFailed />)
-    expect(html).toMatch(/Couldn(?:'|&#x27;)t load your automations\. Reload to try again\./)
-    expect(html).not.toContain('No automations yet')
+    expect(html).toMatch(/Couldn(?:'|&#x27;)t load your sequences\. Reload to try again\./)
+    expect(html).not.toContain('No sequences yet')
   })
 })
 

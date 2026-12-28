@@ -46,7 +46,7 @@ export default function DraftBanner({ sequenceId, isDraft, isPublished, writeSte
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-[1_1_300px] space-y-1">
           {isPublished
-            ? <p className="font-semibold">Viewing draft: production differs. The live automation still runs the published version until you Publish.</p>
+            ? <p className="font-semibold">Viewing draft: production differs. The live sequence still runs the published version until you Publish.</p>
             : <p className="font-semibold">Unpublished draft. Review it, then Publish to make it live.</p>}
           {writeSteps.length > 0 && (
             <p>Heads up: this draft will also {writeSteps.join(', ')}. Double-check those steps are right.</p>

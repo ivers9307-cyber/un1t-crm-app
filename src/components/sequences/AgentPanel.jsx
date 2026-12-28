@@ -39,7 +39,7 @@ export default function AgentPanel({ sequenceId }) {
       {open && (
         <div className="max-w-3xl space-y-3 px-4 pb-5 sm:px-6">
           <textarea
-            value={prompt} onChange={e => setPrompt(e.target.value)} rows={3} disabled={busy} aria-label="Describe the automation"
+            value={prompt} onChange={e => setPrompt(e.target.value)} rows={3} disabled={busy} aria-label="Describe the sequence"
             placeholder="e.g. A 3-day welcome flow: email straight away, wait a day then WhatsApp, and if they still haven’t booked, send a follow-up email."
             className={`${INPUT} w-full resize-y`}
           />
