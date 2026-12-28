@@ -209,7 +209,7 @@ export default function MobileEventCheckin() {
               placeholder={isRace ? 'Search name, email or team…' : 'Search name or email…'}
               placeholderTextColor={colors.subtle}
               accessibilityLabel="Search attendees"
-              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
             />
             <View className="flex-row mt-2" accessibilityRole="tablist">
               {DOOR_FILTERS.map((f, i) => {

@@ -456,7 +456,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.subtle}
-            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
           />
         </View>
         <View className="flex-1">
@@ -468,7 +468,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.subtle}
-            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+            className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
           />
         </View>
       </View>
@@ -481,7 +481,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         onChangeText={(v) => setForm({ ...form, expense_date: v })}
         placeholder="YYYY-MM-DD"
         placeholderTextColor={colors.subtle}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text mb-3"
       />
 
       {/* Vendor + description (optional) */}
@@ -493,7 +493,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         placeholder="e.g. Irish Rail"
         placeholderTextColor={colors.subtle}
         maxLength={200}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text mb-3"
       />
 
       <Text className="text-[15px] font-medium text-un1t-text mb-1">Description (optional)</Text>
@@ -504,7 +504,7 @@ function AddItemForm({ claimId, busy, setBusy, onCancel, onSaved }) {
         placeholder="What was this for?"
         placeholderTextColor={colors.subtle}
         maxLength={500}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text mb-3"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text mb-3"
       />
 
       {error && <Notice tone="rose" className="mb-3">{error}</Notice>}

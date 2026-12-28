@@ -308,6 +308,7 @@ function Attachments({ conversationId, locationId, attachments, onViewImage }) {
             onPress={() => open(att)}
             disabled={busy === att.id}
             accessibilityRole="button"
+            accessibilityLabel={`${att.filename}, ${formatAttachmentSize(att.size_bytes)}`}
             className={`min-h-[44px] flex-row items-center rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 mt-1.5 active:bg-un1t-surface ${busy === att.id ? 'opacity-60' : ''}`}
           >
             <Ionicons

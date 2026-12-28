@@ -50,6 +50,18 @@ describe('staff screens draw text through components/ui/Text', () => {
       .some((m) => /\bText(Input)?\b/.test(m[1])))
     expect(wrong).toEqual([])
   })
+  // Both can be on screen before Figtree is; without this iOS cut the last letter off their titles.
+  it('the lock and PIN screens draw their words again once the font is in', () => {
+    for (const f of ['LockScreen', 'StudioPinPad']) {
+      expect(fs.readFileSync(`mobile/components/${f}.jsx`, 'utf8')).toMatch(/key=\{fontLoaded \?/)
+    }
+  })
+  // iOS puts a line height's spare room above the letters, so text-base sits low in a one-line box.
+  it('no one-line text box sets a line height', () => {
+    const boxes = (f) => fs.readFileSync(f, 'utf8').match(/<TextInput\b[\s\S]*?\/>/g) || []
+    const wrong = files.filter((f) => boxes(f).some((b) => !/\bmultiline\b/.test(b) && /\btext-(xs|sm|base|lg|xl)\b/.test(b)))
+    expect(wrong).toEqual([])
+  })
   // With no options a date prints as 28/12/2026 or 12/28/2026, whichever the phone is set to.
   it('none prints a date as numbers', () => {
     const wrong = files.filter((f) => /new Date\([^)]*\)\.toLocale(Date|Time)?String\(\)/.test(fs.readFileSync(f, 'utf8')))

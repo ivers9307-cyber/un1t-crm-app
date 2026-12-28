@@ -325,7 +325,7 @@ function RegisterModal({ visible, onClose, onRegister }) {
               accessibilityLabel="Label"
               placeholder="e.g. Lobby TV"
               placeholderTextColor={colors.subtle}
-              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
             />
             <Text className="text-[13px] text-un1t-subtle mt-2">You get a short address. Type it into UC Cast Pro on the device.</Text>
             {!!error && <Notice tone="rose" className="mt-3">{error}</Notice>}

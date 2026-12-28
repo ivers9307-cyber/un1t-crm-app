@@ -126,7 +126,7 @@ export default function MailSearch() {
         <View className="flex-1 min-h-[46px] flex-row items-center rounded-[10px] bg-un1t-control px-3">
           <Ionicons name="search" size={18} color={colors.subtle} style={{ marginRight: 8 }} />
           <TextInput
-            className="flex-1 min-h-[44px] text-base text-un1t-text py-0"
+            className="flex-1 min-h-[44px] text-[14px] text-un1t-text py-0"
             value={text}
             onChangeText={onChangeText}
             onSubmitEditing={onSubmit}

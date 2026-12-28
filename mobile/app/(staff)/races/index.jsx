@@ -90,7 +90,7 @@ export default function RacesList() {
                   title={race.name || 'Race'}
                   detail={(
                     <>
-                      <Text className="mt-0.5 text-[15px] text-un1t-subtle">{raceDateLabel(race.race_date)}</Text>
+                      {race.race_date ? <Text className="mt-0.5 text-[15px] text-un1t-subtle">{raceDateLabel(race.race_date)}</Text> : null}
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle">{teams} team{teams === 1 ? '' : 's'} · {completed} finished</Text>
                     </>
                   )}

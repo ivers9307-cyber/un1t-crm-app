@@ -263,7 +263,7 @@ export default function MobileEventEntries() {
               accessibilityLabel="Find an entry"
               autoCapitalize="none"
               autoCorrect={false}
-              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] bg-white border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
             />
           </View>
 

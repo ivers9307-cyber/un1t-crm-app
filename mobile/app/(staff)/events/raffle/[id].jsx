@@ -241,7 +241,7 @@ export default function MobileEventRaffleSale() {
               placeholderTextColor={colors.subtle}
               keyboardType="number-pad"
               accessibilityLabel={`Number of tickets, 1 to ${RAFFLE_MAX_QUANTITY}`}
-              className="bg-white border border-un1t-border rounded-[10px] mx-2 w-24 min-h-[48px] text-center text-xl font-semibold text-un1t-text"
+              className="bg-white border border-un1t-border rounded-[10px] mx-2 w-24 min-h-[48px] text-center text-[17.5px] font-semibold text-un1t-text"
             />
             <Pressable onPress={() => setQuantity((q) => quantityStep(q, 1))} accessibilityRole="button" accessibilityLabel="One more" className="w-[52px] min-h-[48px] rounded-[10px] bg-un1t-control items-center justify-center active:bg-un1t-control-hover">
               <Ionicons name="add" size={20} color={colors.text} />

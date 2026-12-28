@@ -907,7 +907,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
                 placeholderTextColor={colors.subtle}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
-                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
               />
             </View>
             <View className="flex-1">
@@ -920,7 +920,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
                 placeholderTextColor={colors.subtle}
                 keyboardType="numbers-and-punctuation"
                 maxLength={5}
-                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+                className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
               />
             </View>
           </View>
@@ -933,7 +933,7 @@ function AdjustSheet({ shift, onClose, onSaved, locationId }) {
             placeholder="e.g. left early, sick"
             placeholderTextColor={colors.subtle}
             maxLength={200}
-            className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text mb-4"
+            className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text mb-4"
           />
 
           {error && (

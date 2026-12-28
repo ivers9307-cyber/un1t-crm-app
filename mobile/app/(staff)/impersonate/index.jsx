@@ -114,7 +114,7 @@ export default function ImpersonatePicker() {
               placeholderTextColor={colors.subtle}
               autoCapitalize="none"
               autoCorrect={false}
-              className="min-h-[44px] flex-1 px-2 py-0 text-base text-un1t-text"
+              className="min-h-[44px] flex-1 px-2 py-0 text-[14px] text-un1t-text"
             />
             {query.length > 0 && (
               <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-[44px] w-[44px] items-center justify-center">
@@ -131,7 +131,7 @@ export default function ImpersonatePicker() {
                 onChangeText={setReason}
                 placeholder="e.g. checking a missing schedule"
                 placeholderTextColor={colors.subtle}
-                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-base text-un1t-text"
+                className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-[14px] text-un1t-text"
                 maxLength={500}
               />
             )}

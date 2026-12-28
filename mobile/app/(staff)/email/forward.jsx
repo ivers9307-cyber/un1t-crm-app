@@ -351,7 +351,7 @@ export default function ForwardMessage() {
             onPress={() => toInputRef.current?.focus()}
             className="min-h-[52px] flex-row items-start px-4 py-1 border-b border-un1t-border"
           >
-            <Text className="text-[15px] text-un1t-subtle min-w-[64px] mt-3">To</Text>
+            <Text className="text-[15px] text-un1t-subtle min-w-[64px] mt-[14px]">To</Text>
             <View className="flex-1 flex-row flex-wrap items-center">
               {pills.map(p => (
                 <Pressable
@@ -385,7 +385,7 @@ export default function ForwardMessage() {
                 autoCorrect={false}
                 keyboardType="email-address"
                 accessibilityLabel="To"
-                className="flex-1 min-w-[120px] min-h-[44px] text-base text-un1t-text py-1"
+                className="flex-1 min-w-[120px] min-h-[44px] text-[14px] text-un1t-text py-1"
               />
             </View>
           </Pressable>

@@ -52,8 +52,9 @@ export default function ContactComposeModal({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View className="flex-1 bg-black/50 justify-end">
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View className="bg-un1t-bg rounded-t-[22px] max-h-[88%]">
+        {/* Full height, so 88% is of the screen: measured against its own content, the sheet lost its bottom. */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 justify-end">
+          <View className="bg-un1t-bg rounded-t-[22px] max-h-[88%] shrink">
             <View className="flex-row items-center justify-between px-4 pt-3">
               <Text className="flex-1 text-lg font-semibold text-un1t-text" numberOfLines={1} accessibilityRole="header">
                 {TITLES[channel] || 'Message'} {contactName || ''}
@@ -182,7 +183,7 @@ function EmailForm({ contactId, contactName, contactLocationId, contactEmail, se
         placeholder="Subject"
         accessibilityLabel="Subject"
         placeholderTextColor={colors.subtle}
-        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-base text-un1t-text"
+        className="min-h-[46px] rounded-[10px] border border-un1t-border bg-un1t-bg px-3 py-2 text-[14px] text-un1t-text"
       />
       <TextInput
         value={text}

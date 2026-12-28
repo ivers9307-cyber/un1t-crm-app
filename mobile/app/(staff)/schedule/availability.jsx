@@ -452,7 +452,7 @@ function RuleCard({ row, today, problem, duplicate, frozen, calendarOpen, onTogg
         placeholderTextColor={colors.subtle}
         returnKeyType="done"
         accessibilityLabel="Note, optional. Your managers can see it."
-        className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+        className="min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
       />
 
       {duplicate && !problem ? <Text className="text-[15px] text-tone-apricot-ink mt-2">{COPY.duplicate}</Text> : null}
@@ -483,7 +483,7 @@ function TimeField({ label, value, locked, onChange }) {
         autoCapitalize="none"
         returnKeyType="done"
         accessibilityLabel={`${label}, a time like 09:30 or 5:30pm`}
-        className={`min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}
+        className={`min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] ${locked ? 'text-un1t-subtle' : 'text-un1t-text'}`}
       />
     </View>
   )

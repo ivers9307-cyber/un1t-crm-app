@@ -600,7 +600,7 @@ export default function Conversation() {
                           placeholder={n === 1 ? 'First name' : `Value ${n}`}
                           placeholderTextColor={colors.subtle}
                           accessibilityLabel={n === 1 ? 'First name' : `Value ${n}`}
-                          className="flex-1 min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+                          className="flex-1 min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
                         />
                       </View>
                     ))}

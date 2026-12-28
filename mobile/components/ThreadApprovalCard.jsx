@@ -193,7 +193,7 @@ export default function ThreadApprovalCard({ request, contactFirstName, onDecide
               accessibilityLabel="Note (optional)"
               placeholder="Note (optional)"
               placeholderTextColor={colors.subtle}
-              className="w-full min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-base text-un1t-text"
+              className="w-full min-h-[46px] bg-un1t-bg border border-un1t-border rounded-[10px] px-3 py-2 text-[14px] text-un1t-text"
             />
             <View className="flex-row flex-wrap items-center gap-2">
               <Button size="sm" variant="ghost" label="Back" onPress={() => { setDeclineOpen(false); setError(null) }} />

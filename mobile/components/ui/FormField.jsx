@@ -33,7 +33,7 @@ export default function FormField({ name, label, hint, required = false, inputPr
               {...inputProps}
               value={value != null ? String(value) : ''}
               onChangeText={onChange}
-              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
             />
           )
       }

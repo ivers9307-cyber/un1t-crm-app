@@ -62,7 +62,7 @@ export default function ContactsIndex() {
                 autoCorrect={false}
                 returnKeyType="search"
                 accessibilityLabel="Search contacts"
-                className="min-h-[44px] flex-1 px-2 py-0 text-base text-un1t-text"
+                className="min-h-[44px] flex-1 px-2 py-0 text-[14px] text-un1t-text"
               />
               {query.length > 0 && (
                 <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-[44px] w-[44px] items-center justify-center">

@@ -218,7 +218,7 @@ export default function NewCardReceiptScreen() {
               placeholder="e.g. 4321"
               placeholderTextColor={colors.subtle}
               maxLength={4}
-              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-base text-un1t-text"
+              className="min-h-[46px] rounded-[10px] border border-un1t-border bg-white px-3 py-2 text-[14px] text-un1t-text"
             />
           </Field>
 
