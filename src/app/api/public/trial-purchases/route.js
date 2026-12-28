@@ -53,6 +53,7 @@ import { logWarn, logError } from '@/lib/log'
 import { resolveChosenClass, classColumnsFor, chosenClassRefusal } from '@/lib/class-first-choice'
 import { classFirstStepCopy } from '@/lib/class-first-funnel'
 import { clientDataForAttribution, inheritAttribution } from '@/lib/trial-purchase-conversion'
+import { tiktokDataForAttribution, sendTikTokEvent } from '@/lib/tiktok-events-api'
 import { isResumeLinkAttribution, withoutResumeCampaign, recoverAttribution } from '@/lib/trial-abandoned-purchase'
 import { fillMissingContactNames } from '@/lib/contact-name-fill'
 
@@ -88,6 +89,13 @@ const Schema = z.object({
     ad_external_id: z.string().max(200).optional(),
     fbclid: z.string().max(500).optional(),
     fbp: z.string().max(100).optional(),
+  }).optional(),
+  // TIKTOKEVENTS.1 — sent only by a browser that accepted marketing cookies:
+  // its presence is the consent the server's TikTok events go on. Loose on
+  // purpose (never a 400): the values are checked where they are stored.
+  tiktok: z.object({
+    ttclid: z.string().max(500).optional(),
+    ttp: z.string().max(100).optional(),
   }).optional(),
   // Optional, and never a 400: an answer off the list is dropped below.
   lead_event_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
@@ -289,6 +297,7 @@ export async function POST(request) {
   // or browser id takes them from the buyer's own earlier row (below).
   let fbc = fbcFromFbclid(b.attribution?.fbclid) || undefined
   let fbp = b.attribution?.fbp
+  const tiktokData = tiktokDataForAttribution(b.tiktok)
   const sendConversions = async ({ initiateCheckout }) => {
     try {
       const { sendWebsiteConversion } = await import('@/lib/meta-capi')
@@ -311,6 +320,20 @@ export async function POST(request) {
         })
       } catch (e) { logWarn('trialbuy', 'capi initiate checkout failed', { err: e }) }
     } catch (e) { logWarn('trialbuy', 'capi lead failed', { err: e }) }
+    // TIKTOKEVENTS.1 — the same checkout for TikTok, under the browser
+    // Pixel's event id so the two count once. Its own best-effort send, and
+    // only for a browser that accepted marketing cookies.
+    if (initiateCheckout && tiktokData.tt_consent) {
+      await sendTikTokEvent({
+        consent: true, eventName: 'InitiateCheckout',
+        eventId: `trialcheckout-${b.lead_event_id || `triallead-${contactId}`}`,
+        email, phone: b.phone, externalId: contactId,
+        ttclid: tiktokData.ttclid, ttp: tiktokData.ttp,
+        clientIp: ip, userAgent: request.headers.get('user-agent') || undefined,
+        pageUrl: product.eventSourceUrl,
+        value: product.priceCents / 100, currency: product.currency, contentName: product.productName,
+      })
+    }
   }
   const refusedWithLead = async (code, error) => {
     await sendConversions({ initiateCheckout: false })
@@ -364,6 +387,8 @@ export async function POST(request) {
     // Purchase has been tried or the checkout ends unpaid, and never returned
     // by a public route (src/lib/trial-purchase-conversion.js).
     ...clientDataForAttribution({ ip, userAgent: request.headers.get('user-agent') }),
+    // TIKTOKEVENTS.1 — the consent marker and TikTok's two ids, for the Purchase.
+    ...tiktokData,
   }
   delete attribution.fbclid
 

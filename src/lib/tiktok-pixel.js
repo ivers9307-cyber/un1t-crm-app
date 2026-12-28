@@ -21,6 +21,9 @@ import { normalizeEmailForMeta, normalizePhoneForMeta } from '@/lib/meta-match-n
 
 const HASH_WAIT_MS = 400
 
+/** The un1tdublin.com pixel (TikTok Ads). The banner loads it; the Events API posts to it. */
+export const TIKTOK_PIXEL_ID = 'DCP4PEBC77U9NOF4KHK0'
+
 function ttqOf(passed) {
   const t = passed || (typeof window !== 'undefined' ? window.ttq : undefined)
   return t && typeof t.track === 'function' ? t : null
@@ -129,4 +132,55 @@ export async function identifyTikTokVisitor({ email, phone, ttq, subtle } = {}) 
 function given(ttq) {
   const t = ttq || (typeof window !== 'undefined' ? window.ttq : undefined)
   return t && typeof t.identify === 'function' ? t : null
+}
+
+// TIKTOKEVENTS.1 — the server sends the checkout and the purchase too
+// (src/lib/tiktok-events-api.js). Two things here keep the two copies one.
+
+const TTCLID_KEY = 'un1t_ttclid'
+
+function cookieValue(cookie, name) {
+  try {
+    const m = String(cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))
+    return m ? decodeURIComponent(m[1]) : null
+  } catch { return null }
+}
+
+/**
+ * What the checkout request tells the server for its TikTok events: the ad's
+ * click id (the landing URL's `ttclid`, kept for the tab so a retry after a
+ * cancelled checkout still has it, else the Pixel's own cookie) and the
+ * Pixel's cookie id (`_ttp`). `undefined` unless marketing cookies were
+ * accepted: its presence is the consent the server sends on. Never throws.
+ */
+export function readTikTokServerMatch({ consent, search, cookie, storage } = {}) {
+  if (consent !== true) return undefined
+  const out = {}
+  try {
+    let ttclid = new URLSearchParams(typeof search === 'string' ? search : '').get('ttclid') || ''
+    if (ttclid) { try { storage?.setItem(TTCLID_KEY, ttclid.slice(0, 500)) } catch { /* storage denied */ } }
+    if (!ttclid) { try { ttclid = storage?.getItem(TTCLID_KEY) || '' } catch { /* storage denied */ } }
+    if (!ttclid) ttclid = cookieValue(cookie, 'ttclid') || ''
+    if (ttclid) out.ttclid = ttclid.slice(0, 500)
+    const ttp = cookieValue(cookie, '_ttp')
+    if (ttp) out.ttp = ttp.slice(0, 100)
+  } catch { /* consent alone is still worth sending */ }
+  return out
+}
+
+/**
+ * The Purchase's event id, the same value the server derives
+ * (tiktokPurchaseEventId): a hash of the purchase id, never the id itself.
+ * Null when it cannot be hashed in HASH_WAIT_MS.
+ */
+export async function tiktokPurchaseEventIdFor(purchaseId, { subtle } = {}) {
+  const s = subtle || (typeof crypto !== 'undefined' ? crypto.subtle : undefined)
+  if (!purchaseId || !s || typeof s.digest !== 'function') return null
+  try {
+    const hex = await Promise.race([
+      sha256Hex(`tiktok-purchase:${purchaseId}`, s),
+      new Promise((resolve) => setTimeout(() => resolve(null), HASH_WAIT_MS)),
+    ])
+    return hex ? `ttpurchase-${hex.slice(0, 32)}` : null
+  } catch { return null }
 }

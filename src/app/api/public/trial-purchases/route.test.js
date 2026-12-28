@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   rateLimit: vi.fn(), contact: vi.fn(), payment: vi.fn(), capi: vi.fn(), consent: vi.fn(), deal: vi.fn(), tag: vi.fn(),
   read: vi.fn(), inserted: vi.fn(), updated: vi.fn(),
   ensureAccount: vi.fn(), checkout: vi.fn(), legal: vi.fn(), baseUrl: vi.fn(), alert: vi.fn(),
-  chosen: vi.fn(), reuse: vi.fn(), ipLog: vi.fn(),
+  chosen: vi.fn(), reuse: vi.fn(), ipLog: vi.fn(), tiktok: vi.fn(),
   state: null,
 }))
 // IPLOG.1 — the buyer's address goes on their contact's IP log (its module is tested beside it).
@@ -27,6 +27,7 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.rateLimit, getClientI
 vi.mock('@/lib/race-contact-linking', () => ({ findOrCreateRaceContact: mocks.contact }))
 vi.mock('@/lib/trial-purchase-payments', () => ({ createTrialPurchasePayment: mocks.payment, findReusableTrialCheckout: mocks.reuse }))
 vi.mock('@/lib/meta-capi', () => ({ sendWebsiteConversion: mocks.capi, fbcFromFbclid: (v) => (v ? `fb.1.${v}` : null) }))
+vi.mock('@/lib/tiktok-events-api', async (importOriginal) => ({ ...(await importOriginal()), sendTikTokEvent: mocks.tiktok }))
 vi.mock('@/lib/marketing-consent', () => ({ applyFormMarketingConsent: mocks.consent }))
 vi.mock('@/lib/waitlist-entry', () => ({ placeWaitlistEntry: mocks.deal }))
 vi.mock('@/lib/contact-tags', () => ({ writeContactTag: mocks.tag }))
@@ -940,5 +941,30 @@ describe('POST /api/public/trial-purchases — HATCHTRACK.1 tracking', () => {
     })
     await POST(req({ ...HATCH_BODY, attribution: undefined }))
     expect(seen).toHaveLength(0)
+  })
+})
+
+describe('TIKTOKEVENTS.1 — the checkout, told to TikTok from the server', () => {
+  it('sends nothing and stores no marker when the browser sent no tiktok field', async () => {
+    await POST(req(BODY))
+    expect(mocks.tiktok).not.toHaveBeenCalled()
+    const row = mocks.inserted.mock.calls[0][0]
+    expect(row.attribution.tt_consent).toBeUndefined()
+    expect(row.attribution.ttclid).toBeUndefined()
+  })
+  it('sends the checkout under the browser Pixel\'s event id and keeps the ids for the Purchase', async () => {
+    await POST(req({ ...BODY, tiktok: { ttclid: 'E.C.P.abcdefghij', ttp: 'ttp_abcdefghij' } }))
+    expect(mocks.tiktok).toHaveBeenCalledTimes(1)
+    expect(mocks.tiktok.mock.calls[0][0]).toMatchObject({
+      consent: true, eventName: 'InitiateCheckout', eventId: 'trialcheckout-lead-abcdefgh',
+      ttclid: 'E.C.P.abcdefghij', ttp: 'ttp_abcdefghij', clientIp: '1.2.3.4',
+    })
+    expect(mocks.inserted.mock.calls[0][0].attribution).toMatchObject({ tt_consent: true, ttclid: 'E.C.P.abcdefghij', ttp: 'ttp_abcdefghij' })
+  })
+  it('an id that does not look like one is dropped, never a 400', async () => {
+    const r = await POST(req({ ...BODY, tiktok: { ttclid: '<bad id>' } }))
+    expect(r.status).toBe(200)
+    expect(mocks.tiktok.mock.calls[0][0].ttclid).toBeUndefined()
+    expect(mocks.inserted.mock.calls[0][0].attribution.ttclid).toBeUndefined()
   })
 })
