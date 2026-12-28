@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { fireTikTokInitiateCheckout, fireTikTokPurchase, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady, TIKTOK_READY_EVENT, tiktokMatchKeys, identifyTikTokVisitor } from './tiktok-pixel.js'
+import { fireTikTokInitiateCheckout, fireTikTokPurchase, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady, TIKTOK_READY_EVENT, tiktokMatchKeys, readTikTokServerMatch, identifyTikTokVisitor } from './tiktok-pixel.js'
 
 const sha = (v) => createHash('sha256').update(v).digest('hex')
 
@@ -143,5 +143,26 @@ describe('TIKTOKFUNNEL.1 — the page view and the class pick', () => {
     const funnel = readFileSync(new URL('../components/landing-page/PaidTrialFunnel.jsx', import.meta.url), 'utf8')
     expect(funnel).toMatch(/onTikTokReady\(\(\) => fireTikTokViewContent\(/)
     expect(funnel).toMatch(/fireStep\('class_chosen', \{ studio: studioKey \}\)\n\s+fireTikTokAddToCart\(/)
+  })
+})
+
+describe('TIKTOKEVENTS.1 — what the checkout request tells the server', () => {
+  const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } }
+  it('is undefined without marketing consent, whatever the URL holds', () => {
+    expect(readTikTokServerMatch({ consent: false, search: '?ttclid=E.C.P.abcdefghij', cookie: '_ttp=abc' })).toBeUndefined()
+    expect(readTikTokServerMatch()).toBeUndefined()
+  })
+  it('reads the click id off the URL and the cookie id off the cookie', () => {
+    expect(readTikTokServerMatch({ consent: true, search: '?studio=stillorgan&ttclid=E.C.P.abcdefghij', cookie: 'a=1; _ttp=ttp_abcdefghij' }))
+      .toEqual({ ttclid: 'E.C.P.abcdefghij', ttp: 'ttp_abcdefghij' })
+  })
+  it('keeps the click id for the tab, so a reload without it still has it', () => {
+    const storage = store()
+    readTikTokServerMatch({ consent: true, search: '?ttclid=E.C.P.abcdefghij', cookie: '', storage })
+    expect(readTikTokServerMatch({ consent: true, search: '?studio=stillorgan', cookie: '', storage })).toEqual({ ttclid: 'E.C.P.abcdefghij' })
+  })
+  it('is an empty object (consent alone) when there is nothing to read, and survives a storage that throws', () => {
+    const broken = { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('denied') } }
+    expect(readTikTokServerMatch({ consent: true, search: '', cookie: '', storage: broken })).toEqual({})
   })
 })

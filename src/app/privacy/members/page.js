@@ -186,7 +186,12 @@ function PlatformMemberPrivacyPolicy() {
             <strong>Meta (Facebook/Instagram)</strong>, <strong>Google Ads</strong>{' '}
             and <strong>TikTok</strong> to measure campaign performance and show
             you relevant ads. These tools may set cookies and share limited data
-            with the relevant platforms. You can manage them through our cookie
+            with the relevant platforms. If you accept marketing cookies and
+            then start or complete a purchase on our website, we also send
+            that event to these platforms from our own systems, with your
+            email address and phone number in hashed (scrambled) form, your IP
+            address and your browser type, so the purchase can be matched to
+            an ad. You can manage them through our cookie
             banner and your browser or ad settings.
           </p>
           <p>

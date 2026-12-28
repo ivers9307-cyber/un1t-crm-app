@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ capi: vi.fn(), warn: vi.fn() }))
 vi.mock('@/lib/meta-capi', () => ({ sendWebsiteConversion: mocks.capi }))
+vi.mock('@/lib/tiktok-events-api', async (importOriginal) => ({ ...(await importOriginal()), sendTikTokEvent: vi.fn(async () => ({ sent: false, reason: 'no_consent' })) }))
 vi.mock('@/lib/log', () => ({ logWarn: mocks.warn, logError: vi.fn() }))
 
 import {
@@ -135,5 +136,24 @@ describe('heldClientData', () => {
     for (const attribution of [null, undefined, 'x', [], {}, { fbc: 'fb.1.1.CLICK' }, { client_user_agent: 'UA' }, { client_ip: '' }, { client_ip: 7 }]) {
       expect(heldClientData(attribution)).toBeNull()
     }
+  })
+})
+
+describe('TIKTOKEVENTS.1 — the TikTok Purchase rides along', () => {
+  it('is sent from the same row, and Meta\'s answer is still what comes back', async () => {
+    const sendTikTok = vi.fn(async () => ({ sent: true }))
+    const row = { ...ROW, attribution: { ...ROW.attribution, tt_consent: true, ttclid: 'E.C.P.abcdefghij' } }
+    expect(await sendTrialPurchaseConversion(makeDb(), row, { sendTikTok })).toEqual({ sent: true })
+    expect(sendTikTok.mock.calls[0][0]).toMatchObject({ consent: true, eventName: 'Purchase', ttclid: 'E.C.P.abcdefghij', clientIp: '203.0.113.9' })
+  })
+  it('a TikTok failure never stops or fails the Meta Purchase', async () => {
+    const sendTikTok = vi.fn(async () => { throw new Error('down') })
+    expect(await sendTrialPurchaseConversion(makeDb(), ROW, { sendTikTok })).toEqual({ sent: true })
+    expect(mocks.capi).toHaveBeenCalledTimes(1)
+  })
+  it('a row without the consent marker is handed over as no consent', async () => {
+    const sendTikTok = vi.fn(async () => ({ sent: false }))
+    await sendTrialPurchaseConversion(makeDb(), ROW, { sendTikTok })
+    expect(sendTikTok.mock.calls[0][0].consent).toBe(false)
   })
 })

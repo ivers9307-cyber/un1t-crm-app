@@ -30,6 +30,7 @@
 //     columns; `src/app/api/public/trial-purchases/[id]/route.test.js` pins it);
 //   - `trial_purchases` is not an audited table, so nothing copies them on.
 import { sendWebsiteConversion } from '@/lib/meta-capi'
+import { sendTikTokEvent, trialPurchaseTikTokArgs } from '@/lib/tiktok-events-api'
 
 /** The attribution keys that hold the buyer's browser details. */
 export const TRIAL_CLIENT_DATA_KEYS = Object.freeze(['client_ip', 'client_user_agent'])
@@ -111,8 +112,16 @@ export function trialPurchaseConversionArgs(row) {
  * row). Writes nothing.
  * @returns {Promise<object>} sendWebsiteConversion's answer
  */
-export async function sendTrialPurchaseConversion(db, row, { send = sendWebsiteConversion } = {}) {
-  return send(db, trialPurchaseConversionArgs(row))
+export async function sendTrialPurchaseConversion(db, row, { send = sendWebsiteConversion, sendTikTok = sendTikTokEvent } = {}) {
+  // TIKTOKEVENTS.1 — the same Purchase for TikTok, only for a buyer whose
+  // browser accepted marketing cookies at checkout. Neither send waits on,
+  // or is stopped by, the other.
+  const [meta] = await Promise.allSettled([
+    Promise.resolve().then(() => send(db, trialPurchaseConversionArgs(row))),
+    Promise.resolve().then(() => sendTikTok(trialPurchaseTikTokArgs(row))),
+  ])
+  if (meta.status === 'rejected') throw meta.reason
+  return meta.value
 }
 
 /** The fields a grant (or an ending) stamp adds to drop the browser details; {} when the row holds none. */

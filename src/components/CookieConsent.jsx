@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SITE_META_PIXEL_ID, metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { reportConsent } from '@/lib/consent-telemetry'
 import { tiktokPixelMayLoad } from '@/lib/pixel-private-paths'
-import { TIKTOK_READY_EVENT } from '@/lib/tiktok-pixel'
+import { TIKTOK_READY_EVENT, TIKTOK_PIXEL_ID } from '@/lib/tiktok-pixel'
 import { rememberFirstLink, forgetFirstLink } from '@/lib/visit-origin'
 
 const STORAGE_KEY = 'un1t_cookie_consent_v1'
@@ -34,7 +34,7 @@ const EXPIRY_DAYS = 180
 // ---- Replace these with your real tag IDs ----
 const GA_MEASUREMENT_ID = 'G-XXXXXXXXXX'
 const META_PIXEL_ID = SITE_META_PIXEL_ID // UN1T Web dataset (Meta Pixel)
-const TIKTOK_PIXEL_ID = 'DCP4PEBC77U9NOF4KHK0' // un1tdublin.com pixel (TikTok Ads, TIKTOKPIXEL.1)
+// The TikTok pixel's id lives in src/lib/tiktok-pixel.js (the server posts to it too, TIKTOKEVENTS.1).
 const GOOGLE_ADS_ID = 'AW-XXXXXXXXX'
 
 function readConsent() {

@@ -99,9 +99,9 @@
 //     still open: before this the Hatch dataset saw no browser Purchase.
 import { useEffect, useRef, useState } from 'react'
 import { trackFunnelStep } from '@/lib/funnel-track'
-import { readVisitOrigin, firstTouchAttribution } from '@/lib/visit-origin'
+import { readVisitOrigin, firstTouchAttribution, marketingConsentGiven } from '@/lib/visit-origin'
 import { newLeadEventId, pixelUserData, fireBrowserLead, fireBrowserInitiateCheckout, checkoutEventIdFor } from '@/lib/meta-pixel-lead'
-import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady } from '@/lib/tiktok-pixel'
+import { fireTikTokInitiateCheckout, fireTikTokPurchase, identifyTikTokVisitor, fireTikTokViewContent, fireTikTokAddToCart, onTikTokReady, readTikTokServerMatch, tiktokPurchaseEventIdFor } from '@/lib/tiktok-pixel'
 import { metaPixelIdsForPath, pageLocationIdFromDocument } from '@/lib/meta-pixel-paths'
 import { isValidMobileNumber } from '@/lib/phone-validate'
 import { formatTrialPrice, trialTicks, PAID_TRIAL_PENDING_BODY, PAID_TRIAL_REVIEW_BODY, PAID_TRIAL_REFUNDED_BODY } from '@/lib/paid-trial'
@@ -199,12 +199,28 @@ function tiktokProduct(studio) {
 }
 
 // TIKTOKPIXEL.1 — the same purchase for the TikTok Pixel. Separate from the
-// Meta call above so one pixel being blocked never stops the other. The event
-// id is a fresh one, not the purchase id: TikTok has no server copy to pair
-// it with, and the purchase id opens the purchase's status.
+// Meta call above so one pixel being blocked never stops the other.
+// TIKTOKEVENTS.1 — the event id is a hash of the purchase id, the value the
+// server's copy carries, so TikTok counts one purchase. Never the purchase id
+// itself (it opens the purchase's status). A browser that cannot hash sends a
+// fresh id.
 function fireTikTokTrialPurchase({ purchaseId, amountCents, currency, contentName }) {
   if (!purchaseId) return
-  fireTikTokPurchase({ eventId: `ttpurchase-${newLeadEventId()}`, value: (amountCents || 0) / 100, currency: currency || 'EUR', contentName })
+  const fire = (eventId) => fireTikTokPurchase({ eventId, value: (amountCents || 0) / 100, currency: currency || 'EUR', contentName })
+  tiktokPurchaseEventIdFor(purchaseId)
+    .then((id) => fire(id || `ttpurchase-${newLeadEventId()}`))
+    .catch(() => fire(`ttpurchase-${newLeadEventId()}`))
+}
+
+// TIKTOKEVENTS.1 — what the server needs to send its own TikTok events, and
+// only when marketing cookies were accepted (undefined otherwise).
+function tiktokServerMatch() {
+  try {
+    if (typeof document === 'undefined') return undefined
+    let storage = null
+    try { storage = window.sessionStorage } catch { /* storage denied */ }
+    return readTikTokServerMatch({ consent: marketingConsentGiven(document.cookie), search: window.location.search, cookie: document.cookie, storage })
+  } catch { return undefined }
 }
 
 /**
@@ -508,6 +524,7 @@ function PaidTrialCard({ studios = [], initialStudio = null, resumePurchaseId = 
           ...(terms ? { terms_accepted: termsAccepted } : {}),
           ...(chosen ? { event_id: chosen.event_id } : {}),
           attribution: buildAttribution(),
+          tiktok: tiktokServerMatch(),
           visit: readVisitOrigin() || undefined,
           lead_event_id: leadEventId,
           return_path: returnPath,
