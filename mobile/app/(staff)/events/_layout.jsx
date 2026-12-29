@@ -14,6 +14,8 @@ export default function EventsLayout() {
     >
       <Stack.Screen name="index" options={{ title: 'Events' }} />
       <Stack.Screen name="[id]" options={{ title: 'Event' }} />
+      <Stack.Screen name="new" options={{ title: 'New event' }} />
+      <Stack.Screen name="edit/[id]" options={{ title: 'Edit event' }} />
     </Stack>
   )
 }

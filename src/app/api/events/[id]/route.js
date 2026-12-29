@@ -13,6 +13,9 @@ import { judgeEventOwnerChange } from '@/lib/event-owner'
 import { EventUpdateSchema } from '@/lib/event-save-schemas'
 import { judgeVenueStudioForEventLocation } from '@/lib/event-venue-studio'
 import { getLocationZone } from '@/lib/location-time'
+import { bookingWindow } from '@/lib/event-booking-window'
+import { eventCanonicalUrl } from '@/lib/event-share'
+import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { PUBLISH_CHECK_COLS, runPublishChecks, publishBlockedBody, saveMakesChargeable } from '@/lib/event-publish-checks'
 
 export const runtime = 'nodejs'
@@ -32,7 +35,7 @@ async function loadRace(db, id) {
     .select(`
       id, location_id, name, slug, description, race_date, kind, staff_required,
       registration_opens_at, registration_closes_at,
-      allowed_team_sizes, active, created_at, updated_at,
+      allowed_team_sizes, active, capacity_mode, created_at, updated_at,
       member_pricing_enabled, member_fee_cents, non_member_fee_cents,
       members_only, phone_required, payment_currency, tv_logos, shared, host_id,
       hero_image_url, accent_hex,
@@ -96,7 +99,11 @@ export async function GET(_request, props) {
     return NextResponse.json({ success: false, error: 'Races feature is disabled at this location' }, { status: 403 })
   }
 
-  return NextResponse.json({ success: true, data })
+  // EVENTFORM.APP — the phone says whether booking is open and shares the
+  // page's one address; both rules stay here.
+  const [zone, base] = await Promise.all([getLocationZone(db, data.location_id), resolveCustomerBaseUrl(db, data.location_id)])
+  const { state } = bookingWindow(data, { zone })
+  return NextResponse.json({ success: true, data: { ...data, booking_state: state, public_url: eventCanonicalUrl(base, data.slug) } })
 }
 
 export async function PUT(request, props) {
