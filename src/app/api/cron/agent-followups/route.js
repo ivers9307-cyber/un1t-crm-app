@@ -4,6 +4,7 @@ import { runStaffThreadNudges } from '@/lib/agent/staff-nudges'
 import { runHandoffSlaSweep, runHandoffAutoResolve } from '@/lib/agent/handoff-sla'
 import { runApprovalsSlaSweep } from '@/lib/agent/approvals-sla'
 import { sendApprovalWaitingNotices } from '@/lib/approvals/waiting-notice'
+import { sendInvoiceReminders } from '@/lib/approvals/invoice-reminder'
 import { rollupCheckinDay } from '@/lib/agent/checkin-day-rollup'
 import { runTrialDoneOutreach } from '@/lib/agent/trial-done-runner'
 import { TRIAL_DONE_HEARTBEAT, trialDoneArmHealthy } from '@/lib/cron-arm-health'
@@ -125,6 +126,16 @@ async function runLaterArms(db, { results, checkins, staffNudges, trialDone, arm
     logError('cron-agent-followups', 'approval notices arm failed: new approvals are not being announced', { err: e })
   }
 
+  // CONTRINV.1 — same tick, independent failure domain: the weekly reminder for
+  // contractor invoices nobody has decided.
+  let invoiceReminders = null
+  try {
+    invoiceReminders = await sendInvoiceReminders(db)
+  } catch (e) {
+    armErrors.push('invoice_reminders')
+    logError('cron-agent-followups', 'invoice reminders arm failed: waiting contractor invoices are not being chased', { err: e })
+  }
+
   // Persist the tick summary on the heartbeat (last_outcome jsonb) — the
   // customer-agent settings card reads it to show WHY check-ins were
   // skipped, so a silent tick is diagnosable without server logs.
@@ -156,7 +167,7 @@ async function runLaterArms(db, { results, checkins, staffNudges, trialDone, arm
     ok: armErrors.length === 0,
     stamp: true,
     status: 200,
-    outcome: { followups: results, checkins, staff_nudges: staffNudges, checkins_day: checkinsDay, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, ...failures },
-    body: { results, checkins, staff_nudges: staffNudges, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, ...failures },
+    outcome: { followups: results, checkins, staff_nudges: staffNudges, checkins_day: checkinsDay, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, invoiceReminders, ...failures },
+    body: { results, checkins, staff_nudges: staffNudges, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, invoiceReminders, ...failures },
   }
 }

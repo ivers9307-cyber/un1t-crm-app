@@ -10,10 +10,8 @@ import { withAuth } from '@/lib/with-auth'
 import { hasPermissionForLocation } from '@/lib/permissions'
 import { APPROVAL_CATEGORY_PERMISSION } from '@shared/permissions'
 import { validateBody } from '@/lib/validate'
-import { sendInvoiceDeclinedEmail } from '@/lib/contractor-invoice-email'
-import { notifyUsersOnce } from '@/lib/push-dedup'
-import { periodLabel } from '@/lib/contractor-invoices'
-import { logWarn, logError } from '@/lib/log'
+import { tellContractor } from '@/lib/contractor-invoice-outcome'
+import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
 
@@ -79,33 +77,8 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   }
 
   const warnings = []
-  try {
-    await sendInvoiceDeclinedEmail(declined.id)
-  } catch (e) {
-    logWarn('invoice-decline', 'decline email failed', { invoiceId: declined.id, err: e?.message || String(e) })
-    warnings.push('Decline email failed. Contractor will see the status next time they open Invoices.')
-  }
-
-  // NOTIF.9 — migrated to notifyUsers so contractors without the
-  // mobile app get an email fallback explaining why the invoice
-  // was declined.
-  try {
-    const reasonSnippet = (declined.decline_reason || '').slice(0, 100)
-    await notifyUsersOnce(db, `invoice_declined:${declined.id}:${declined.reviewed_at || ''}`, [declined.contractor_id], {
-      title: 'Invoice needs adjustment',
-      body: reasonSnippet
-        ? `${periodLabel(declined.period_start)} — ${reasonSnippet}${declined.decline_reason.length > 100 ? '…' : ''}`
-        : `Your ${periodLabel(declined.period_start)} invoice was declined. Tap to view and resubmit.`,
-      category: 'invoice_declined',
-      emailSubject: `Your invoice needs adjustment — ${periodLabel(declined.period_start)}`,
-      data: {
-        type: 'invoice_declined',
-        invoice_id: declined.id,
-      },
-    })
-  } catch (e) {
-    logWarn('invoice-decline', `notify failed for ${declined.id}`, { err: e })
-  }
+  const { emailed } = await tellContractor(db, declined, 'declined')
+  if (!emailed) warnings.push('The email could not be sent. The contractor sees the reason when they open Invoices.')
 
   return NextResponse.json({
     success: true,

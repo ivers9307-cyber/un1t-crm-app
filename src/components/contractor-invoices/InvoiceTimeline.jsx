@@ -13,6 +13,7 @@ const DOT = { green: 'bg-tone-mint-ink', red: 'bg-tone-rose-ink', amber: 'bg-ton
 export default function InvoiceTimeline({ data, zone = null }) {
   const viewerZone = useViewerZone()
   const events = []
+  const own = data.viewer_role === 'self' // the contractor's own words: Rejected, not Declined
   if (data.submitted_at) {
     events.push({
       ts: data.submitted_at,
@@ -24,15 +25,15 @@ export default function InvoiceTimeline({ data, zone = null }) {
   if (data.revoked_at) {
     events.push({
       ts: data.revoked_at,
-      label: 'Revoked by contractor',
-      sub: 'The contractor pulled this submission back. They may have resubmitted in a separate row.',
+      label: own ? 'Withdrawn by you' : 'Revoked by contractor',
+      sub: own ? null : 'The contractor pulled this submission back. They may have resubmitted in a separate row.',
       tone: 'neutral',
     })
   }
   if (data.reviewed_at && data.status === 'declined') {
     events.push({
       ts: data.reviewed_at,
-      label: 'Declined',
+      label: own ? 'Rejected' : 'Declined',
       sub: data.reviewer?.full_name
         ? `by ${data.reviewer.full_name}${data.decline_reason ? `: ${data.decline_reason}` : ''}`
         : data.decline_reason || null,
@@ -46,6 +47,14 @@ export default function InvoiceTimeline({ data, zone = null }) {
       sub: data.reviewer?.full_name ? `by ${data.reviewer.full_name}` : null,
       tone: 'green',
     })
+  }
+  // CONTRINV.1 — approved first, then rejected by accounts: the approver's name
+  // was replaced by whoever rejected it, so only the time is known here.
+  if (data.status === 'declined' && data.approved_at) {
+    events.push({ ts: data.approved_at, label: 'Approved', sub: null, tone: 'green' })
+  }
+  if (data.already_paid_at) {
+    events.push({ ts: data.already_paid_at, label: 'Marked already paid', sub: 'No bill was sent to Xero.', tone: 'green' })
   }
   if (data.xero_synced_at) {
     events.push({

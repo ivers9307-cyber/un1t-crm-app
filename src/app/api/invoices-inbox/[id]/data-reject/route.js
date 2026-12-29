@@ -11,6 +11,7 @@ import { loadInvoiceForUser } from '../../_helpers'
 import { canTransitionInboundInvoice } from '@/lib/inbound-invoices'
 import { withAuth } from '@/lib/with-auth'
 import { logError } from '@/lib/log'
+import { returnInvoiceFromAccounts } from '@/lib/contractor-invoice-outcome'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -66,6 +67,11 @@ export const POST = withAuth({ permission: null, location: false }, async ({ req
       success: false,
       error: 'Row was modified concurrently — refresh and retry.',
     }, { status: 409 })
+  }
+  // CONTRINV.1 — a contractor's invoice goes back to them with the reason.
+  const back = await returnInvoiceFromAccounts(db, { row, reason, user, request })
+  if (!back.ok) {
+    return NextResponse.json({ success: false, error: 'Not rejected: the invoice could not be sent back to the contractor. Try again.' }, { status: 500 })
   }
   return NextResponse.json({ success: true, data: updated })
 })
