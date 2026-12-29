@@ -1,0 +1,73 @@
+// EVENTFORM.APP — an event's photo, sent from the staff app.
+//
+// The phone cannot post a file to POST /api/events/[id]/hero (a multipart body
+// does not leave the device, and Vercel stops one near 4.5 MB), so its bytes go
+// straight to Storage against a slot made here:
+//   1. hero/upload-sign  mints <event>/<uuid>.<ext> in a PRIVATE bucket that
+//                        itself takes only these types, 10 MB at most (mig 933)
+//   2. the phone uploads to it
+//   3. POST …/hero       with { path } reads the stored bytes back, checks they
+//                        ARE an image, and stores them as it stores the web's
+//                        own upload
+// So nothing a phone sent is public before it is checked. An upload that is
+// never used changes nothing; the next one for the event sweeps it.
+
+import { logWarn } from '@/lib/log'
+
+export const HERO_UPLOAD_BUCKET = 'event-photo-uploads'
+export const HERO_MAX_BYTES = 10 * 1024 * 1024
+export const HERO_TYPES = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })
+export const HERO_TYPE_ERROR = 'Use a JPEG, PNG or WebP photo.'
+export const HERO_SIZE_ERROR = 'That photo is too large. The limit is 10 MB.'
+
+export function heroSlotPath(eventId, mime) {
+  return `${eventId}/${crypto.randomUUID()}.${HERO_TYPES[mime]}`
+}
+
+/** Is this a slot minted for THIS event? */
+export function isHeroSlotPath(path, eventId) {
+  const lead = `${eventId}/`
+  return typeof path === 'string' && path.startsWith(lead)
+    && /^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(path.slice(lead.length))
+}
+
+/** The image type the bytes themselves say, or null. */
+export function sniffHeroType(bytes) {
+  const b = Buffer.from(bytes)
+  if (b.length < 12) return null
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'
+  return null
+}
+
+const refuse = (error) => ({ ok: false, error })
+
+/**
+ * The checked bytes of an uploaded photo. The bucket's own 10 MB limit is what
+ * bounds the read.
+ * @returns {Promise<{ ok: true, bytes: Buffer, type: string } | { ok: false, error: string }>}
+ */
+export async function readUploadedHero(db, eventId, path) {
+  if (!isHeroSlotPath(path, eventId)) return refuse('That is not an upload for this event.')
+  const { data: blob, error } = await db.storage.from(HERO_UPLOAD_BUCKET).download(path)
+  if (error || !blob) return refuse('The photo did not finish uploading. Add it again.')
+  const bytes = Buffer.from(await blob.arrayBuffer())
+  const type = sniffHeroType(bytes)
+  if (type && bytes.length <= HERO_MAX_BYTES) return { ok: true, bytes, type }
+  await clearUploadedHeroes(db, eventId)
+  return refuse(type ? HERO_SIZE_ERROR : HERO_TYPE_ERROR)
+}
+
+/** Best effort: a leftover upload is private and is swept by the next one. */
+export async function clearUploadedHeroes(db, eventId) {
+  try {
+    const { data, error } = await db.storage.from(HERO_UPLOAD_BUCKET).list(eventId)
+    if (error) throw error
+    if (!data?.length) return
+    const { error: removeErr } = await db.storage.from(HERO_UPLOAD_BUCKET).remove(data.map((f) => `${eventId}/${f.name}`))
+    if (removeErr) throw removeErr
+  } catch (err) {
+    logWarn('event-hero', 'upload sweep failed', { err, eventId })
+  }
+}

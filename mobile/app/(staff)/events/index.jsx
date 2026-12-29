@@ -1,8 +1,8 @@
 // EVENT-CHECKIN.E — mobile events browse list (all kinds). Mirrors web
 // /events (EVENTSLIST.1): the next event on top, the rest by month, past
 // events on their own tab, with a search and a type filter. How events are
-// grouped and filtered is shared/event-list, the web's own. Race rows open the existing race-day control board; non-race
-// rows open the event detail (→ the kind-agnostic check-in roster).
+// grouped and filtered is shared/event-list, the web's own. Every row opens the
+// event's own page; "+" starts a new one (EVENTFORM.APP).
 // Gated by canMobile('races') — the same key that gates the whole events
 // feature. The list endpoint is staff-accessible, so door staff see it.
 import { useState, useCallback } from 'react'
@@ -132,11 +132,9 @@ export default function EventsList() {
 
   async function onRefresh() { setRefreshing(true); await load(); setRefreshing(false) }
 
-  function openEvent(ev) {
-    // Race → existing control board; non-race → the event detail.
-    if (isRaceKind(ev.kind)) router.push(`/races/${ev.id}`)
-    else router.push(`/events/${ev.id}`)
-  }
+  // Every kind opens its own page: a race's has "Race-day control" on it, and
+  // the next event's card keeps its own button straight to the board.
+  function openEvent(ev) { router.push(`/events/${ev.id}`) }
 
   function toggleSearch() {
     setSearching((on) => !on)
@@ -157,9 +155,14 @@ export default function EventsList() {
   return (
     <View className="flex-1 bg-un1t-bg">
       <Stack.Screen options={{ title: 'Events', headerLeft: () => <BackHeaderLeft label="More" fallbackHref="/(tabs)/more" />, headerRight: canView ? () => (
-        <Pressable onPress={toggleSearch} accessibilityRole="button" accessibilityLabel={searching ? 'Close search' : 'Search events'} className="-mr-2 h-[44px] w-[44px] items-center justify-center active:opacity-60">
-          <Ionicons name={searching ? 'close' : 'search'} size={24} color={colors.accent} />
-        </Pressable>
+        <View className="-mr-2 flex-row">
+          <Pressable onPress={toggleSearch} accessibilityRole="button" accessibilityLabel={searching ? 'Close search' : 'Search events'} className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
+            <Ionicons name={searching ? 'close' : 'search'} size={24} color={colors.accent} />
+          </Pressable>
+          <Pressable onPress={() => router.push('/events/new')} accessibilityRole="button" accessibilityLabel="New event" className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
+            <Ionicons name="add" size={28} color={colors.accent} />
+          </Pressable>
+        </View>
       ) : undefined }} />
 
       {!canView ? (
@@ -221,9 +224,10 @@ export default function EventsList() {
                 <Ionicons name={filtering ? 'search' : 'calendar-outline'} size={30} color={colors.subtle} />
                 <Text className="text-row font-semibold text-un1t-text mt-3">{filtering ? 'No events match' : isPast ? 'No past events yet' : 'No upcoming events'}</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">
-                  {filtering ? 'Try a different search or type.' : isPast ? 'An event moves here the day after it runs.' : `Events at ${activeLocation?.name || 'this studio'} show up here. Create them on the web.`}
+                  {filtering ? 'Try a different search or type.' : isPast ? 'An event moves here the day after it runs.' : `Events at ${activeLocation?.name || 'this studio'} show up here.`}
                 </Text>
-                {filtering ? <Button className="mt-4" variant="secondary" label="Clear filters" onPress={() => { setKind(ALL); setQuery('') }} /> : null}
+                {filtering ? <Button className="mt-4" variant="secondary" label="Clear filters" onPress={() => { setKind(ALL); setQuery('') }} />
+                  : isPast ? null : <Button className="mt-4" label="New event" onPress={() => router.push('/events/new')} />}
               </View>
             )) : (
               <>
