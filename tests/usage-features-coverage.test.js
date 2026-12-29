@@ -29,7 +29,10 @@ const WEB_NOT_STAFF = new Set([
 ])
 
 // Staff routes deliberately filed under `other`, with the reason.
-const WEB_UNCATEGORISED = {}
+const WEB_UNCATEGORISED = {
+  // ONBOARD.5: done once, before any feature is used. It joins the shared list with the app's own setup.
+  setup: 'a new person\'s own setup',
+}
 const PHONE_UNCATEGORISED = {}
 
 function routeDirs(dir) {

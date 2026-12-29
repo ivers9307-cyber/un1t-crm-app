@@ -6,10 +6,13 @@ import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { isViewingAs } from '@/lib/my-setup'
 import { readPersonalLook, resolveLook } from '@/lib/staff-look'
+import { staffTabMetadata } from '@/lib/staff-tab-title'
 import LookScope from '@/components/LookScope'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Your setup' }
+export async function generateMetadata() {
+  return staffTabMetadata()
+}
 
 export default async function SetupLayout({ children }) {
   const user = await getCurrentUser()

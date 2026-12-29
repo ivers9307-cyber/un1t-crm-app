@@ -62,6 +62,7 @@ const STAFF = {
   portfolio: 'org portfolio. Account tier, but still names the active studio',
   presentations: 'presenter remote (the wall display is /present, public)',
   settings: 'settings',
+  setup: 'a new person\'s own setup (ONBOARD.5). Staff, drawn without the staff shell',
   'studio-management': 'class timer control, inside the staff shell',
 }
 
