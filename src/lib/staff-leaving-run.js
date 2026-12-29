@@ -9,7 +9,7 @@
 //      the organisation's admins, by email. It is recorded after it was sent, so
 //      a failed send is tried again; the worst case is a second copy.
 import { closeDoorsOfInactive } from '@/lib/staff-archive'
-import { dayWords, LEAVING_NOTICE_DAYS, loadActiveLinks } from '@/lib/staff-start-leave'
+import { staffDay, LEAVING_NOTICE_DAYS, loadActiveLinks } from '@/lib/staff-start-leave'
 import { addDaysISO, dayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { inStaffPushHours } from '@/lib/staff-push-hours'
 import { selectAll, selectAllByKeys } from '@/lib/select-all'
@@ -125,7 +125,7 @@ async function sendNotices(db, soon, outcome) {
 }
 
 export function leavingEmail({ person, last, studios }) {
-  const day = dayWords(last)
+  const day = staffDay(last)
   const at = [...new Set(studios)].join(' and ')
   return {
     subject: `${person}'s last day is ${day}`,

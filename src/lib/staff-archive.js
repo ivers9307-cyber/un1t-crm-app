@@ -51,7 +51,7 @@ export function doorsMayBeOn(link) {
  * studio, and record each one that UniFi confirmed (ONBOARD.2). A door that did
  * not go off keeps its flag on the link: that is the record the Archived tab
  * shows and retries. Never throws, for the reason below.
- * @param {object[]} links  profile_locations rows with `locations(*)` joined
+ * @param {object[]} links  profile_locations rows with their studio joined (id, name, settings)
  * @returns {Promise<{ links: object[], openAt: { id: string, name: string }[] }>}
  *   the links as they now stand, and the studios whose doors may still be on
  */
@@ -128,7 +128,7 @@ export async function closeDoorsAfterLeaving({ db, id, locationId }) {
 async function closeDoorsOnInactiveLink({ db, id, locationId }) {
   const [person, link] = await Promise.all([
     db.from('profiles').select('active').eq('id', id).maybeSingle(),
-    db.from('profile_locations').select('*, locations(*)').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
+    db.from('profile_locations').select('*, locations(id, name, settings)').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
   ])
   if (person.error || link.error) throw person.error || link.error
   if (person.data?.active !== false || !link.data) return { open: false }

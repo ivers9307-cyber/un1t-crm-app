@@ -15,7 +15,7 @@ export const LEAVING_NOTICE_DAYS = 7
 const DOORS_OFFER_DAYS = 30
 
 const DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }
-export const dayWords = (iso) => formatRecordDay(iso, null, DAY)
+export const staffDay = (iso) => formatRecordDay(iso, null, DAY)
 
 // Owners and contractors work without an employment contract here.
 const needsContract = (person, role) => person?.employment_type === 'fte' && person.role !== 'master' && role !== 'owner'
@@ -29,8 +29,8 @@ const needsContract = (person, role) => person?.employment_type === 'fte' && per
 export function doorReasons({ person, role, organizationId, facts, today }) {
   const out = []
   if (needsContract(person, role) && !facts.signed.some((c) => c.organization_id === organizationId)) out.push('They have no signed contract.')
-  if (facts.start && facts.start > today) out.push(`They start on ${dayWords(facts.start)}.`)
-  if (facts.end && facts.end < today) out.push(`Their last day was ${dayWords(facts.end)}, so the doors would turn off again by themselves.`)
+  if (facts.start && facts.start > today) out.push(`They start on ${staffDay(facts.start)}.`)
+  if (facts.end && facts.end < today) out.push(`Their last day was ${staffDay(facts.end)}, so the doors would turn off again by themselves.`)
   return out
 }
 
