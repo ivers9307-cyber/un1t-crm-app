@@ -1,0 +1,85 @@
+// ONBOARD.3 — the Setup list. Invented names.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFakeDb } from '../../tests/helpers/fake-db.js'
+
+vi.mock('@/lib/staff-form-locations', () => ({ loadStaffFormLocations: vi.fn(async (db) => ({ locations: db.tables.locations.map((l) => ({ ...l, unifi_configured: false })), error: null })) }))
+vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
+import { loadStaffSetups, setupRow, setupsWaitingOnYou } from './staff-setup.js'
+
+const TODAY = '2027-03-10'
+const NOW = Date.parse('2027-03-10T10:00:00Z')
+const signedFact = [{ organization_id: 'o1', signed_at: '2027-03-08T10:00:00Z' }]
+const row = (over = {}) => setupRow({
+  person: { id: 'p', full_name: 'Robin Vale', email: 'r@example.test', role: 'staff', employment_type: 'fte' },
+  link: { role: 'staff', position: 'coach', unifi_door_access: false },
+  studio: { id: 'a', name: 'North', organization_id: 'o1', unifi_configured: true },
+  setup: { welcome_status: 'delivered' }, facts: { start: TODAY, end: null, signed: [] }, contracts: [],
+  signedIn: false, hasPhone: undefined, callerIsAdmin: false, today: TODAY, ...over,
+})
+const step = (r, key) => r.steps.find((s) => s.key === key)
+
+describe('setupRow', () => {
+  it('a bounced email comes first, and the address can be corrected', () => {
+    expect(row({ setup: { welcome_status: 'bounced' }, callerIsAdmin: true })).toMatchObject({ state: 'failed', next: { key: 'welcome' }, can_send: true, can_fix_email: true })
+  })
+  it('once they have signed in, an old bounce is over and the address is theirs', () => {
+    const r = row({ setup: { welcome_status: 'bounced' }, signedIn: true, contracts: [{ status: 'issued' }] })
+    expect(r).toMatchObject({ state: 'them', next: { key: 'contract' }, can_fix_email: false, can_send: true })
+  })
+  it('an unsent contract waits on an organisation admin, who is told it is theirs', () => {
+    expect(step(row(), 'contract').state).toBe('admin')
+    expect(row({ callerIsAdmin: true, contracts: [{ status: 'draft' }] })).toMatchObject({ state: 'you', next: { key: 'contract' } })
+  })
+  it('signed and started: the doors are yours to turn on', () => {
+    const r = row({ signedIn: true, contracts: [{ status: 'signed' }], facts: { start: TODAY, end: null, signed: signedFact } })
+    expect(r).toMatchObject({ state: 'you', next: { key: 'doors', words: 'Ready to turn on' }, can_send: false })
+  })
+  it('done, with no doors at the studio and no contract needed', () => {
+    const r = row({ signedIn: true, person: { id: 'p', role: 'staff', employment_type: 'contractor' }, studio: { id: 'a', name: 'North', organization_id: 'o1' } })
+    expect(r).toMatchObject({ state: 'done', next: null, can_send: false })
+    expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'signin'])
+  })
+  it('a read that failed is never "not yet", and never lets the address change', () => {
+    const r = row({ signedIn: null, hasPhone: null })
+    expect(step(r, 'signin')).toMatchObject({ state: 'unknown' })
+    expect(step(r, 'app')).toMatchObject({ state: 'unknown' })
+    expect(r.can_fix_email).toBe(false)
+  })
+})
+
+describe('loadStaffSetups', () => {
+  let db
+  const owner = { id: 'me', isMaster: false, role: 'owner', rolesByLocation: { a: 'owner', b: 'manager' }, orgAdminOrgIds: [] }
+  beforeEach(() => {
+    const p = (id, over = {}) => ({ id, full_name: `Person ${id}`, email: `${id}@example.test`, role: 'staff', employment_type: 'contractor', active: true, deleted_at: null, is_service_account: false, ...over })
+    const people = [p('new'), p('old'), p('done-long-ago'), p('elsewhere'), p('gone', { active: false }), p('peer', { role: 'owner' })]
+    const l = (id, profile_id, location_id, role = 'staff') => ({ id, profile_id, location_id, role, position: 'coach', unifi_door_access: false, unifi_user_id: null })
+    const s = (profile_id, over = {}) => ({ profile_id, location_id: 'a', started_at: '2027-03-01T10:00:00Z', welcome_status: 'sent', ...over })
+    db = createFakeDb({ tables: {
+      locations: ['a', 'b'].map((id) => ({ id, name: id, organization_id: 'o1', timezone: 'Europe/Dublin' })),
+      profiles: people,
+      profile_locations: [l('1', 'new', 'a'), l('2', 'new', 'b'), l('3', 'old', 'a'), l('4', 'done-long-ago', 'a'), l('5', 'elsewhere', 'b'), l('6', 'gone', 'a'), l('7', 'peer', 'a', 'owner')],
+      // 'old' was here before the list existed.
+      staff_setups: [s('new'), s('done-long-ago', { started_at: '2027-01-01T10:00:00Z' }), s('elsewhere', { location_id: 'b' }), s('gone'), s('peer')],
+      profile_compensation: [], contracts: [], device_tokens: [{ id: 'd1', user_id: 'new' }, { id: 'd2', user_id: 'done-long-ago' }],
+    } })
+    db.auth = { admin: { getUserById: vi.fn(async (id) => ({ data: { user: { id, last_sign_in_at: id === 'done-long-ago' ? '2027-01-02T10:00:00Z' : null } }, error: null })) } }
+  })
+
+  it('an owner sees the people they may act on, being set up, once each, and no phones', async () => {
+    const rows = await loadStaffSetups({ db, user: owner, nowMs: NOW })
+    expect(rows.map((r) => r.profile_id)).toEqual(['new'])
+    expect(rows[0]).toMatchObject({ location_name: 'a', email: 'new@example.test', state: 'them' })
+    expect(rows[0].steps.some((s) => s.key === 'app')).toBe(false)
+    expect(setupsWaitingOnYou(rows)).toBe(0)
+  })
+  it('a master sees every studio, with the phone step', async () => {
+    const rows = await loadStaffSetups({ db, user: { id: 'boss', isMaster: true, role: 'master' }, nowMs: NOW })
+    expect(rows.map((r) => r.profile_id).sort()).toEqual(['elsewhere', 'new', 'peer'])
+    expect(rows.find((r) => r.profile_id === 'new').steps.find((s) => s.key === 'app').state).toBe('done')
+  })
+  it('a manager who owns nothing gets nothing, and reads nothing', async () => {
+    expect(await loadStaffSetups({ db, user: { ...owner, rolesByLocation: { a: 'manager' } }, nowMs: NOW })).toEqual([])
+    expect(db.auth.admin.getUserById).not.toHaveBeenCalled()
+  })
+})

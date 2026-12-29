@@ -1,0 +1,140 @@
+'use client'
+// ONBOARD.3 — the Setup tab: how far each new person has got, and whose move it is.
+import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { Button, Field, Modal, Tag } from '@/components/ui'
+import { formatRecordDay } from '@/lib/record-time'
+import { jobTitleOf } from '@/lib/job-positions'
+import { INPUT, TEXT_LINK } from '../field-classes'
+import NoteStrip from '../NoteStrip'
+
+const DAY = { weekday: 'short', day: 'numeric', month: 'short' }
+const STATE = {
+  failed: ['rose', 'Failed'],
+  you: ['apricot', 'Waiting on you'],
+  them: ['plum', 'Waiting on them'],
+  admin: ['neutral', 'Waiting on an admin'],
+  unknown: ['neutral', 'Could not check'],
+  later: ['neutral', 'Not yet'],
+  done: ['mint', 'Done'],
+}
+const LINK = `inline-flex min-h-[44px] items-center text-sm md:min-h-[32px] ${TEXT_LINK}`
+
+async function send(id, body) {
+  try {
+    const res = await fetch(`/api/staff/${id}/welcome`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const data = await res.json().catch(() => ({}))
+    return res.ok && data.success ? null : data.error || 'That did not work. Try again.'
+  } catch {
+    return 'No answer came back, so it may or may not have been sent. Reload to check.'
+  }
+}
+
+export default function StaffSetupList({ rows }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(null)
+  const [note, setNote] = useState(null) // { tone, text }
+  const [fixing, setFixing] = useState(null)
+
+  async function again(r) {
+    if (busy) return
+    setBusy(r.profile_id)
+    const problem = await send(r.profile_id, {})
+    setBusy(null)
+    setNote(problem ? { tone: 'rose', text: problem } : { tone: 'apricot', text: `Welcome email sent to ${r.full_name}.` })
+    router.refresh()
+  }
+
+  return (
+    <div className="space-y-3">
+      {note && <NoteStrip tone={note.tone} onDismiss={() => setNote(null)}>{note.text}</NoteStrip>}
+      {rows.length === 0 ? (
+        <p className="border-y border-un1t-border py-8 text-center text-sm text-un1t-subtle">
+          Nobody is being set up. People you add from now on appear here until they are ready.
+        </p>
+      ) : (
+        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
+          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} />)}
+        </ul>
+      )}
+      {fixing && (
+        <FixEmail
+          person={fixing}
+          onClose={() => setFixing(null)}
+          onDone={(text) => { setFixing(null); setNote({ tone: 'apricot', text }); router.refresh() }}
+        />
+      )}
+    </div>
+  )
+}
+
+function Person({ r, busy, onSend, onFix }) {
+  const [tone, words] = STATE[r.state]
+  const about = [jobTitleOf(r.position), r.location_name, r.start && `starts ${formatRecordDay(r.start, null, DAY)}`].filter(Boolean).join(', ')
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-[1_1_260px]">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-un1t-text">{r.full_name} <Tag tone={tone}>{words}</Tag></p>
+          <p className="mt-0.5 text-sm text-un1t-subtle">{about}</p>
+          {r.next && <p className="mt-0.5 text-sm text-un1t-text">{r.next.label}: {r.next.words}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {r.state === 'you' && r.next?.key === 'contract' && <Link href="/contracts" className={LINK}>Open contracts</Link>}
+          {r.can_fix_email && (
+            <Button size="sm" variant="ghost" className="max-md:min-h-[44px]" aria-label={`Change email for ${r.full_name}`} onClick={() => onFix(r)}>Change email</Button>
+          )}
+          {r.can_send && (
+            <Button size="sm" variant={r.state === 'failed' ? 'primary' : 'secondary'} className="max-md:min-h-[44px]" disabled={!!busy} loading={busy === r.profile_id} aria-label={`Send the welcome email to ${r.full_name} again`} onClick={() => onSend(r)}>
+              Send email again
+            </Button>
+          )}
+        </div>
+      </div>
+      <details className="mt-1">
+        <summary className={`cursor-pointer ${LINK}`}>All steps<span className="sr-only"> for {r.full_name}</span></summary>
+        <dl className="mt-1 grid gap-y-2 text-sm sm:max-w-[520px]">
+          {r.steps.map((s) => (
+            <div key={s.key} className="flex justify-between gap-4">
+              <dt className="shrink-0 text-un1t-subtle">{s.label}</dt>
+              <dd className="text-right text-un1t-text">{s.words}</dd>
+            </div>
+          ))}
+        </dl>
+        <Link href={`/settings/staff/${r.profile_id}`} className={LINK}>Open their profile</Link>
+      </details>
+    </li>
+  )
+}
+
+function FixEmail({ person, onClose, onDone }) {
+  const [email, setEmail] = useState(person.email || '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  async function submit(e) {
+    e.preventDefault()
+    if (saving) return
+    setSaving(true); setError(null)
+    const problem = await send(person.profile_id, { email })
+    setSaving(false)
+    if (problem) setError(problem)
+    else onDone(`Welcome email sent to ${person.full_name} at ${email.trim()}.`)
+  }
+  return (
+    <Modal open onClose={onClose} title={`Change email for ${person.full_name}`}>
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-un1t-subtle">They sign in with this address. We send the welcome email to it straight away.</p>
+        <Field id="fix-email" label="Email" error={error}>
+          {(p) => <input {...p} type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className={`w-full ${INPUT}`} />}
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={saving} disabled={!email.trim()}>Save and send</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

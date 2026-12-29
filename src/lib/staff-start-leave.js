@@ -18,7 +18,7 @@ const DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' 
 export const staffDay = (iso) => formatRecordDay(iso, null, DAY)
 
 // Owners and contractors work without an employment contract here.
-const needsContract = (person, role) => person?.employment_type === 'fte' && person.role !== 'master' && role !== 'owner'
+export const needsContract = (person, role) => person?.employment_type === 'fte' && person.role !== 'master' && role !== 'owner'
 
 /**
  * Why this person's doors should not be turned on at this studio yet, in the

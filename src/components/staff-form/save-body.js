@@ -58,9 +58,7 @@ export function buildStaffSaveBody({ form, isEdit, datesLoadFailed }) {
 
   if (!isEdit) {
     payload.email = form.email
-    // No password — Supabase Auth sends an invitation email and the
-    // new user sets their own credential at /reset-password. The admin
-    // never handles the password.
+    // No password: they get a welcome email and sign in with an emailed code.
   }
   return payload
 }

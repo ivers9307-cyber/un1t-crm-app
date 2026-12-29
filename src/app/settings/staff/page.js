@@ -21,6 +21,8 @@ import StaffSearchableList from '@/components/settings/StaffSearchableList'
 import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
 import { archiveStudioIds, canArchiveStaffAt, listArchivedStaff } from '@/lib/staff-archive'
 import { loadStaffNeeds } from '@/lib/staff-start-leave'
+import { loadStaffSetups, setupsWaitingOnYou } from '@/lib/staff-setup'
+import StaffSetupList from '@/components/settings/StaffSetupList'
 import { logError } from '@/lib/log'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
@@ -30,6 +32,7 @@ export const dynamic = 'force-dynamic'
 
 const TABS = [
   { id: 'active', label: 'Active', href: '/settings/staff' },
+  { id: 'setup', label: 'Setup', href: '/settings/staff?tab=setup' },
   { id: 'archived', label: 'Archived', href: '/settings/staff?tab=archived' },
 ]
 
@@ -47,8 +50,27 @@ export default async function StaffIndexPage(props) {
   const archiveStudios = user.isMaster ? (user.locations || []).map(l => l.id) : archiveStudioIds(user)
   const canSeeArchive = user.isMaster || archiveStudios.length > 0
   const studios = (user.locations || []).map(({ id, name }) => ({ id, name }))
-  const tab = canSeeArchive && (await props?.searchParams)?.tab === 'archived' ? 'archived' : 'active'
-  const tabs = canSeeArchive ? <Tabs tabs={TABS} activeId={tab} label="Team members" className="mb-4" /> : null
+  // ONBOARD.3 — people being set up: for whoever may add them.
+  const canSeeSetup = user.isMaster || Object.values(user.rolesByLocation || {}).includes('owner')
+  const shown = TABS.filter(t => t.id === 'active' || (t.id === 'setup' ? canSeeSetup : canSeeArchive))
+  const asked = (await props?.searchParams)?.tab
+  const tab = shown.some(t => t.id === asked) ? asked : 'active'
+  const [setups, needs] = tab === 'archived' ? [[], []] : await Promise.all([
+    canSeeSetup ? loadStaffSetups({ db, user }).catch((err) => {
+      logError('settings-staff', 'the Setup list could not be read', { err })
+      return null
+    }) : [],
+    // ONBOARD.2 — doors ready to turn on, and people leaving. Owners and masters.
+    canSeeArchive ? loadStaffNeeds({ db, user }).catch((err) => {
+      logError('settings-staff', 'the "Needs you" list could not be read', { err })
+      return null
+    }) : [],
+  ])
+  const waiting = setups ? setupsWaitingOnYou(setups) : 0
+  const tabs = <Tabs tabs={shown.map(t => (t.id === 'setup' && waiting ? { ...t, badge: waiting } : t))} activeId={tab} label="Team members" className="mb-4" />
+  const needsYou = needs === null
+    ? <NoteStrip className="mb-4">Couldn&apos;t check who is starting or leaving. Reload to try again.</NoteStrip>
+    : <StaffNeedsYou rows={needs} />
 
   if (tab === 'archived') {
     const archive = await listArchivedStaff({ db, user })
@@ -58,6 +80,16 @@ export default async function StaffIndexPage(props) {
         {archive.ok ? (
           <ArchivedStaffList rows={archive.data} studios={studios.filter(s => archiveStudios.includes(s.id))} canOpenProfiles={!!user.isMaster} />
         ) : <LoadProblem title="The archive could not be loaded." />}
+      </SettingsPage>
+    )
+  }
+
+  if (tab === 'setup') {
+    return (
+      <SettingsPage wide title="Team members" context="New people, and what is left before they are ready to work." action={addStaff}>
+        {tabs}
+        {needsYou}
+        {setups === null ? <LoadProblem title="The setup list could not be loaded." /> : <StaffSetupList rows={setups} />}
       </SettingsPage>
     )
   }
@@ -182,12 +214,6 @@ export default async function StaffIndexPage(props) {
       .map(l => ({ id: l.location_id, name: l.locations?.name || studioNames.get(l.location_id) || 'this studio' })),
   ]))
 
-  // ONBOARD.2 — doors ready to turn on, and people leaving. Owners and masters.
-  const needs = canSeeArchive ? await loadStaffNeeds({ db, user }).catch((err) => {
-    logError('settings-staff', 'the "Needs you" list could not be read', { err })
-    return null
-  }) : []
-
   // A failed read is never shown as "nobody", or as "No app" for everyone.
   const devicesFailed = !!(devicesRes.error || activeRes.error)
 
@@ -204,9 +230,7 @@ export default async function StaffIndexPage(props) {
       action={addStaff}
     >
       {tabs}
-      {needs === null
-        ? <NoteStrip className="mb-4">Couldn&apos;t check who is starting or leaving. Reload to try again.</NoteStrip>
-        : <StaffNeedsYou rows={needs} />}
+      {needsYou}
       {devicesFailed && !staffRes.error && (
         <NoteStrip tone="apricot" className="mb-4">Couldn&apos;t load the phones people use, so the Device column is left out. Reload to try again.</NoteStrip>
       )}
