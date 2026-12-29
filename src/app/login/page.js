@@ -43,10 +43,9 @@ function LoginInner() {
   const searchParams = useSearchParams()
   // Sanitise the post-login redirect: /login?redirect=//evil.com (or
   // javascript:/backslash variants) is otherwise handed to router.push().
-  const redirect = safeInternalPath(searchParams.get('redirect'))
-
   // ONBOARD.3 — from the welcome email. It carries no secret and no address.
   const welcome = searchParams.get('welcome') === '1'
+  const redirect = safeInternalPath(searchParams.get('redirect'), welcome ? '/setup' : '/')
 
   const [mode, setMode] = useState('magic') // 'magic' | 'password' | 'forgot'
   const [email, setEmail] = useState('')

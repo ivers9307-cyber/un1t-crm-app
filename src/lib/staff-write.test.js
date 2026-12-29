@@ -499,6 +499,8 @@ function syncDb(archived = null) {
     calls,
     from(table) {
       if (table === 'locations') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'loc', name: 'Studio' }, error: null }) }) }) }
+      // Here before setup existed: no photo is asked for (ONBOARD.5).
+      if (table === 'staff_setups') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
       return {
         delete: () => ({ eq: (k1, v1) => ({ eq: (k2, v2) => { calls.deletes.push([v1, v2]); return Promise.resolve({ error: null }) } }) }),
         update: (row) => ({ eq: (k1, v1) => ({ eq: (k2, v2) => { calls.updates.push({ row, where: [v1, v2] }); return Promise.resolve({ error: null }) } }) }),

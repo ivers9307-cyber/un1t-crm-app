@@ -83,6 +83,7 @@ import {
   coverNoticesByLocation, swapCounterparties, AUTH_BAN_DURATION,
 } from '@/lib/staff-tombstone'
 import { readLoginDisposition } from '@/lib/staff-login-access'
+import { clearStaffPhotos } from '@/lib/staff-photo'
 import { generateStrongPassword } from '@/lib/strong-password'
 
 export const runtime = 'nodejs'
@@ -303,6 +304,8 @@ export async function DELETE(request, props) {
   } catch (e) {
     console.warn('[permanent-delete] signature photo cleanup failed:', e?.message)
   }
+  // ONBOARD.5 — their own photo. The function has already cleared avatar_url.
+  if (!(await clearStaffPhotos(db, id)).ok) warnings.push('Their profile photo file was not removed. Remove the folder with their id from the staff-photos bucket in Supabase.')
 
   // Role history. Written AFTER the function succeeded (the old route wrote it
   // first and left a "deleted" record behind every failed attempt), from the

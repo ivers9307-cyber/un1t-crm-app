@@ -13,9 +13,9 @@ const row = (over = {}) => setupRow({
   person: { id: 'p', full_name: 'Robin Vale', email: 'r@example.test', role: 'staff', employment_type: 'fte' },
   link: { role: 'staff', position: 'coach', unifi_door_access: false },
   studio: { id: 'a', name: 'North', organization_id: 'o1', unifi_configured: true },
-  setup: { welcome_status: 'delivered' }, facts: { start: TODAY, end: null, signed: [] }, contracts: [],
+  setup: { welcome_status: 'delivered', photo_state: 'ok' }, facts: { start: TODAY, end: null, signed: [] }, contracts: [],
   plan: { kind: 'ready', words: 'Ready to check' },
-  signedIn: false, hasPhone: undefined, callerIsAdmin: false, today: TODAY, ...over,
+  policies: { total: 0, left: 0 }, photoUrl: null, signedIn: false, hasPhone: undefined, callerIsAdmin: false, today: TODAY, ...over,
 })
 const step = (r, key) => r.steps.find((s) => s.key === key)
 
@@ -38,7 +38,7 @@ describe('setupRow', () => {
   it('done, with no doors at the studio and no contract needed', () => {
     const r = row({ signedIn: true, person: { id: 'p', role: 'staff', employment_type: 'contractor' }, plan: { kind: 'none', words: '' }, studio: { id: 'a', name: 'North', organization_id: 'o1' } })
     expect(r).toMatchObject({ state: 'done', next: null, can_send: false })
-    expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'signin'])
+    expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'signin', 'photo'])
   })
   it('the contract step says whose move it is and leads there', () => {
     expect(step(row({ callerIsAdmin: true }), 'contract')).toMatchObject({ state: 'you', words: 'Ready to check', link: { href: '/contracts/issue?for=p' } })
@@ -47,6 +47,18 @@ describe('setupRow', () => {
     expect(step(row({ plan: gap }), 'contract')).toMatchObject({ state: 'you', link: { href: '/settings/staff/p' } })
     expect(step(row({ plan: { kind: 'no_agreement', words: 'None yet' } }), 'contract')).toMatchObject({ state: 'done', link: null })
     expect(step(row({ callerIsAdmin: true, contracts: [{ id: 'c', status: 'declined' }] }), 'contract').link.href).toBe('/contracts/c')
+  })
+  it('a photo waits on them, then on the owner, who is shown it', () => {
+    const photo = (photo_state) => row({ signedIn: true, contracts: [{ status: 'signed' }], studio: { id: 'a', name: 'North', organization_id: 'o1' }, photoUrl: 'u', setup: { welcome_status: 'sent', photo_state, photo_at: 't' } })
+    expect(photo(null)).toMatchObject({ state: 'them', next: { key: 'photo' }, photo: null })
+    expect(photo('waiting')).toMatchObject({ state: 'you', photo: { url: 'u', at: 't' } })
+    expect(photo('again')).toMatchObject({ state: 'them', photo: null })
+    expect(photo('ok').state).toBe('done')
+  })
+  it('policies are theirs to finish', () => {
+    const over = { signedIn: true, contracts: [{ status: 'signed' }], studio: { id: 'a', name: 'North', organization_id: 'o1' } }
+    expect(row({ ...over, policies: { total: 3, left: 1 } })).toMatchObject({ state: 'them', next: { key: 'policies', words: '2 of 3 agreed' } })
+    expect(row({ ...over, policies: { total: 3, left: 0 } }).state).toBe('done')
   })
   it('a read that failed is never "not yet", and never lets the address change', () => {
     const r = row({ signedIn: null, hasPhone: null })
@@ -69,8 +81,8 @@ describe('loadStaffSetups', () => {
       profiles: people,
       profile_locations: [l('1', 'new', 'a'), l('2', 'new', 'b'), l('3', 'old', 'a'), l('4', 'done-long-ago', 'a'), l('5', 'elsewhere', 'b'), l('6', 'gone', 'a'), l('7', 'peer', 'a', 'owner')],
       // 'old' was here before the list existed.
-      staff_setups: [s('new'), s('done-long-ago', { started_at: '2027-01-01T10:00:00Z' }), s('elsewhere', { location_id: 'b' }), s('gone'), s('peer')],
-      profile_compensation: [], contracts: [], contract_templates: [], device_tokens: [{ id: 'd1', user_id: 'new' }, { id: 'd2', user_id: 'done-long-ago' }],
+      staff_setups: [s('new'), s('done-long-ago', { started_at: '2027-01-01T10:00:00Z', photo_state: 'ok' }), s('elsewhere', { location_id: 'b' }), s('gone'), s('peer')],
+      profile_compensation: [], contracts: [], contract_templates: [], policies: [], policy_agreements: [], device_tokens: [{ id: 'd1', user_id: 'new' }, { id: 'd2', user_id: 'done-long-ago' }],
     } })
     db.auth = { admin: { getUserById: vi.fn(async (id) => ({ data: { user: { id, last_sign_in_at: id === 'done-long-ago' ? '2027-01-02T10:00:00Z' : null } }, error: null })) } }
   })

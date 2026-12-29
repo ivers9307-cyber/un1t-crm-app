@@ -14,6 +14,7 @@ import { yearsTouchedByDates } from '@/lib/leave-prorata'
 import { allowanceYearIn } from '@/lib/allowance-year'
 import { logError } from '@/lib/log'
 import { positionOf } from '@/lib/job-positions'
+import { loadPhotoReason } from '@/lib/staff-photo'
 import {
   getUnifiConfig, findOrCreateUnifiUser,
   syncUnifiUserPolicyForRole, revokeUnifiUserPolicies, UnifiError,
@@ -330,6 +331,8 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
     }
   }
 
+  let photoWait = null // read once, and only when doors are being turned on
+
   // 2. Insert new rows + update existing rows. UniFi sync happens
   //    as part of the iteration so we capture role + door-access
   //    intent in one pass.
@@ -410,6 +413,12 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
       unifiUserId = hadDoor ? prior.unifi_user_id : unifiUserId
       syncedAt = prior?.unifi_synced_at ?? null
       unifiErrors.push('The studio could not be read, so door access was not changed. Save again to retry.')
+    } else if (wantsDoor && !hadDoor && (photoWait ??= await loadPhotoReason(db, id) || '')) {
+      // ONBOARD.5 — no doors without a checked headshot, from any screen. Doors
+      // that are already on are left alone.
+      doorOn = false
+      syncedAt = prior?.unifi_synced_at ?? null
+      unifiErrors.push(`${locationRow?.name || 'This studio'}: their doors were not turned on. ${photoWait}`)
     } else if (locationRow) {
       try {
         // Doors that were on go off first: when the toggle is off, and when a

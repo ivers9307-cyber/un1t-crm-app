@@ -21,17 +21,18 @@ const STATE = {
 }
 const LINK = `inline-flex min-h-[44px] items-center text-sm md:min-h-[32px] ${TEXT_LINK}`
 
-async function send(id, body) {
+async function post(id, path, body, lost) {
   try {
-    const res = await fetch(`/api/staff/${id}/welcome`, {
+    const res = await fetch(`/api/staff/${id}/${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     })
     const data = await res.json().catch(() => ({}))
-    return res.ok && data.success ? null : data.error || 'That did not work. Try again.'
+    return res.ok && data.success ? { data: data.data } : { error: data.error || 'That did not work. Try again.' }
   } catch {
-    return 'No answer came back, so it may or may not have been sent. Reload to check.'
+    return { error: lost }
   }
 }
+const send = async (id, body) => (await post(id, 'welcome', body, 'No answer came back, so it may or may not have been sent. Reload to check.')).error || null
 
 export default function StaffSetupList({ rows }) {
   const router = useRouter()
@@ -48,6 +49,17 @@ export default function StaffSetupList({ rows }) {
     router.refresh()
   }
 
+  async function checkPhoto(r, clear) {
+    if (busy) return
+    setBusy(`photo:${r.profile_id}`)
+    const { data, error } = await post(r.profile_id, 'photo', { clear, photo_at: r.photo.at }, 'No answer came back. Reload to see whether it was saved.')
+    setBusy(null)
+    if (error) setNote({ tone: 'rose', text: error })
+    else if (clear) setNote({ tone: 'apricot', text: `${r.full_name}'s photo is accepted.` })
+    else setNote(data.emailed ? { tone: 'apricot', text: `We emailed ${r.full_name} to ask for a clearer photo.` } : { tone: 'rose', text: `The email to ${r.full_name} could not be sent. Ask them for a clearer photo yourself.` })
+    router.refresh()
+  }
+
   return (
     <div className="space-y-3">
       {note && <NoteStrip tone={note.tone} onDismiss={() => setNote(null)}>{note.text}</NoteStrip>}
@@ -57,7 +69,7 @@ export default function StaffSetupList({ rows }) {
         </p>
       ) : (
         <ul className="divide-y divide-un1t-border border-y border-un1t-border">
-          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} />)}
+          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} onPhoto={checkPhoto} />)}
         </ul>
       )}
       {fixing && (
@@ -71,7 +83,7 @@ export default function StaffSetupList({ rows }) {
   )
 }
 
-function Person({ r, busy, onSend, onFix }) {
+function Person({ r, busy, onSend, onFix, onPhoto }) {
   const [tone, words] = STATE[r.state]
   const about = [jobTitleOf(r.position), r.location_name, r.start && `starts ${formatRecordDay(r.start, null, DAY)}`].filter(Boolean).join(', ')
   return (
@@ -94,6 +106,20 @@ function Person({ r, busy, onSend, onFix }) {
           )}
         </div>
       </div>
+      {r.photo && (
+        <div className="mt-3 flex flex-wrap items-center gap-4 rounded-lg border border-un1t-border p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={r.photo.url} alt={`${r.full_name}'s new photo`} className="h-28 w-28 shrink-0 rounded-lg object-cover" />
+          <div className="min-w-0 flex-[1_1_220px]">
+            <p className="text-sm font-medium text-un1t-text">Is this a clear headshot of {r.full_name}?</p>
+            <p className="mt-0.5 text-sm text-un1t-subtle">Their doors stay off until you accept it.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" className="max-md:min-h-[44px]" disabled={!!busy} aria-label={`Accept the photo of ${r.full_name}`} onClick={() => onPhoto(r, true)}>Yes, accept it</Button>
+              <Button size="sm" variant="secondary" className="max-md:min-h-[44px]" disabled={!!busy} aria-label={`Ask ${r.full_name} for another photo`} onClick={() => onPhoto(r, false)}>Ask for another</Button>
+            </div>
+          </div>
+        </div>
+      )}
       <details className="mt-1">
         <summary className={`cursor-pointer ${LINK}`}>All steps<span className="sr-only"> for {r.full_name}</span></summary>
         <dl className="mt-1 grid gap-y-2 text-sm sm:max-w-[520px]">

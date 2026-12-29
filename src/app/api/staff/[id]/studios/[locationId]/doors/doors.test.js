@@ -10,6 +10,7 @@ vi.mock('@/lib/audit', () => ({ logAuditEvent: vi.fn(async () => ({})) }))
 vi.mock('@/lib/unifi-access', async (orig) => ({ ...(await orig()), getUnifiConfig: vi.fn(async () => ({ configured: true })), findOrCreateUnifiUser: vi.fn(async () => 'u-new'), syncUnifiUserPolicyForRole: vi.fn(async () => ({})), revokeUnifiUserPolicies: vi.fn() }))
 
 import { POST } from './route.js'
+import { syncStaffAssignments } from '@/lib/staff-write'
 import { getUnifiConfig, syncUnifiUserPolicyForRole } from '@/lib/unifi-access'
 import { logAuditEvent } from '@/lib/audit'
 
@@ -29,7 +30,7 @@ beforeEach(() => {
     profile_locations: [l('1', 'ready', A), l('2', 'ready', B), l('3', 'unsigned', A), l('4', 'closed', A), l('5', 'me', A, { role: 'owner' }), l('6', 'peer', A, { role: 'owner' })],
     profile_compensation: [{ profile_id: 'ready', employment_start_date: '2026-01-05' }],
     contracts: [{ id: 'c1', profile_id: 'ready', organization_id: 'o1', status: 'signed', signed_at: '2026-01-02T10:00:00Z' }],
-    staff_studio_archive: [], location_role_permissions: [],
+    staff_setups: [], staff_studio_archive: [], location_role_permissions: [],
   } })
 })
 
@@ -51,6 +52,24 @@ describe('POST …/doors', () => {
     expect(res.status).toBe(409)
     expect((await res.json()).reasons).toEqual(['They have no signed contract.'])
     expect(syncUnifiUserPolicyForRole).not.toHaveBeenCalled()
+  })
+  it('somebody being set up needs a checked photo, here and at the switch on their profile', async () => {
+    h.db.tables.staff_setups = [{ profile_id: 'ready', location_id: A, photo_state: 'waiting' }]
+    const res = await go('ready')
+    expect(res.status).toBe(409)
+    expect((await res.json()).reasons).toEqual(['Their photo has not been checked yet.'])
+    const save = (over = {}) => syncStaffAssignments({
+      db: h.db, id: 'ready', actorId: 'me', targetBefore: { ...h.db.tables.profiles[0], profile_locations: [link('1')] },
+      desired: [{ location_id: A, role: 'staff', is_default: true, unifi_door_access: true, permissions: {} }], desiredIds: new Set([A]),
+      existingByLocation: { [A]: { ...link('1'), locations: h.db.tables.locations[0], ...over } },
+    })
+    expect((await save()).unifiErrors).toEqual(['North: their doors were not turned on. Their photo has not been checked yet.'])
+    expect(link('1').unifi_door_access).toBe(false)
+    expect(syncUnifiUserPolicyForRole).not.toHaveBeenCalled()
+    // Doors that are on already stay on.
+    expect((await save({ unifi_door_access: true, unifi_user_id: 'u1' })).unifiErrors).toEqual([])
+    h.db.tables.staff_setups[0].photo_state = 'ok'
+    expect((await go('ready')).status).toBe(200)
   })
   it('a door system that fails is not saved as on', async () => {
     syncUnifiUserPolicyForRole.mockRejectedValueOnce(new Error('offline'))
