@@ -102,7 +102,9 @@ const WRITERS = {
   // at the event's studio, 404 off-studio, and only mints a path under
   // race-video/<event id>/.
   'src/app/api/events/[id]/video/signed-upload/route.js': 'getCurrentUser',
-  'src/app/api/host/events/[id]/hero/route.js': 'getCurrentHost',
+  // HOSTAPP.1 — getCurrentHost for a cookie session, or the staff app's own person
+  // linked to the host (src/lib/app-host-auth.js); own event only (loadOwn, 404).
+  'src/app/api/host/events/[id]/hero/route.js': 'getHostSession',
   // HOSTPAGE.2 — a host's public-page photos; own host only, writes under host-photos/<host id>/.
   'src/app/api/host/list-page/photos/route.js': 'getCurrentHost',
   'src/app/api/me/signature-photo/route.js': 'getCurrentUser',
