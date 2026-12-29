@@ -30,10 +30,14 @@ vi.mock('@/lib/auth', async (importOriginal) => ({
 }))
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
+vi.mock('@/lib/staff-setup', async (importOriginal) => ({ ...(await importOriginal()), loadStaffSetups: vi.fn(async () => []) }))
 
 import StaffIndexPage from './page.js'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
 import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
+import StaffSetupList from '@/components/settings/StaffSetupList'
+import { Tabs } from '@/components/ui'
+import { loadStaffSetups } from '@/lib/staff-setup'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 
@@ -267,5 +271,33 @@ describe('/settings/staff — a read that failed', () => {
     const props = listProps(await StaffIndexPage())
     expect(props.staff.length).toBeGreaterThan(0)
     expect(props.showDevices).toBe(false)
+  })
+})
+
+// ONBOARD.3
+describe('/settings/staff — Setup tab', () => {
+  const setupPage = () => StaffIndexPage({ searchParams: Promise.resolve({ tab: 'setup' }) })
+  const owner = () => ({ ...user({}), role: 'owner', rolesByLocation: { [LOC_MINE]: 'owner' } })
+  beforeEach(() => { vi.clearAllMocks(); createServerClient.mockReturnValue(makeDb()) })
+
+  it('an owner gets the list, and the tab counts only what waits on them', async () => {
+    getCurrentUser.mockResolvedValue(owner())
+    loadStaffSetups.mockResolvedValueOnce(['failed', 'you', 'them', 'done'].map((state) => ({ state })))
+    const tree = await setupPage()
+    expect(listProps(tree, StaffSetupList).rows).toHaveLength(4)
+    const { tabs, activeId } = listProps(tree, Tabs)
+    expect([activeId, tabs.map((t) => [t.id, t.badge])]).toEqual(['setup', [['active', undefined], ['setup', 2], ['archived', undefined]]])
+  })
+  it('a manager who owns no studio gets the active list, and nothing is read for them', async () => {
+    getCurrentUser.mockResolvedValue(user({}))
+    const tree = await setupPage()
+    expect(listProps(tree, StaffSetupList)).toBeNull()
+    expect(listProps(tree)).not.toBeNull()
+    expect(loadStaffSetups).not.toHaveBeenCalled()
+  })
+  it('a list that cannot be read is never drawn as empty', async () => {
+    getCurrentUser.mockResolvedValue(owner())
+    loadStaffSetups.mockRejectedValueOnce(new Error('timeout'))
+    expect(listProps(await setupPage(), StaffSetupList)).toBeNull()
   })
 })

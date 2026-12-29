@@ -67,7 +67,7 @@ export default async function StaffIndexPage(props) {
     }) : [],
   ])
   const waiting = setups ? setupsWaitingOnYou(setups) : 0
-  const tabs = <Tabs tabs={shown.map(t => (t.id === 'setup' && waiting ? { ...t, badge: waiting } : t))} activeId={tab} label="Team members" className="mb-4" />
+  const tabs = shown.length > 1 && <Tabs tabs={shown.map(t => (t.id === 'setup' && waiting ? { ...t, badge: waiting } : t))} activeId={tab} label="Team members" className="mb-4" />
   const needsYou = needs === null
     ? <NoteStrip className="mb-4">Couldn&apos;t check who is starting or leaving. Reload to try again.</NoteStrip>
     : <StaffNeedsYou rows={needs} />
