@@ -80,6 +80,8 @@ export default function PrivacyPolicy() {
               GPS coordinates or where you go, and we are not told when you leave. You can ask your
               manager for an exemption, with no effect on your terms, and clock in by hand instead
             </li>
+            <li>a clear headshot. A manager checks it before your studio doors are turned on, and your team sees it on the rota. A person looks at it: we do not use face recognition</li>
+            <li>which version of each staff policy you agreed to or read, and when</li>
             <li>device push notification tokens once you grant permission</li>
             <li>audit logs of significant actions (sign-ins, role changes, data exports, master &ldquo;view as user&rdquo; sessions)</li>
           </ul>

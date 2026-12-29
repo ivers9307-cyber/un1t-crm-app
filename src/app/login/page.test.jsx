@@ -387,7 +387,7 @@ describe('/login — the emailed code', () => {
     expect(screen.getByRole('button', { name: 'Continue' }).disabled).toBe(true)
     fireEvent.change(box, { target: { value: '1234 5678' } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/setup'))
     expect(auth.verifyOtp).toHaveBeenCalledWith({ email: 'new@example.test', token: '12345678', type: 'email' })
   })
   it('a wrong code says so and stays on the page', async () => {

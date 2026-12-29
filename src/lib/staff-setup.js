@@ -13,6 +13,7 @@ import { doorReasons, loadActiveLinks, loadStartLeaveFacts } from '@/lib/staff-s
 import { getCompensationForProfiles } from '@/lib/profile-compensation'
 import { contractPlan, planLink } from '@/lib/contract-rules'
 import { loadContractRules, loadLiveContracts } from '@/lib/contract-queue'
+import { loadAgreements, loadCurrentPolicies } from '@/lib/policy-agreements'
 import { logError } from '@/lib/log'
 
 /** A finished person stays on the list this long after they were added. */
@@ -28,6 +29,12 @@ const WELCOME = {
   bounced: ['failed', 'Did not arrive. Check the address'],
   sent: ['done', 'Sent'],
   delivered: ['done', 'Arrived'],
+}
+
+const PHOTO = {
+  waiting: ['you', 'Check it is a clear headshot'],
+  ok: ['done', 'Accepted'],
+  again: ['them', 'Asked for a clearer one'],
 }
 
 // [state, words, { href, label }?]. The link is where the next move is made.
@@ -48,16 +55,19 @@ function contractStep(contracts, callerIsAdmin, plan, id) {
  * Pure: one person's row.
  * @param {{ person: object, link: object, studio: object, setup: object, facts: object, contracts: object[],
  *   plan: object (contract-rules.js), signedIn: boolean|null, hasPhone: boolean|null|undefined, callerIsAdmin: boolean, today: string }} a
+ *   `policies` { total, left }: the organisation's, and how many they have not agreed to.
  *   `signedIn` / `hasPhone` null = could not be read; `hasPhone` undefined = not this caller's to see.
  *   `contracts`: this organisation's, newest first, none that were withdrawn.
  */
-export function setupRow({ person, link, studio, setup, facts, contracts, plan, signedIn, hasPhone, callerIsAdmin, today }) {
+export function setupRow({ person, link, studio, setup, facts, contracts, plan, policies, photoUrl, signedIn, hasPhone, callerIsAdmin, today }) {
   const steps = []
   const add = (key, label, [state, words, link = null]) => steps.push({ key, label, state, words, link })
   // Somebody who has signed in has no more use for the welcome email.
   add('welcome', 'Welcome email', signedIn ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
   add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
   if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
+  if (policies.total) add('policies', 'Policies', policies.left ? ['them', `${policies.total - policies.left} of ${policies.total} agreed`] : ['done', 'All agreed'])
+  add('photo', 'Photo', PHOTO[setup.photo_state] || ['them', 'Not added yet'])
   if (hasPhone !== undefined) add('app', 'Phone app', hasPhone === null ? ['unknown', 'Could not check'] : hasPhone ? ['done', 'Installed'] : ['them', 'Not yet'])
   if (link.unifi_door_access) add('doors', 'Doors', ['done', 'On'])
   else if (studio.unifi_configured) {
@@ -67,9 +77,11 @@ export function setupRow({ person, link, studio, setup, facts, contracts, plan, 
   const state = STATES.find((s) => steps.some((x) => x.state === s))
   return {
     profile_id: person.id, full_name: person.full_name, email: person.email,
+    // The one waiting to be looked at. `at` names it, so another cannot be accepted in its place.
+    photo: setup.photo_state === 'waiting' && photoUrl ? { url: photoUrl, at: setup.photo_at } : null,
     location_id: studio.id, location_name: studio.name, position: link.position || null, start: facts.start,
     state, steps, next: state === 'done' ? null : steps.find((s) => s.state === state),
-    can_send: state !== 'done' && steps.some((s) => ['welcome', 'signin', 'contract', 'app'].includes(s.key) && ['failed', 'them'].includes(s.state)),
+    can_send: state !== 'done' && steps.some((s) => ['welcome', 'signin', 'contract', 'policies', 'photo', 'app'].includes(s.key) && ['failed', 'them'].includes(s.state)),
     can_fix_email: signedIn === false,
   }
 }
@@ -112,20 +124,23 @@ export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
   const everyone = [...new Set(links.map((l) => l.profile_id))]
   if (everyone.length === 0) return []
   const setups = await selectAllByKeys(everyone, (keys, from, to) => db.from('staff_setups')
-    .select('profile_id, location_id, started_at, welcome_status').in('profile_id', keys).order('profile_id').range(from, to))
+    .select('profile_id, location_id, started_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
   if (setups.length === 0) return []
 
   const ids = setups.map((s) => s.profile_id)
   const orgAdminAnywhere = [...studios.values()].some((s) => isOrgAdmin(user, s.organization_id))
-  const [facts, contracts, pay, rules, signedIn, phones, emails] = await Promise.all([
+  const orgIds = [...new Set([...studios.values()].map((s) => s.organization_id).filter(Boolean))]
+  const [facts, contracts, pay, rules, policies, agreements, signedIn, phones, people] = await Promise.all([
     loadStartLeaveFacts(db, ids),
     loadLiveContracts(db, ids),
     getCompensationForProfiles(db, ids),
-    loadContractRules(db, [...new Set([...studios.values()].map((s) => s.organization_id).filter(Boolean))]),
+    loadContractRules(db, orgIds),
+    loadCurrentPolicies(db, orgIds),
+    loadAgreements(db, ids),
     Promise.all(ids.map(async (id) => [id, await readSignedIn(db, id)])).then((x) => new Map(x)),
     orgAdminAnywhere ? readPhones(db, ids) : null,
-    selectAllByKeys(ids, (keys, from, to) => db.from('profiles').select('id, email').in('id', keys).order('id').range(from, to))
-      .then((rows) => new Map(rows.map((r) => [r.id, r.email]))),
+    selectAllByKeys(ids, (keys, from, to) => db.from('profiles').select('id, email, avatar_url').in('id', keys).order('id').range(from, to))
+      .then((rows) => new Map(rows.map((r) => [r.id, r]))),
   ])
 
   return setups.map((setup) => {
@@ -133,11 +148,15 @@ export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
     const link = theirs.find((l) => l.location_id === setup.location_id) || theirs[0]
     const studio = studios.get(link.location_id)
     const callerIsAdmin = isOrgAdmin(user, studio.organization_id)
+    const theirPolicies = policies[studio.organization_id] || []
+    const agreed = agreements.get(setup.profile_id)
     const row = setupRow({
-      person: { ...link.profiles, email: emails.get(setup.profile_id) || null },
+      person: { ...link.profiles, email: people.get(setup.profile_id)?.email || null },
       link, studio, setup, facts: facts.get(setup.profile_id),
       contracts: contracts.filter((c) => c.profile_id === setup.profile_id && c.organization_id === studio.organization_id),
       plan: contractPlan({ person: link.profiles, role: link.role, pay: pay.get(setup.profile_id), templates: rules[studio.organization_id] }),
+      policies: { total: theirPolicies.length, left: theirPolicies.filter((p) => !agreed.has(p.version_id)).length },
+      photoUrl: people.get(setup.profile_id)?.avatar_url || null,
       signedIn: signedIn.get(setup.profile_id),
       hasPhone: callerIsAdmin ? (phones ? phones.has(setup.profile_id) : null) : undefined,
       callerIsAdmin, today: dayStrIn(nowMs, zoneOfLocation(studio)),

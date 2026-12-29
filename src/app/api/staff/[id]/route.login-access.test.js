@@ -74,6 +74,7 @@ function makeDb({ profile = PROFILE, writeError = null, contact = null, hostUser
     if (q.table === 'channel_connections') return { data: registryError ? null : [], error: registryError }
     if (q.table === 'contacts') return { data: contact, error: null }
     if (q.table === 'host_users') return { data: hostUser, error: null }
+    if (q.table === 'staff_setups') return { data: null, error: null } // here before setup existed
     throw new Error(`unexpected ${q.action} on ${q.table}`)
   })
   db.auth = {

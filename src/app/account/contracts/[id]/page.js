@@ -16,8 +16,8 @@ import { contractCountersignatureLabel } from '@/lib/contracting-entity'
 import ContractSignForm from '@/components/ContractSignForm'
 import ContractPrintButton from '@/components/ContractPrintButton'
 import ContractPdfGenerateButton from '@/components/ContractPdfGenerateButton'
-import ContractBody from '@/components/ContractBody'
-import { contractZone, contractStamp, contractSignedStamp } from '@/lib/contract-display-time'
+import ContractDocument from '@/components/contracts/ContractDocument'
+import { contractZone, contractStamp } from '@/lib/contract-display-time'
 import { viewerZoneOf } from '@/lib/display-zone'
 import { logError } from '@/lib/log'
 import { PageHeader, buttonClasses } from '@/components/ui'
@@ -93,7 +93,6 @@ export default async function AccountContractDetail(props) {
   // page, the mobile screen and the stored PDF.
   const entityLabel = contractCountersignatureLabel(c)
 
-  const signed = c.status === 'signed'
   const declined = c.status === 'declined'
   const revoked = c.status === 'revoked'
   const pending = c.status === 'issued' || c.status === 'viewed'
@@ -121,37 +120,7 @@ export default async function AccountContractDetail(props) {
         </div>
       )}
 
-      {/* Print-friendly contract body */}
-      <article className="bg-white text-gray-900 rounded-lg border border-un1t-border p-6 md:p-8 mb-6 print:rounded-none print:border-0 print:p-0 print:bg-white">
-        <ContractBody markdown={c.body_rendered} />
-
-        <div className="mt-10 pt-6 border-t border-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <SignatureBlock
-            label={`For ${entityLabel}`}
-            name={c.issuer_signature}
-            timestamp={c.issued_at}
-            zone={zone}
-            viewerZone={viewerZone}
-          />
-          {signed ? (
-            <SignatureBlock
-              label="Employee / Contractor"
-              name={c.signature_value}
-              timestamp={c.signed_at}
-              ip={c.signed_ip}
-              zone={zone}
-              viewerZone={viewerZone}
-            />
-          ) : (
-            <div>
-              <p className="text-xs text-gray-600">Employee / Contractor</p>
-              <p className="mt-2 italic text-gray-600 text-sm">
-                {pending ? 'Awaiting your signature below' : '—'}
-              </p>
-            </div>
-          )}
-        </div>
-      </article>
+      <ContractDocument contract={c} entityLabel={entityLabel} zone={zone} viewerZone={viewerZone} />
 
       {pending && (
         <ContractSignForm
@@ -186,21 +155,6 @@ export default async function AccountContractDetail(props) {
           body { background: white; }
         }
       `}</style>
-    </div>
-  )
-}
-
-function SignatureBlock({ label, name, timestamp, ip, zone, viewerZone }) {
-  return (
-    <div>
-      <p className="text-xs text-gray-600">{label}</p>
-      <p className="mt-2 font-serif text-2xl italic" style={{ fontFamily: 'Georgia, serif' }}>
-        {name || ''}
-      </p>
-      <p className="text-xs text-gray-600 mt-1">
-        Signed {contractSignedStamp(timestamp, zone, viewerZone)}
-        {ip ? ` · ${ip}` : ''}
-      </p>
     </div>
   )
 }

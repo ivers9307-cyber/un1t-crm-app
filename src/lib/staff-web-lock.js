@@ -48,6 +48,9 @@ export const STUDIO_SESSION_COOKIE = 'studio_session'
 // '/use-the-appliance' page is not silently exempted.
 const EXEMPT_PATHS = [
   STAFF_WEB_LOCK_PATH, // the wall page itself
+  '/setup',            // ONBOARD.5: a new person's setup, before they have the app,
+  '/account/contracts', // with their own contract
+  '/policies',         // and the policies
   '/live',             // studio display surface (see header comment)
   '/login',            // defense in depth — all three are publicPaths and
   '/auth/callback',    // return from the proxy before the auth gate, but a

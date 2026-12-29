@@ -3,6 +3,7 @@
 // role, and every caller judges the person at the studio first.
 import { addDaysISO, dayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { formatRecordDay } from '@/lib/record-time'
+import { photoReason } from '@/lib/staff-photo'
 import { canArchiveStaffAt } from '@/lib/staff-archive'
 import { isServiceAccount, isTombstone } from '@/lib/staff-tombstone'
 import { selectAllByKeys } from '@/lib/select-all'
@@ -24,13 +25,15 @@ export const needsContract = (person, role) => person?.employment_type === 'fte'
  * Why this person's doors should not be turned on at this studio yet, in the
  * operator's words. Empty = ready.
  * @param {{ person: { role?: string, employment_type?: string }, role: string, organizationId: string|null,
- *   facts: { start: string|null, end: string|null, signed: { organization_id: string|null, signed_at: string }[] }, today: string }} a
+ *   facts: { start: string|null, end: string|null, signed: { organization_id: string|null, signed_at: string }[], photo?: string|null }, today: string }} a
  */
 export function doorReasons({ person, role, organizationId, facts, today }) {
   const out = []
   if (needsContract(person, role) && !facts.signed.some((c) => c.organization_id === organizationId)) out.push('They have no signed contract.')
   if (facts.start && facts.start > today) out.push(`They start on ${staffDay(facts.start)}.`)
   if (facts.end && facts.end < today) out.push(`Their last day was ${staffDay(facts.end)}, so the doors would turn off again by themselves.`)
+  const photo = photoReason(facts.photo)
+  if (photo) out.push(photo)
   return out
 }
 
@@ -54,17 +57,20 @@ export function needsAt({ person, link, studio, facts, today }) {
 
 const NO_FACTS = Object.freeze({ start: null, end: null, signed: Object.freeze([]) })
 
-/** Dates and signed contracts, by person. Throws when either cannot be read. */
+/** Dates, signed contracts and where the photo of somebody being set up stands, by person. Throws when either cannot be read. */
 export async function loadStartLeaveFacts(db, ids) {
-  const [dates, contracts] = await Promise.all([
+  const [dates, contracts, setups] = await Promise.all([
     selectAllByKeys(ids, (keys, from, to) => db.from('profile_compensation')
       .select('profile_id, employment_start_date, employment_end_date').in('profile_id', keys).order('profile_id').range(from, to)),
     selectAllByKeys(ids, (keys, from, to) => db.from('contracts')
       .select('id, profile_id, organization_id, signed_at').in('profile_id', keys).eq('status', 'signed').order('id').range(from, to)),
+    selectAllByKeys(ids, (keys, from, to) => db.from('staff_setups')
+      .select('profile_id, photo_state').in('profile_id', keys).order('profile_id').range(from, to)),
   ])
   const out = new Map(ids.map((id) => [id, { ...NO_FACTS, signed: [] }]))
   for (const d of dates) Object.assign(out.get(d.profile_id), { start: d.employment_start_date || null, end: d.employment_end_date || null })
   for (const c of contracts) out.get(c.profile_id).signed.push(c)
+  for (const s of setups) out.get(s.profile_id).photo = s.photo_state ?? null
   return out
 }
 

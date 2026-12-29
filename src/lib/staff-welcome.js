@@ -139,3 +139,35 @@ export async function recordStaffWelcomeEvent(db, body) {
     .update({ welcome_status: next }).eq('profile_id', profileId).eq('welcome_message_id', body.MessageID)
   return saveError ? { ok: false, error: `staff_setups write failed: ${saveError.message}` } : { ok: true }
 }
+
+/** Ask for a clearer photo (ONBOARD.5). Never throws: their setup page says it too. */
+export async function sendPhotoAgain({ person, locationId, replyTo }) {
+  const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;'
+  try {
+    const result = await sendEmail({
+      to: person.email,
+      subject: 'We need a clearer photo of you',
+      htmlBody: `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:16px;background:#f4f4f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1c1c1a;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:28px 24px;">
+    <p style="${p}">Hi ${escapeHtml(firstNameOf(person.full_name) || 'there')},</p>
+    <p style="${p}">We could not use the photo you added. Please take another: just you, facing the camera, in good light, with nothing covering your face.</p>
+    <p style="${p}">Your studio doors can be turned on once we have it.</p>
+    <p style="margin:0 0 24px;"><a href="${escapeHtml(`${getAppUrl()}/setup/photo`)}" style="display:inline-block;background:#0F7A5F;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:8px;font-size:16px;font-weight:600;">Add a new photo</a></p>
+    <p style="margin:0;font-size:14px;line-height:1.6;color:#5d5d58;">Questions? Reply to this email and it goes to the person who sent it.</p>
+  </div>
+</body>
+</html>`,
+      stream: 'outbound',
+      tag: 'staff-photo-again',
+      replyTo: replyTo || undefined,
+      locationId: locationId || undefined,
+      metadata: { profile_id: person.id },
+    })
+    return { sent: !!result?.messageId }
+  } catch (err) {
+    logError('staff-welcome', 'photo email not sent', { profileId: person.id, err: `${err?.name || 'Error'} ${err?.errorCode ?? 'no code'}` })
+    return { sent: false }
+  }
+}
