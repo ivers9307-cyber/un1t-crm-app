@@ -10,7 +10,7 @@ export default function SetupLayout() {
   if (!loading && !session) return <Redirect href="/(auth)/login" />
   return (
     <Stack screenOptions={{ ...staffStackOptions, headerBackTitle: 'Your setup' }}>
-      <Stack.Screen name="index" options={{ title: 'Your setup' }} />
+      <Stack.Screen name="index" options={{ title: 'Your setup', headerBackTitle: 'Back' }} />
       <Stack.Screen name="details" options={{ title: 'Check your details' }} />
       <Stack.Screen name="policies" options={{ title: 'Our policies' }} />
       <Stack.Screen name="photo" options={{ title: 'Add your photo' }} />
