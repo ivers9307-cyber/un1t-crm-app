@@ -4,9 +4,34 @@ import { chipClasses } from '../field-classes'
 import { NOTE_BOX, TextField, WARN_BOX } from './parts'
 
 const TYPES = [
-  { value: 'fte', label: 'Full-Time Employee' },
+  { value: 'fte', label: 'Employee' },
   { value: 'contractor', label: 'Contractor' },
 ]
+const PAY_BASES = [
+  { value: 'salary', label: 'Salary' },
+  { value: 'hourly', label: 'Hourly' },
+]
+
+function Pills({ id, label, options, value, onPick }) {
+  return (
+    <>
+      <p id={id} className="mb-1.5 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">{label}</p>
+      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
+        {options.map(opt => (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={value === opt.value}
+            onClick={() => onPick(opt.value)}
+            className={chipClasses(value === opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
 
 // Employment type, dates, leave and pay.
 export default function JobSection({ employmentDates, form, setForm }) {
@@ -15,20 +40,7 @@ export default function JobSection({ employmentDates, form, setForm }) {
   return (
     <FormSection title="Job and pay">
       <div>
-        <p id="employment-type" className="mb-1.5 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">Employment type</p>
-        <div role="group" aria-labelledby="employment-type" className="flex flex-wrap gap-2">
-          {TYPES.map(opt => (
-            <button
-              key={opt.value}
-              type="button"
-              aria-pressed={form.employment_type === opt.value}
-              onClick={() => setForm(prev => ({ ...prev, employment_type: opt.value }))}
-              className={chipClasses(form.employment_type === opt.value)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Pills id="employment-type" label="Employment type" options={TYPES} value={form.employment_type} onPick={(v) => setForm(prev => ({ ...prev, employment_type: v }))} />
         {/* A type stored elsewhere that this form does not offer. */}
         {form.employment_type === 'casual' && (
           <p className={`mt-2 ${WARN_BOX}`}>
@@ -39,17 +51,27 @@ export default function JobSection({ employmentDates, form, setForm }) {
 
       {form.employment_type === 'fte' ? (
         <>
+          <div>
+            <Pills id="pay-basis" label="Pay type" options={PAY_BASES} value={form.pay_basis} onPick={(v) => setForm(prev => ({ ...prev, pay_basis: v }))} />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              id="annual_salary" type="number" step="0.01" min="0" label="Annual salary (€)"
-              value={form.annual_salary} onChange={set('annual_salary')} placeholder="e.g. 35000"
-            />
+            {form.pay_basis === 'hourly' ? (
+              <TextField
+                id="hourly_rate" type="number" step="0.01" min="0" label="Hourly rate (€)"
+                value={form.hourly_rate} onChange={set('hourly_rate')} placeholder="e.g. 18.50"
+              />
+            ) : (
+              <TextField
+                id="annual_salary" type="number" step="0.01" min="0" label="Annual salary (€)"
+                value={form.annual_salary} onChange={set('annual_salary')} placeholder="e.g. 35000"
+              />
+            )}
             <TextField
               id="contracted_hours" type="number" step="0.5" min="0" max="80" label="Contracted hours a week"
               value={form.contracted_hours_per_week} onChange={set('contracted_hours_per_week')}
             />
           </div>
-          {form.annual_salary && form.contracted_hours_per_week > 0 && (
+          {form.pay_basis !== 'hourly' && form.annual_salary && form.contracted_hours_per_week > 0 && (
             <p className={NOTE_BOX}>
               Effective hourly rate: <strong className="font-semibold text-un1t-text">€{(Number(form.annual_salary) / (Number(form.contracted_hours_per_week) * 52)).toFixed(2)}</strong>/hr
             </p>

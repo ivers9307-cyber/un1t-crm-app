@@ -148,6 +148,20 @@ describe('StaffForm: opened and saved without a change', () => {
     expect(body).not.toHaveProperty('employment_end_date')
   })
 
+  it('ONBOARD.1 — an employee paid by the hour: the rate and their hours, no salary', async () => {
+    const { save } = draw({ staff: person({ annual_salary: null, hourly_rate: 18.5, contracted_hours_per_week: 20 }) })
+    expect(screen.getByRole('button', { name: 'Hourly' }).getAttribute('aria-pressed')).toBe('true')
+    expect((await save()).body).toMatchObject({ employment_type: 'fte', annual_salary: null, hourly_rate: 18.5, contracted_hours_per_week: 20 })
+  })
+
+  it('ONBOARD.1 — moving an employee from a salary to an hourly rate clears the salary', async () => {
+    const { save } = draw({ staff: person() })
+    fireEvent.click(screen.getByRole('button', { name: 'Hourly' }))
+    expect(screen.queryByPlaceholderText('e.g. 35000')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Hourly rate (€)'), { target: { value: '19' } })
+    expect((await save()).body).toMatchObject({ annual_salary: null, hourly_rate: 19 })
+  })
+
   // As it has always been: neither pay group is sent for casual staff.
   it('casual: the type is kept, and no pay figure is sent', async () => {
     const { save } = draw({ staff: person({ employment_type: 'casual', annual_salary: null, hourly_rate: 14, contracted_hours_per_week: null, annual_leave_entitlement: null }) })

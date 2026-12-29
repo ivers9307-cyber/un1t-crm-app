@@ -71,7 +71,9 @@ export function shiftHours(shift) {
 }
 
 /**
- * Compute the implicit regular hourly rate for an FTE profile.
+ * The regular hourly rate of a profile: a contractor's rate, an employee's
+ * salary over their contracted hours, or (ONBOARD.1) the hourly rate of an
+ * employee with no salary. A salary wins over a leftover hourly rate.
  * Returns 0 if any required field is missing or zero.
  */
 export function implicitHourlyRate(profile) {
@@ -79,6 +81,7 @@ export function implicitHourlyRate(profile) {
   if (profile.employment_type === 'contractor') return Number(profile.hourly_rate) || 0
   const salary = Number(profile.annual_salary) || 0
   const weeklyHours = Number(profile.contracted_hours_per_week) || 0
+  if (salary <= 0 && profile.employment_type === 'fte') return Number(profile.hourly_rate) || 0
   if (salary <= 0 || weeklyHours <= 0) return 0
   return salary / 52 / weeklyHours
 }

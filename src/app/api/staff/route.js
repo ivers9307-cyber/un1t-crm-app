@@ -309,11 +309,10 @@ export async function POST(request) {
       location_id: a.location_id,
       role: a.role,
       is_default: hasExplicitDefault ? !!a.is_default : i === 0,
-      // unifi_door_access is the toggle stamp; the actual UniFi sync
-      // happens on edit (PUT) so we have a saved profile to work with.
-      // On create we just persist the requested state and let the next
-      // PUT do the door provisioning.
-      unifi_door_access: !!a.unifi_door_access,
+      // ONBOARD.1 — always off. Nothing here talks to UniFi, so "on" would
+      // record a door that was never given. Doors are turned on by editing
+      // the person, where the sync runs.
+      unifi_door_access: false,
       // Per-location user overrides (mig 058). SPARSE — only keys
       // changed away from the role base; empty {} → pure inheritance.
       permissions: a.permissions || {},

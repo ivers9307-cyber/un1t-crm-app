@@ -23,7 +23,7 @@ import OrgAdminCard from './staff-form/OrgAdminCard'
 import PermissionsSection from './staff-form/PermissionsSection'
 import PhoneSection from './staff-form/PhoneSection'
 import StudiosSection from './staff-form/StudiosSection'
-import { buildStaffSaveBody } from './staff-form/save-body'
+import { buildStaffSaveBody, payBasisOf } from './staff-form/save-body'
 
 /**
  * Wizard-style staff form (mig 051 per-location roles).
@@ -147,6 +147,7 @@ export default function StaffForm({
     employment_type: staff?.employment_type || 'fte',
     annual_salary: staff?.annual_salary || '',
     hourly_rate: staff?.hourly_rate || '',
+    pay_basis: payBasisOf({ annual_salary: staff?.annual_salary, hourly_rate: staff?.hourly_rate }),
     contracted_hours_per_week: staff?.contracted_hours_per_week ?? 40,
     annual_leave_entitlement: staff?.annual_leave_entitlement ?? 20,
     overtime_rate: staff?.overtime_rate || '',

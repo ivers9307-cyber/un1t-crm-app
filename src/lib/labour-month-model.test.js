@@ -359,6 +359,15 @@ describe('buildLabourMonth', () => {
     expect(rowOf(vm, STILL).forecast.employees_cents).toBe(100_000) // Max only
   })
 
+  it('ONBOARD.1 — an employee paid by the hour costs their published hours, on the employees line', () => {
+    const base = build()
+    const people = new Map([...PEOPLE, ['p-sam', { ...PEOPLE.get('p-sam'), hourly_rate: 18.5 }]])
+    const vm = build({ people })
+    expect(rowOf(vm, STILL).forecast.employees_cents - rowOf(base, STILL).forecast.employees_cents).toBe(1850)
+    expect(rowOf(vm, STILL).forecast.contractors_cents).toBe(rowOf(base, STILL).forecast.contractors_cents)
+    expect(vm.uncosted.map((u) => u.name)).not.toContain('Sam Demo')
+  })
+
   it('a contractor with no rate, an unknown type and a missing profile are named', () => {
     const people = new Map([...PEOPLE,
       ['p-jordan', { ...PEOPLE.get('p-jordan'), hourly_rate: null }],

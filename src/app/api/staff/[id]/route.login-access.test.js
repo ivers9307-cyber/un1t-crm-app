@@ -70,6 +70,8 @@ function makeDb({ profile = PROFILE, writeError = null, contact = null, hostUser
     }
     if (q.table === 'profile_locations') return { data: null, error: null }
     if (q.table === 'location_role_permissions') return { data: [], error: null }
+    // Read, and holding no door system: nothing to turn off.
+    if (q.table === 'channel_connections') return { data: [], error: null }
     if (q.table === 'contacts') return { data: contact, error: null }
     if (q.table === 'host_users') return { data: hostUser, error: null }
     throw new Error(`unexpected ${q.action} on ${q.table}`)
