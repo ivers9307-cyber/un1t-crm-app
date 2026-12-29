@@ -11,6 +11,7 @@ import { canManageContractsInOrg } from '@/lib/contract-gates'
 import { logError } from '@/lib/log'
 import { EmptyState, PageHeader, Tag, buttonClasses } from '@/components/ui'
 import BackLink from '@/components/BackLink'
+import { AUTO_FOR } from '@/lib/contract-rules'
 import LoadProblem from '@/components/LoadProblem'
 import { LIST } from '@/components/requests/row-styles'
 import { TOUCH } from '@/components/contracts/look'
@@ -43,7 +44,7 @@ export default async function TemplatesPage() {
   if (user.isMaster || orgId) {
     let query = db
       .from('contract_templates')
-      .select('id, name, description, employment_type, version, active, updated_at')
+      .select('id, name, description, employment_type, auto_for, version, active, updated_at')
       .order('updated_at', { ascending: false })
     if (!user.isMaster) query = query.eq('organization_id', orgId)
     const { data: templates, error } = await query
@@ -92,7 +93,7 @@ export default async function TemplatesPage() {
                     {!t.active && <Tag>Archived</Tag>}
                   </span>
                   {t.description && <span className="block break-words text-sm text-un1t-text">{t.description}</span>}
-                  <span className="block text-sm text-un1t-subtle">{TYPE_LABEL[t.employment_type]}</span>
+                  <span className="block text-sm text-un1t-subtle">{TYPE_LABEL[t.employment_type]}{t.active && AUTO_FOR[t.auto_for] ? `. Used for new ${AUTO_FOR[t.auto_for]}` : ''}</span>
                 </span>
                 <ChevronRight size={16} className="shrink-0 text-un1t-muted" aria-hidden="true" />
               </Link>

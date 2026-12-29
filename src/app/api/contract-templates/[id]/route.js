@@ -28,6 +28,7 @@ import { adminOrganizationIds } from '@/lib/org-admin'
 import { canManageContractsSomewhere } from '@/lib/contract-gates'
 import { contractTemplateSchema } from '@/lib/schemas'
 import { validateBody } from '@/lib/validate'
+import { autoForRefusal } from '@/lib/contract-template-auto'
 
 export const runtime = 'nodejs'
 
@@ -137,6 +138,8 @@ export async function PATCH(request, props) {
     .eq('id', params.id)
   if (adminOrgIds) update = update.in('organization_id', adminOrgIds)
   const { data, error } = await update.select().maybeSingle()
+  const refused = autoForRefusal(error)
+  if (refused) return refused
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
   // No row matched → missing id or a foreign/NULL-org template; same 404.
   if (!data) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })

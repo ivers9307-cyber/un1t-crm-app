@@ -9,7 +9,10 @@ import { canArchiveStaffAt } from '@/lib/staff-archive'
 import { isOrgAdmin } from '@/lib/org-admin'
 import { loadStaffFormLocations } from '@/lib/staff-form-locations'
 import { dayStrIn, zoneOfLocation } from '@/lib/location-time'
-import { doorReasons, loadActiveLinks, loadStartLeaveFacts, needsContract } from '@/lib/staff-start-leave'
+import { doorReasons, loadActiveLinks, loadStartLeaveFacts } from '@/lib/staff-start-leave'
+import { getCompensationForProfiles } from '@/lib/profile-compensation'
+import { contractPlan, planLink } from '@/lib/contract-rules'
+import { loadContractRules, loadLiveContracts } from '@/lib/contract-queue'
 import { logError } from '@/lib/log'
 
 /** A finished person stays on the list this long after they were added. */
@@ -27,30 +30,34 @@ const WELCOME = {
   delivered: ['done', 'Arrived'],
 }
 
-function contractStep(contracts, callerIsAdmin) {
+// [state, words, { href, label }?]. The link is where the next move is made.
+function contractStep(contracts, callerIsAdmin, plan, id) {
   const latest = contracts[0]
   const admin = callerIsAdmin ? 'you' : 'admin'
+  const open = latest && { href: `/contracts/${latest.id}`, label: 'Open contract' }
   if (contracts.some((c) => c.status === 'signed')) return ['done', 'Signed']
   if (latest?.status === 'issued' || latest?.status === 'viewed') return ['them', 'Sent, not signed yet']
-  if (latest?.status === 'declined') return [admin, 'They declined it']
-  if (latest?.status === 'draft') return [admin, 'Draft, not sent yet']
-  return [admin, 'Not sent yet']
+  if (latest?.status === 'declined') return [admin, 'They declined it', open]
+  if (latest?.status === 'draft') return [admin, 'Draft, not sent yet', open]
+  if (plan.kind === 'no_agreement') return ['done', plan.words]
+  // Pay and dates are on the staff form, which everyone on this list can open.
+  return [plan.kind === 'missing' ? 'you' : admin, plan.words, planLink(plan, id)]
 }
 
 /**
  * Pure: one person's row.
  * @param {{ person: object, link: object, studio: object, setup: object, facts: object, contracts: object[],
- *   signedIn: boolean|null, hasPhone: boolean|null|undefined, callerIsAdmin: boolean, today: string }} a
+ *   plan: object (contract-rules.js), signedIn: boolean|null, hasPhone: boolean|null|undefined, callerIsAdmin: boolean, today: string }} a
  *   `signedIn` / `hasPhone` null = could not be read; `hasPhone` undefined = not this caller's to see.
  *   `contracts`: this organisation's, newest first, none that were withdrawn.
  */
-export function setupRow({ person, link, studio, setup, facts, contracts, signedIn, hasPhone, callerIsAdmin, today }) {
+export function setupRow({ person, link, studio, setup, facts, contracts, plan, signedIn, hasPhone, callerIsAdmin, today }) {
   const steps = []
-  const add = (key, label, [state, words]) => steps.push({ key, label, state, words })
+  const add = (key, label, [state, words, link = null]) => steps.push({ key, label, state, words, link })
   // Somebody who has signed in has no more use for the welcome email.
   add('welcome', 'Welcome email', signedIn ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
   add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
-  if (needsContract(person, link.role)) add('contract', 'Contract', contractStep(contracts, callerIsAdmin))
+  if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
   if (hasPhone !== undefined) add('app', 'Phone app', hasPhone === null ? ['unknown', 'Could not check'] : hasPhone ? ['done', 'Installed'] : ['them', 'Not yet'])
   if (link.unifi_door_access) add('doors', 'Doors', ['done', 'On'])
   else if (studio.unifi_configured) {
@@ -110,10 +117,11 @@ export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
 
   const ids = setups.map((s) => s.profile_id)
   const orgAdminAnywhere = [...studios.values()].some((s) => isOrgAdmin(user, s.organization_id))
-  const [facts, contracts, signedIn, phones, emails] = await Promise.all([
+  const [facts, contracts, pay, rules, signedIn, phones, emails] = await Promise.all([
     loadStartLeaveFacts(db, ids),
-    selectAllByKeys(ids, (keys, from, to) => db.from('contracts')
-      .select('id, profile_id, organization_id, status, created_at').in('profile_id', keys).neq('status', 'revoked').order('id').range(from, to)),
+    loadLiveContracts(db, ids),
+    getCompensationForProfiles(db, ids),
+    loadContractRules(db, [...new Set([...studios.values()].map((s) => s.organization_id).filter(Boolean))]),
     Promise.all(ids.map(async (id) => [id, await readSignedIn(db, id)])).then((x) => new Map(x)),
     orgAdminAnywhere ? readPhones(db, ids) : null,
     selectAllByKeys(ids, (keys, from, to) => db.from('profiles').select('id, email').in('id', keys).order('id').range(from, to))
@@ -128,8 +136,8 @@ export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
     const row = setupRow({
       person: { ...link.profiles, email: emails.get(setup.profile_id) || null },
       link, studio, setup, facts: facts.get(setup.profile_id),
-      contracts: contracts.filter((c) => c.profile_id === setup.profile_id && c.organization_id === studio.organization_id)
-        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+      contracts: contracts.filter((c) => c.profile_id === setup.profile_id && c.organization_id === studio.organization_id),
+      plan: contractPlan({ person: link.profiles, role: link.role, pay: pay.get(setup.profile_id), templates: rules[studio.organization_id] }),
       signedIn: signedIn.get(setup.profile_id),
       hasPhone: callerIsAdmin ? (phones ? phones.has(setup.profile_id) : null) : undefined,
       callerIsAdmin, today: dayStrIn(nowMs, zoneOfLocation(studio)),

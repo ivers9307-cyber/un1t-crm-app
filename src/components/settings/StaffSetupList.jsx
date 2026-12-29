@@ -83,7 +83,7 @@ function Person({ r, busy, onSend, onFix }) {
           {r.next && <p className="mt-0.5 text-sm text-un1t-text">{r.next.label}: {r.next.words}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {r.state === 'you' && r.next?.key === 'contract' && <Link href="/contracts" className={LINK}>Open contracts</Link>}
+          {r.state === 'you' && r.next?.link && <Link href={r.next.link.href} className={LINK}>{r.next.link.label}<span className="sr-only"> for {r.full_name}</span></Link>}
           {r.can_fix_email && (
             <Button size="sm" variant="ghost" className="max-md:min-h-[44px]" aria-label={`Change email for ${r.full_name}`} onClick={() => onFix(r)}>Change email</Button>
           )}

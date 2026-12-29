@@ -123,6 +123,7 @@ const REVIEWED = {
   'src/components/staff-form/save-body.js': 'builds the staff editor\'s save from what StaffForm holds; it reads nothing',
   'src/lib/agent-tools/_staff-report.js': 'MCP.1: reads the column only to derive an hourly rate inside staffCostReport, whose tool (staff_cost_report) is gated to ADMIN_ROLES (owner, manager, master) at the resolved studio; the column itself is never returned, and staff_hours_report calls the pay-free function',
   'src/lib/candidates-data.js': 'reads contracts only when withContract (ADMIN_ROLES at the block\'s studio)',
+  'src/lib/contract-rules.js': 'ONBOARD.4: pure; compares the hours with full time and returns words and a template, never the figure. Its words ("Part-time on a salary", "contracted hours" missing) reach an organisation admin (Contracts, canManageContractsInOrg) and an owner at the person\'s studio or master (Setup list, canArchiveStaffAt; the add-person form, about what they just typed)',
   'src/lib/contracts.js': 'contract template variables, issued by owner/master',
   'src/lib/payroll.js': 'server-side arithmetic',
   'src/lib/profile-compensation.js': 'server reader of the canonical pay table',
