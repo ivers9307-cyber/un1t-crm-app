@@ -447,6 +447,15 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         doorOn = hadDoor && !oldUserRevoked
         if (doorOn) unifiUserId = existing.unifi_user_id
         syncedAt = existing?.unifi_synced_at ?? null
+        // A failed grant may still have landed. Take it back; if that fails
+        // too, record the doors as on with the user id, so they can be seen
+        // and turned off. Doors that were on already stay as they were.
+        const inDoubt = e?.doorsInDoubtFor
+        if (inDoubt && !doorOn && !(await takeBackDoors(db, locationRow, inDoubt, { profileId: id, locationId: a.location_id }))) {
+          doorOn = true
+          unifiUserId = inDoubt
+          unifiErrors.push(`${locationRow.name || 'This studio'}: their doors may be on, so they are shown as on. Save again, or turn them off.`)
+        }
       }
     } else if (manualLinkProvided) {
       // No location row joined (rare), but a manual link was set —
@@ -471,6 +480,11 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
     if (rowError) {
       logError('staff-write', 'could not save a studio assignment', { profileId: id, locationId: a.location_id, err: rowError })
       unifiErrors.push(`${locationRow?.name || 'A studio'}: their role there could not be saved. Save again to retry.`)
+      // Doors given in this pass now have no row that records them.
+      const newlyGiven = doorOn && unifiUserId && (!hadDoor || unifiUserId !== existing?.unifi_user_id)
+      if (newlyGiven && locationRow && !(await takeBackDoors(db, locationRow, unifiUserId, { profileId: id, locationId: a.location_id }))) {
+        unifiErrors.push(`${locationRow.name || 'This studio'}: their doors may still be on. Check them in UniFi.`)
+      }
     }
   }
 
@@ -514,6 +528,25 @@ export async function applyDoorAccessChange({ db, profile, location, enable, rol
   if (!unifiUserId) {
     throw new UnifiError('No UniFi user id available to sync policies for — pick a UniFi user in the staff edit page or rely on the auto-create flow.')
   }
-  await syncUnifiUserPolicyForRole(cfg, unifiUserId, role)
+  try {
+    await syncUnifiUserPolicyForRole(cfg, unifiUserId, role)
+  } catch (e) {
+    // The call may have landed before it failed (a timeout). Say whose doors
+    // are now in doubt, so the caller can take them back.
+    throw Object.assign(e instanceof Error ? e : new UnifiError(String(e)), { doorsInDoubtFor: unifiUserId })
+  }
   return unifiUserId
+}
+
+/** Takes back doors given in this pass. True only when UniFi confirmed it. */
+async function takeBackDoors(db, location, unifiUserId, ref) {
+  try {
+    const cfg = await getUnifiConfig(db, location)
+    if (!cfg.configured) return false
+    await revokeUnifiUserPolicies(cfg, unifiUserId)
+    return true
+  } catch (err) {
+    logError('staff-write', 'could not take back doors after a failed save', { ...ref, unifiUserId, err })
+    return false
+  }
 }

@@ -671,6 +671,38 @@ describe('syncStaffAssignments — the saved door state is the real one (ONBOARD
     expect(db.calls.updates[0].row).toMatchObject({ unifi_door_access: false, unifi_synced_at: 'before', role: 'staff' })
   })
 
+  it('a failed grant is taken back; if that fails too, the doors are recorded as on', async () => {
+    unifi.syncUnifiUserPolicyForRole.mockRejectedValue(new unifi.UnifiError('timed out'))
+    const ok = syncDb()
+    await run(ok, { unifi_door_access: true }, link({ unifi_door_access: false, unifi_user_id: null }))
+    expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'new-user')
+    expect(ok.calls.updates[0].row.unifi_door_access).toBe(false)
+
+    unifi.revokeUnifiUserPolicies.mockRejectedValue(new unifi.UnifiError('timed out'))
+    const bad = syncDb()
+    const res = await run(bad, { unifi_door_access: true }, link({ unifi_door_access: false, unifi_user_id: null }))
+    expect(bad.calls.updates[0].row).toMatchObject({ unifi_door_access: true, unifi_user_id: 'new-user' })
+    expect(res.unifiErrors.join(' ')).toMatch(/may be on/)
+  })
+
+  it('a door given for a row that could not be saved is taken back; an existing one is left', async () => {
+    const failing = () => {
+      const db = dbWithStudio({ data: { id: LOC, name: 'Alpha' }, error: null })
+      const from = db.from
+      const error = { message: 'down' }
+      db.from = (t) => (t === 'locations' ? from(t) : {
+        insert: async () => ({ error }), update: () => ({ eq: () => ({ eq: async () => ({ error }) }) }),
+      })
+      return db
+    }
+    await run(failing(), { unifi_door_access: true })
+    expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'new-user')
+
+    unifi.revokeUnifiUserPolicies.mockClear()
+    await run(failing(), { unifi_door_access: true }, link())
+    expect(unifi.revokeUnifiUserPolicies).not.toHaveBeenCalled()
+  })
+
   it('turning off: a UniFi failure is saved as still on', async () => {
     const db = syncDb()
     unifi.revokeUnifiUserPolicies.mockRejectedValue(new unifi.UnifiError('offline'))
