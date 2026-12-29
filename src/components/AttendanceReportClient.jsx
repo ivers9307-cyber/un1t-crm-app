@@ -317,6 +317,7 @@ const SOURCE_META = {
   unifi_access: { label: 'Access', title: 'Card tap (UniFi Access)' },
   protect:      { label: 'Face', title: 'Face match (UniFi Protect)' },
   manual:       { label: 'Manual', title: 'Manually entered' },
+  self:         { label: 'By hand', title: 'They pressed “I’m here” in the app' },
   geofence:     { label: 'Geofence', title: 'Phone arrived at the gym (mobile geofence)' },
 }
 

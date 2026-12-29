@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSteps, locationWaitsForSetup, nextStep, policyToAgree, reminderStep, setupHolds, stepPath } from './setup'
+import { appSteps, nextStep, policyToAgree, reminderStep, setupHolds, stepPath } from './setup'
 
 const step = (key, state = 'todo', words = 'w') => ({ key, label: key, state, words })
 const setup = (over = {}) => ({ locked: true, contractId: null, policies: [], steps: [step('details'), step('contract', 'wait'), step('photo'), step('app', 'done')], ...over })
@@ -8,30 +8,13 @@ const staff = ['(staff)', '(tabs)']
 describe('which screens wait', () => {
   const holds = (pathname, segments = staff, s = setup()) => setupHolds({ setup: s, segments, pathname })
   it.each(['/', '/schedule', '/schedule/availability', '/whatsapp', '/contacts/1', '/approvals', '/doors', '/invoices/inbox', '/invoices/queue', '/setupx'])('%s waits', (p) => expect(holds(p)).toBe(true))
-  it.each(['/setup', '/setup/photo', '/contracts', '/contracts/c1', '/policies/handbook', '/invoices', '/invoices/new', '/expenses/e1', '/schedule/my-leave', '/schedule/time-off-new'])('%s stays open', (p) => expect(holds(p)).toBe(false))
+  it.each(['/setup', '/setup/photo', '/contracts', '/contracts/c1', '/policies/handbook', '/invoices', '/invoices/new', '/expenses/e1', '/schedule/my-leave', '/schedule/time-off-new', '/location/excuse'])('%s stays open', (p) => expect(holds(p)).toBe(false))
   it('never the sign-in page, the member side, or anybody not held back', () => {
     expect(holds('/login', ['(staff)', '(auth)'])).toBe(false)
     expect(holds('/home', ['(member)', '(tabs)'])).toBe(false)
     expect(holds('/', [])).toBe(false)
     expect(holds('/', staff, null)).toBe(false)
     expect(holds('/', staff, setup({ locked: false }))).toBe(false)
-  })
-})
-
-describe('the location screen', () => {
-  const waits = (over) => locationWaitsForSetup({ setup: null, loading: false, pathname: '/', ...over })
-  it('comes as before for somebody not being set up', () => {
-    expect(waits({})).toBe(false)
-    expect(waits({ pathname: '/contracts/c1' })).toBe(false)
-  })
-  it('waits until we know, while the setup holds the app, and on the setup itself', () => {
-    expect(waits({ loading: true })).toBe(true)
-    expect(waits({ setup: setup() })).toBe(true)
-    expect(waits({ setup: setup({ locked: false }), pathname: '/setup/photo' })).toBe(true)
-    expect(waits({ setup: setup({ locked: false }), pathname: '/policies/handbook' })).toBe(true)
-  })
-  it('comes when they go on to the rest of the app', () => {
-    expect(waits({ setup: setup({ locked: false }), pathname: '/schedule' })).toBe(false)
   })
 })
 
@@ -44,6 +27,12 @@ describe('the list', () => {
   it('a question not answered is to do, a no is theirs to change, never a nag', () => {
     const state = (permission) => appSteps(setup(), permission).at(-1).state
     expect([state('undetermined'), state('granted'), state('denied')]).toEqual(['todo', 'done', 'wait'])
+  })
+  it('ends with location, only when something is asked of their phone', () => {
+    const last = (location) => appSteps(setup(), 'granted', location).at(-1)
+    expect(last(null).key).toBe('notifications')
+    expect(['off', 'on', 'by_hand'].map((l) => [last(l).key, last(l).state])).toEqual([['location', 'todo'], ['location', 'done'], ['location', 'done']])
+    expect(stepPath(last('off'), setup())).toBe('/location')
   })
   it('goes to the first step they can do', () => {
     expect(nextStep([step('a', 'done'), step('b', 'wait'), step('c')]).key).toBe('c')

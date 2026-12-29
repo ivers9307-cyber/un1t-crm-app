@@ -38,6 +38,8 @@ import { pickLocationColor } from 'shared/location-colors'
 import { groupTeamShiftsByCoach, coachSpanLabel } from 'shared/team-today'
 import * as SecureStore from 'expo-secure-store'
 import { shouldShowLocationNudge, hasOnSiteFeatures } from '../../../lib/location-nudge'
+import { useLocationRule } from '../../../lib/location-context'
+import { CLOCK_IN } from '../../../lib/location-wall'
 import EnableLocationCard from '../../../components/EnableLocationCard'
 import StaffTopBlock from '../../../components/StaffTopBlock'
 import ChoiceCard from '../../../components/ChoiceCard'
@@ -82,6 +84,7 @@ export default function Home() {
   } = usePhysicalLocation()
   const physLocationId = physLocation?.id || null
 
+  const { config: locationRule } = useLocationRule()
   const [myShifts, setMyShifts] = useState(null)   // null = loading
   const [shiftsError, setShiftsError] = useState(null)
   // On-site: today's team at the detected studio, KEYED to the location it
@@ -321,11 +324,13 @@ export default function Home() {
     })
   }
 
+  // ONBOARD.7 — somebody who said no to location is not asked again here.
+  const byHand = locationRule?.by_hand === true
   const onSite = physStatus === 'at_studio'
   // Location permission is the one thing between this user and the on-site
   // Home — and only then. Both async reads must have landed (non-null) so a
   // slow SecureStore can only delay the card, never flash it.
-  const showNudge = shouldShowLocationNudge({
+  const showNudge = !byHand && shouldShowLocationNudge({
     physStatus,
     foregroundPermission,
     dismissed: nudgeDismissed !== false,
@@ -410,6 +415,15 @@ export default function Home() {
       contentContainerClassName="px-4 pt-4 pb-24"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
+      {byHand ? (
+        <ListRow
+          first
+          title="Clock in by hand"
+          detail="When you get to the studio"
+          left={<Ionicons name="time-outline" size={22} color={colors.accent} />}
+          onPress={() => router.push(CLOCK_IN)}
+        />
+      ) : null}
       {physStatus === 'loading' ? (
         optimisticLocation ? (
           <>

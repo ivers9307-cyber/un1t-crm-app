@@ -11,6 +11,7 @@ export const TEAM_CARDS = {
   fte_expenses: TeamDecideCard,
   time_off_cancellations: TeamDecideCard,
   contractor_invoices: ContractorInvoiceCard,
+  location_excuses: TeamDecideCard,
   time_off: TimeOffCard,
   shift_swaps: ShiftSwapCard,
 }
