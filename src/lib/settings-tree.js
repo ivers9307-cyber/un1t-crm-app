@@ -211,7 +211,7 @@ export const SETTINGS_TREE = [
         id: 'staff',
         label: 'Team members',
         href: '/settings/staff',
-        description: 'Searchable list of every team member. Filter by status, role, location, or name.',
+        description: 'Everyone who works at your studios. Archive people who leave, and restore them.',
         icon: Users,
         // Mirrors the page's own gate exactly (hasPermission 'settings').
         gate: { permission: 'settings' },

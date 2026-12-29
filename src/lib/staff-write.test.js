@@ -494,7 +494,7 @@ describe('applyDoorAccessChange', () => {
 
 // A db mock for profile_locations delete/update/insert. Records calls.
 function syncDb() {
-  const calls = { deletes: [], updates: [], inserts: [] }
+  const calls = { deletes: [], updates: [], inserts: [], archived: [] }
   return {
     calls,
     from() {
@@ -502,6 +502,7 @@ function syncDb() {
         delete: () => ({ eq: (k1, v1) => ({ eq: (k2, v2) => { calls.deletes.push([v1, v2]); return Promise.resolve({ error: null }) } }) }),
         update: (row) => ({ eq: (k1, v1) => ({ eq: (k2, v2) => { calls.updates.push({ row, where: [v1, v2] }); return Promise.resolve({ error: null }) } }) }),
         insert: (row) => { calls.inserts.push(row); return Promise.resolve({ error: null }) },
+        upsert: (row) => { calls.archived.push(row); return Promise.resolve({ error: null }) },
       }
     },
   }
@@ -527,6 +528,8 @@ describe('syncStaffAssignments', () => {
     })
     expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u9')
     expect(db.calls.deletes).toEqual([['p1', 'gone']])
+    // STAFFARCH.1 — they show on the Archived tab.
+    expect(db.calls.archived).toEqual([expect.objectContaining({ profile_id: 'p1', location_id: 'gone' })])
     expect(res.unifiErrors).toEqual([])
   })
 

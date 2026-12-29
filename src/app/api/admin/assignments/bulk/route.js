@@ -28,6 +28,7 @@ import {
   canRemoveSelfFromLastOwnerLocation,
 } from '@/lib/assignment-changes'
 import { isTombstone } from '@/lib/staff-tombstone'
+import { recordStudioDeparture } from '@/lib/staff-archive'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -180,6 +181,8 @@ export async function POST(request) {
         }
       }
 
+      // STAFFARCH.1 — they stay on the Archived tab of the studio they left.
+      await recordStudioDeparture({ db, link: existing, actorId: user.id })
       const { error: delErr } = await db
         .from('profile_locations')
         .delete()
