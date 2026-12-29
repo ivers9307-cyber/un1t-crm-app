@@ -453,7 +453,7 @@ export default function StaffForm({
       setNotice([data.warning, data.notice].filter(Boolean).join(' '))
       router.refresh()
     } else if (data.success) {
-      router.push('/settings')
+      router.push(isEdit ? '/settings' : '/settings/staff?tab=setup')
       router.refresh()
     } else {
       const issues = Array.isArray(data.issues) && data.issues.length

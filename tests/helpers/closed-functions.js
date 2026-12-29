@@ -215,6 +215,8 @@ export const CLOSED_FUNCTIONS = [
     why: 'STAFFARCH.1: trigger function that clears a studio archive row when the person is given the studio again; never called directly' },
   { fn: 'private.clear_archive_of_tombstone', args: '()', closedBy: 934,
     why: 'STAFFARCH.1: trigger function that clears a permanently deleted person from the studio archive; never called directly' },
+  { fn: 'private.clear_setup_of_tombstone', args: '()', closedBy: 937,
+    why: 'mig 937 (ONBOARD.3): trigger function only' },
 ]
 
 /** The client roles a closed function is closed to. */
