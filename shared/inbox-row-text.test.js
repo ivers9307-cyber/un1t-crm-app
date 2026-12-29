@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { durationLabel, waitChipInfo, windowChipInfo, stateLineText, dayTime, snoozeUntilLabel } from './inbox-row-text'
+import {
+  chatDayLabel, chatItems, closedChatText, dayTime, durationLabel, handledLine, rowLabel, rowPreview, rowTimeLabel, snoozeUntilLabel,
+} from './inbox-row-text'
 
 const H = 3600_000
 const NOW = Date.parse('2026-11-25T12:00:00Z') // a Wednesday
@@ -16,65 +18,82 @@ describe('durationLabel', () => {
   ])('%i ms reads %s', (ms, label) => expect(durationLabel(ms)).toBe(label))
 })
 
-describe('waitChipInfo', () => {
-  it('"waiting 2h 10m" when the customer waits on us', () => {
-    const conv = { ...wa, last_message_direction: 'inbound', customer_waiting_since: ago(2 * H + 10 * 60_000) }
-    expect(waitChipInfo(conv, NOW, CFG)).toEqual({ text: 'waiting 2h 10m', tone: 'amber' })
-  })
-  it('"quiet 2 days" when we wait on the customer', () => {
-    const conv = { ...wa, last_message_direction: 'outbound', staff_owned_since: ago(60 * H), staff_waiting_since: ago(2 * 24 * H + H) }
-    expect(waitChipInfo(conv, NOW, { quietHours: 96, nudgeEnabled: false })).toEqual({ text: 'quiet 2 days', tone: 'slate' })
-  })
-  it('nothing for a resolved thread or one with no wait', () => {
-    expect(waitChipInfo({ ...wa, resolved_at: ago(H) }, NOW, CFG)).toBeNull()
-    expect(waitChipInfo({ ...wa, last_message_direction: 'outbound' }, NOW, CFG)).toBeNull()
-    expect(waitChipInfo(null, NOW, CFG)).toBeNull()
-  })
-})
+describe('rowLabel', () => {
+  const label = (conv, zone = 'Europe/Dublin') => rowLabel({ conv: { ...wa, ...conv }, nowMs: NOW, cfg: CFG, zone })
+  const theirs = { last_message_direction: 'inbound', window_expires_at: ahead(22 * H + 60_000) }
+  const ours = { last_message_direction: 'outbound' }
 
-describe('windowChipInfo', () => {
-  it('closes in hours, calm', () => {
-    expect(windowChipInfo({ ...wa, window_expires_at: ahead(6 * H) }, NOW)).toEqual({ text: 'closes in 6h', tone: 'emerald' })
+  it('the time left to reply; nothing once it has run out, or for Instagram', () => {
+    expect(label(theirs)).toEqual({ text: '22h left to reply', tone: 'apricot' })
+    expect(label({ ...theirs, window_expires_at: ahead(20 * 60_000) }).text).toBe('20m left to reply')
+    expect(label({ ...theirs, window_expires_at: ago(H) })).toBeNull()
+    expect(rowLabel({ conv: { ...phoneIg, ...theirs }, nowMs: NOW, cfg: CFG })).toBeNull()
   })
-  it('amber under 4 hours, in minutes under an hour', () => {
-    expect(windowChipInfo({ ...wa, window_expires_at: ahead(3 * H) }, NOW)).toEqual({ text: 'closes in 3h', tone: 'amber' })
-    expect(windowChipInfo({ ...wa, window_expires_at: ahead(20 * 60_000) }, NOW)).toEqual({ text: 'closes in 20m', tone: 'amber' })
+  it('a request, then a hand-over, beat the time left', () => {
+    expect(label({ ...theirs, handoff_requested_at: ago(H) })).toEqual({ text: 'Mia needs help', tone: 'rose' })
+    expect(label({ ...theirs, handoff_requested_at: ago(H), pending_approval: true })).toEqual({ text: 'Request to approve', tone: 'plum' })
   })
-  it('template only once closed; nothing for Instagram on either shape', () => {
-    expect(windowChipInfo({ ...wa, window_expires_at: ago(H) }, NOW)).toEqual({ text: 'template only', tone: 'gray' })
-    expect(windowChipInfo({ _ch: 'ig', window_expires_at: ago(H) }, NOW)).toBeNull()
-    expect(windowChipInfo({ ...phoneIg, window_expires_at: ago(H) }, NOW)).toBeNull()
-  })
-})
-
-describe('stateLineText', () => {
   it('snoozed, with and without a note, in the studio zone', () => {
-    const snoozed = { ...wa, snoozed_until: '2026-11-27T09:00:00Z' } // Friday
-    expect(stateLineText({ conv: snoozed, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('Snoozed until Fri 09:00')
-    expect(stateLineText({ conv: { ...snoozed, snooze_note: ' ring back ' }, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('Snoozed until Fri 09:00 · ring back')
-    expect(stateLineText({ conv: snoozed, nowMs: NOW, cfg: CFG, zone: 'America/New_York' })).toBe('Snoozed until Fri 04:00')
+    const snoozed = { snoozed_until: '2026-11-27T09:00:00Z' } // Friday
+    expect(label(snoozed).text).toBe('Snoozed until Fri 09:00')
+    expect(label({ ...snoozed, snooze_note: ' ring back ' }).text).toBe('Snoozed until Fri 09:00 · ring back')
+    expect(label(snoozed, 'America/New_York').text).toBe('Snoozed until Fri 04:00')
   })
-  it('gone quiet, and no reply after a nudge', () => {
-    const quiet = { ...wa, last_message_direction: 'outbound', staff_waiting_since: ago(50 * H) }
-    expect(stateLineText({ conv: quiet, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('Gone quiet')
-    const nudged = { ...quiet, staff_nudged_at: ago(50 * H), staff_nudge_outcome: 'sent' }
-    expect(stateLineText({ conv: nudged, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('No reply after nudge')
+  it('why a quiet chat came back', () => {
+    const quiet = { ...ours, staff_waiting_since: ago(5 * 24 * H) }
+    expect(label(quiet)).toEqual({ text: 'Quiet 5 days', tone: 'neutral' })
+    expect(label({ ...quiet, staff_nudged_at: ago(50 * H), staff_nudge_outcome: 'sent' }).text).toBe('No reply after nudge')
+    expect(label({ ...ours, snoozed_until: ago(H), snooze_note: 'quote' })).toEqual({ text: 'Snooze ended · quote', tone: 'apricot' })
   })
-  it('a fired snooze reminder', () => {
-    const ended = { ...wa, last_message_direction: 'outbound', snoozed_until: ago(H), snooze_note: 'quote' }
-    expect(stateLineText({ conv: ended, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('Snooze ended · quote')
-    expect(stateLineText({ conv: { ...ended, snooze_note: null }, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('Snooze ended')
-  })
-  it('Mia nudged, while we wait on the customer', () => {
-    const conv = { ...wa, last_message_direction: 'outbound', staff_waiting_since: ago(5 * H), staff_nudged_at: '2026-11-24T10:02:00Z', staff_nudge_outcome: 'sent' }
-    expect(stateLineText({ conv, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBe('Mia nudged Tue 10:02')
-  })
-  it('the preview stays when nothing applies, and for a resolved thread', () => {
-    expect(stateLineText({ conv: { ...wa, last_message_direction: 'inbound' }, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBeNull()
-    expect(stateLineText({ conv: { ...wa, resolved_at: ago(H), snoozed_until: ahead(H) }, nowMs: NOW, cfg: CFG, zone: 'Europe/Dublin' })).toBeNull()
+  it('Mia nudged, while we wait; nothing on an ordinary or finished chat', () => {
+    const nudged = { ...ours, staff_waiting_since: ago(5 * H), staff_nudged_at: '2026-11-24T10:02:00Z', staff_nudge_outcome: 'sent' }
+    expect(label(nudged).text).toBe('Mia nudged Tue 10:02')
+    expect(label(ours)).toBeNull()
+    expect(label({ ...theirs, resolved_at: ago(H) })).toBeNull()
   })
   it('dayTime falls back to Dublin for a bad zone', () => {
     expect(dayTime(Date.parse('2026-11-27T09:00:00Z'), 'nope')).toBe('Fri 09:00')
+  })
+})
+
+describe('rowTimeLabel and chatDayLabel, on the studio clock', () => {
+  it.each([
+    ['2026-11-25T09:05:00Z', '09:05', 'Today'],
+    ['2026-11-24T23:30:00Z', 'Yesterday', 'Yesterday'],
+    ['2026-11-20T10:00:00Z', '20 Nov', 'Fri 20 Nov'],
+    ['2025-12-26T10:00:00Z', '26 Dec 2025', 'Fri 26 Dec 2025'],
+  ])('%s', (iso, row, day) => {
+    expect(rowTimeLabel(iso, NOW, 'Europe/Dublin')).toBe(row)
+    expect(chatDayLabel(iso, NOW, 'Europe/Dublin').replace(',', '')).toBe(day)
+  })
+  it('empty for no time', () => expect(rowTimeLabel(null, NOW, 'Europe/Dublin')).toBe(''))
+})
+
+describe('rowPreview', () => {
+  it('names us, never the customer', () => {
+    expect(rowPreview({ last_message_direction: 'inbound', last_message_preview: 'Hi', last_sender: 'Mia' })).toBe('Hi')
+    expect(rowPreview({ last_message_direction: 'outbound', last_message_preview: 'Hi', last_sender: 'Mia' })).toBe('Mia: Hi')
+    expect(rowPreview({ last_message_direction: 'outbound', last_message_preview: 'Hi' })).toBe('Hi')
+    expect(rowPreview({})).toBe('No text')
+  })
+})
+
+describe('chatItems', () => {
+  const m = (id, at, extra) => ({ key: id, kind: 'message', ts: at, message: { id, sent_at: at, direction: 'outbound', ...extra } })
+  it('a day line on each new day; a name on the first of a run', () => {
+    const out = chatItems([
+      m('1', '2026-11-24T10:00:00Z', { direction: 'inbound' }),
+      m('2', '2026-11-24T10:01:00Z', { source: 'agent' }),
+      m('3', '2026-11-24T10:02:00Z', { source: 'agent' }),
+      { key: 'a', kind: 'approval', ts: '2026-11-24T10:03:00Z', request: {} },
+      m('4', '2026-11-25T09:00:00Z', { source: 'agent' }),
+      m('5', '2026-11-25T09:01:00Z', { sender_name: 'You' }),
+      m('6', '2026-11-25T09:02:00Z', { sender_name: 'Sam' }),
+      m('7', '2026-11-25T09:03:00Z', {}),
+    ], { nowMs: NOW, zone: 'Europe/Dublin' })
+    expect(out.map(i => i.day)).toEqual(['Yesterday', null, null, null, 'Today', null, null, null])
+    expect(out.map(i => i.sender?.name ?? null)).toEqual([null, 'Mia', null, null, 'Mia', 'You', 'Sam', 'Studio'])
+    expect(out.map(i => i.by)).toEqual([null, 'mia', 'mia', null, 'mia', 'you', 'colleague', 'studio'])
   })
 })
 
@@ -82,5 +101,24 @@ describe('snoozeUntilLabel', () => {
   it('weekday, day, month and time in the studio zone', () => {
     expect(snoozeUntilLabel('2026-11-27T09:00:00Z', 'Europe/Dublin')).toBe('Fri 27 Nov, 09:00')
     expect(snoozeUntilLabel('2026-11-27T09:00:00Z', 'America/New_York')).toBe('Fri 27 Nov, 04:00')
+  })
+})
+
+describe('the open chat', () => {
+  it('says who has it', () => {
+    expect(handledLine({ ...wa, staff_owned_since: ago(H), handled_by_name: 'Sam' })).toBe('Sam is handling this')
+    expect(handledLine({ ...wa, staff_owned_since: ago(H) })).toBe('A coach is handling this')
+    expect(handledLine({ ...wa, handoff_requested_at: ago(H) })).toBe('Not assigned')
+    expect(handledLine({ ...wa, agent_paused_at: ago(H) })).toBe('Mia is paused')
+    expect(handledLine({ ...wa })).toBe('Mia is handling this')
+    expect(handledLine({ ...wa, resolved_at: ago(H) })).toBe('Done')
+  })
+  it('says when the customer last wrote, from their newest message', () => {
+    const messages = [
+      { direction: 'inbound', sent_at: ago(20 * 24 * H) }, { direction: 'inbound', sent_at: ago(7 * 24 * H) },
+      { direction: 'outbound', sent_at: ago(H) },
+    ]
+    expect(closedChatText({ firstName: 'Leo', messages, nowMs: NOW })).toBe('Leo last wrote 7 days ago. When they reply, you can type freely again.')
+    expect(closedChatText({ firstName: 'Leo', messages: [], nowMs: NOW })).toBe('When they reply, you can type freely again.')
   })
 })

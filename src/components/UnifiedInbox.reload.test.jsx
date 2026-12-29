@@ -215,9 +215,9 @@ describe('UnifiedInbox list loads: timeout, watchdog and stale results', () => {
     await advance(0)
     expect(waRequests).toBe(3)
     expect(screen.getAllByText('Newer').length).toBeGreaterThan(0)
-    old.resolve(body([row('Older')])) // the abandoned load finally answers
+    old.resolve(body([row('Abandoned')])) // the abandoned load finally answers
     await advance(0)
-    expect(screen.queryAllByText('Older')).toHaveLength(0)
+    expect(screen.queryAllByText('Abandoned')).toHaveLength(0)
     expect(screen.getAllByText('Newer').length).toBeGreaterThan(0)
   })
 

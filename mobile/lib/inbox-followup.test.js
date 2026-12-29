@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  snoozeStripMode, handledByLine, cleanSnoozeNote, snoozeBody, snoozeOutcome, SNOOZE_FAILED,
+  snoozeStripMode, cleanSnoozeNote, snoozeBody, snoozeOutcome, SNOOZE_FAILED,
 } from './inbox-followup'
 
 const NOW = Date.parse('2026-11-25T12:00:00Z')
@@ -13,21 +13,6 @@ describe('snoozeStripMode', () => {
     expect(snoozeStripMode({ snoozed_until: at(-H) }, NOW)).toBe('ended')
     expect(snoozeStripMode({ snoozed_until: null }, NOW)).toBe('none')
     expect(snoozeStripMode(null, NOW)).toBe('none')
-  })
-})
-
-describe('handledByLine', () => {
-  it('Mia, a named coach, a coach with no name, paused, waiting for a person', () => {
-    expect(handledByLine({}, 'wa')).toBe('Handled by Mia')
-    expect(handledByLine({ staff_owned_since: at(-H), handled_by_name: 'Aoife' }, 'wa')).toBe('Handled by Aoife')
-    expect(handledByLine({ staff_owned_since: at(-H), handled_by_name: null }, 'wa')).toBe('Handled by a coach')
-    expect(handledByLine({ agent_active: false }, 'ig')).toBe('Handled by a coach')
-    expect(handledByLine({ agent_paused_at: at(-H) }, 'wa')).toBe('Mia paused')
-    expect(handledByLine({ handoff_requested_at: at(-H), staff_owned_since: null }, 'wa')).toBe('Waiting for a person')
-  })
-  it('"Mia paused" is WhatsApp only, and the channel may be spelled either way', () => {
-    expect(handledByLine({ agent_paused_at: at(-H) }, 'instagram')).toBe('Handled by Mia')
-    expect(handledByLine({ agent_paused_at: at(-H) }, 'whatsapp')).toBe('Mia paused')
   })
 })
 

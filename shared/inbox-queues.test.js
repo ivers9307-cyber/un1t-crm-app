@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_FOLLOWUP_CFG, NUDGE_GRACE_HOURS, QUEUES,
-  isSnoozed, snoozeEnded, returnAtMs, returnReason, needsReply, needsMiaHelp,
+  isSnoozed, snoozeEnded, returnAtMs, returnReason, needsReply, needsFollowUp, needsMiaHelp, splitNeedsReply, isPastReplyWindow,
   isWaiting, needsAction, hasPendingApproval, waitSinceMs, sortNeedsReply,
   windowState, handledBy, filterByQueue, queueCounts,
 } from './inbox-queues'
@@ -27,8 +27,8 @@ describe('constants', () => {
   it('defaults and queue list', () => {
     expect(DEFAULT_FOLLOWUP_CFG).toEqual({ quietHours: 48, nudgeEnabled: false })
     expect(NUDGE_GRACE_HOURS).toBe(24)
-    expect(QUEUES.map(q => q.key)).toEqual(['needs_reply', 'mia_help', 'waiting', 'pending_approval', 'all'])
-    expect(QUEUES.map(q => q.label)).toEqual(['Needs reply', 'Mia needs help', 'Waiting', 'Approvals', 'All'])
+    expect(QUEUES.map(q => q.key)).toEqual(['needs_reply', 'follow_up', 'waiting', 'all'])
+    expect(QUEUES.map(q => q.label)).toEqual(['Needs reply', 'Follow up', 'Waiting', 'All'])
   })
 })
 
@@ -96,56 +96,57 @@ describe('returnReason', () => {
 
 describe('needsReply / isWaiting / needsAction', () => {
   it('inbound thread needs a reply', () => {
-    expect(needsReply(inbound(), NOW, Q48, 'wa')).toBe(true)
+    expect(needsReply(inbound(), NOW)).toBe(true)
     expect(isWaiting(inbound(), NOW, Q48, 'wa')).toBe(false)
-    expect(needsAction(inbound(), NOW, Q48, 'wa')).toBe(true)
+    expect(needsAction(inbound(), NOW)).toBe(true)
   })
   it('staff replied 47h ago is waiting, not needs-reply', () => {
     const c = staffReplied(47)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(true)
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsReply(c, NOW)).toBe(false)
+    expect(needsAction(c, NOW)).toBe(false)
   })
-  it('staff replied 49h ago with nudges off is needs-reply', () => {
+  it('staff replied 49h ago with nudges off is Follow up, and not on the badge', () => {
     const c = staffReplied(49)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(false)
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(true)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsReply(c, NOW)).toBe(false)
+    expect(needsFollowUp(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsAction(c, NOW)).toBe(false)
   })
-  it('outcome skipped:no_consent is needs-reply at once', () => {
+  it('outcome skipped:no_consent is Follow up at once', () => {
     const c = staffReplied(1, { staff_nudged_at: ago(0.5), staff_nudge_outcome: 'skipped:no_consent' })
-    expect(needsReply(c, NOW, Q48N, 'wa')).toBe(true)
+    expect(needsFollowUp(c, NOW, Q48N, 'wa')).toBe(true)
   })
   it('snoozed inbound thread is waiting and not needs-action', () => {
     const c = inbound({ snoozed_until: ahead(5) })
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(true)
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsReply(c, NOW)).toBe(false)
+    expect(needsAction(c, NOW)).toBe(false)
   })
   it('an unanswered customer message is Needs reply and not Waiting, even with a stale staff_waiting_since', () => {
     const c = inbound({ staff_waiting_since: ago(2) })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsReply(c, NOW)).toBe(true)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(false)
   })
   it('the same thread snoozed is Waiting and not Needs reply', () => {
     const c = inbound({ staff_waiting_since: ago(2), snoozed_until: ahead(5) })
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(true)
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsReply(c, NOW)).toBe(false)
   })
   it('resolved thread is in no queue', () => {
     const c = inbound({ resolved_at: ago(1), handoff_requested_at: ago(2), pending_approval: true, snoozed_until: ahead(5) })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsReply(c, NOW)).toBe(false)
     expect(needsMiaHelp(c)).toBe(false)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(false)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsAction(c, NOW)).toBe(false)
     expect(filterByQueue([c], 'needs_reply', NOW, Q48)).toEqual([])
     expect(filterByQueue([c], 'mia_help', NOW, Q48)).toEqual([])
     expect(filterByQueue([c], 'waiting', NOW, Q48)).toEqual([])
   })
-  it('changing quietHours from 48 to 4 moves a 5h-old waiting thread to needs-reply', () => {
+  it('changing quietHours from 48 to 4 moves a 5h-old waiting thread to Follow up', () => {
     const c = staffReplied(5)
     expect(isWaiting(c, NOW, { quietHours: 48, nudgeEnabled: false }, 'wa')).toBe(true)
-    expect(needsReply(c, NOW, { quietHours: 4, nudgeEnabled: false }, 'wa')).toBe(true)
+    expect(needsFollowUp(c, NOW, { quietHours: 4, nudgeEnabled: false }, 'wa')).toBe(true)
     expect(isWaiting(c, NOW, { quietHours: 4, nudgeEnabled: false }, 'wa')).toBe(false)
   })
   it('one-argument callers still work with the defaults', () => {
@@ -166,15 +167,15 @@ describe('boundaries', () => {
     const c = staffReplied(10)
     const at = returnAtMs(c, Q48, 'wa')
     expect(isWaiting(c, at - 1, Q48, 'wa')).toBe(true)
-    expect(needsReply(c, at - 1, Q48, 'wa')).toBe(false)
+    expect(needsFollowUp(c, at - 1, Q48, 'wa')).toBe(false)
     expect(isWaiting(c, at, Q48, 'wa')).toBe(false)
-    expect(needsReply(c, at, Q48, 'wa')).toBe(true)
+    expect(needsFollowUp(c, at, Q48, 'wa')).toBe(true)
     expect(returnReason(c, at, Q48, 'wa')).toBe('gone_quiet')
   })
   it('a snooze with snoozed_until === now is not snoozed', () => {
     const c = inbound({ snoozed_until: new Date(NOW).toISOString() })
     expect(isSnoozed(c, NOW)).toBe(false)
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsReply(c, NOW)).toBe(true)
     expect(isSnoozed(c, NOW - 1)).toBe(true)
   })
 })
@@ -187,7 +188,7 @@ describe('needsMiaHelp', () => {
   })
   it('a handed-off thread needs action even when we replied last', () => {
     const c = staffReplied(1, { handoff_requested_at: ago(2) })
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsAction(c, NOW)).toBe(true)
   })
 })
 
@@ -269,7 +270,8 @@ describe('filterByQueue / queueCounts', () => {
   ]
   it('filters each queue', () => {
     const ids = q => filterByQueue(list, q, NOW, Q48).map(c => c.id)
-    expect(ids('needs_reply')).toEqual(['in', 'back', 'mia'])
+    expect(ids('needs_reply')).toEqual(['in', 'mia', 'ap'])
+    expect(ids('follow_up')).toEqual(['back'])
     expect(ids('mia_help')).toEqual(['mia'])
     expect(ids('waiting')).toEqual(['wait'])
     expect(ids('pending_approval')).toEqual(['ap'])
@@ -277,14 +279,15 @@ describe('filterByQueue / queueCounts', () => {
     expect(ids('nope')).toHaveLength(6)
   })
   it('counts and empty input', () => {
-    expect(queueCounts(list, NOW, Q48)).toEqual({ needs_reply: 3, mia_help: 1, waiting: 1, pending_approval: 1, all: 6 })
-    expect(queueCounts(null, NOW, Q48)).toEqual({ needs_reply: 0, mia_help: 0, waiting: 0, pending_approval: 0, all: 0 })
+    expect(queueCounts(list, NOW, Q48)).toEqual({ needs_reply: 3, follow_up: 1, waiting: 1, all: 6 })
+    expect(queueCounts(list, NOW, Q48, ['mia_help', 'pending_approval'])).toEqual({ mia_help: 1, pending_approval: 1 })
+    expect(queueCounts(null, NOW, Q48)).toEqual({ needs_reply: 0, follow_up: 0, waiting: 0, all: 0 })
   })
   it('reads the channel from _ch, or channel: instagram on phone rows', () => {
     const wa = staffReplied(60, { id: 'wa', _ch: 'wa' })
     const ig = staffReplied(60, { id: 'ig', _ch: 'ig' })
     const phoneIg = staffReplied(60, { id: 'pig', channel: 'instagram' })
-    expect(filterByQueue([wa, ig, phoneIg], 'needs_reply', NOW, Q48N).map(c => c.id)).toEqual(['ig', 'pig'])
+    expect(filterByQueue([wa, ig, phoneIg], 'follow_up', NOW, Q48N).map(c => c.id)).toEqual(['ig', 'pig'])
   })
 })
 
@@ -293,19 +296,19 @@ describe('a snoozed Mia hand-off', () => {
   it('is Waiting, not Mia needs help, not needs-action, while snoozed', () => {
     const c = handoff({ snoozed_until: ahead(5) })
     expect(needsMiaHelp(c, NOW)).toBe(false)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsAction(c, NOW)).toBe(false)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(true)
     expect(filterByQueue([c], 'mia_help', NOW, Q48)).toEqual([])
     expect(filterByQueue([c], 'waiting', NOW, Q48)).toEqual([c])
-    expect(queueCounts([c], NOW, Q48)).toMatchObject({ needs_reply: 0, mia_help: 0, waiting: 1 })
+    expect(queueCounts([c], NOW, Q48)).toEqual({ needs_reply: 0, follow_up: 0, waiting: 1, all: 1 })
   })
-  it('is back in Mia needs help when the snooze ends', () => {
+  it('is back in Needs reply when the snooze ends', () => {
     const c = handoff({ snoozed_until: ahead(5) })
     const later = NOW + 5 * H
     expect(needsMiaHelp(c, later)).toBe(true)
     expect(needsAction(c, later, Q48, 'wa')).toBe(true)
     expect(filterByQueue([c], 'mia_help', later, Q48)).toEqual([c])
-    expect(queueCounts([c], later, Q48).mia_help).toBe(1)
+    expect(queueCounts([c], later, Q48).needs_reply).toBe(1)
   })
 })
 
@@ -325,18 +328,19 @@ describe('an ended snooze is a reminder that comes back', () => {
     expect(snoozeEnded(null, NOW)).toBe(false)
   })
 
-  it('outbound-last, no ladder: Needs reply, counted, reason snooze_ended, not Waiting', () => {
+  it('outbound-last, no ladder: Follow up, reason snooze_ended, not Waiting or on the badge', () => {
     const c = reminder()
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(true)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsReply(c, NOW)).toBe(false)
+    expect(needsFollowUp(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsAction(c, NOW)).toBe(false)
     expect(returnReason(c, NOW, Q48, 'wa')).toBe('snooze_ended')
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(false)
-    expect(filterByQueue([c], 'needs_reply', NOW, Q48)).toHaveLength(1)
+    expect(filterByQueue([c], 'follow_up', NOW, Q48)).toHaveLength(1)
   })
 
-  it('still snoozed it is Waiting, not Needs reply', () => {
+  it('still snoozed it is Waiting, not Follow up', () => {
     const c = reminder({ snoozed_until: ahead(2) })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsFollowUp(c, NOW, Q48, 'wa')).toBe(false)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(true)
     expect(returnReason(c, NOW, Q48, 'wa')).toBe(null)
   })
@@ -350,43 +354,68 @@ describe('an ended snooze is a reminder that comes back', () => {
 
   it('the same thread with no snooze is in no queue', () => {
     const c = reminder({ snoozed_until: null })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsFollowUp(c, NOW, Q48, 'wa')).toBe(false)
     expect(isWaiting(c, NOW, Q48, 'wa')).toBe(false)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsAction(c, NOW)).toBe(false)
     expect(returnReason(c, NOW, Q48, 'wa')).toBe(null)
     expect(waitSinceMs(c, NOW, Q48, 'wa')).toBe(null)
   })
 
   it('a ladder thread keeps its own return rules whatever its snooze says', () => {
     const inside = staffReplied(10, { snoozed_until: ago(2) })
-    expect(needsReply(inside, NOW, Q48, 'wa')).toBe(false)
+    expect(needsFollowUp(inside, NOW, Q48, 'wa')).toBe(false)
     expect(isWaiting(inside, NOW, Q48, 'wa')).toBe(true)
     expect(returnReason(inside, NOW, Q48, 'wa')).toBe(null)
     const past = staffReplied(49, { snoozed_until: ago(2) })
-    expect(needsReply(past, NOW, Q48, 'wa')).toBe(true)
+    expect(needsFollowUp(past, NOW, Q48, 'wa')).toBe(true)
     expect(returnReason(past, NOW, Q48, 'wa')).toBe('gone_quiet')
     expect(waitSinceMs(past, NOW, Q48, 'wa')).toBe(NOW - 49 * H + 48 * H)
   })
 
-  it('a Mia-needs-help thread goes back to its own queue, not Needs reply', () => {
+  it('a thread Mia handed over goes back to Needs reply, not Follow up', () => {
     const c = reminder({ handoff_requested_at: ago(10) })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsReply(c, NOW)).toBe(true)
+    expect(needsFollowUp(c, NOW, Q48, 'wa')).toBe(false)
     expect(needsMiaHelp(c, NOW)).toBe(true)
-    expect(needsAction(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsAction(c, NOW)).toBe(true)
     expect(returnReason(c, NOW, Q48, 'wa')).toBe(null)
   })
 
   it('an inbound-last thread with an ended snooze is Needs reply with no return reason', () => {
     const c = inbound({ snoozed_until: ago(2) })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(true)
+    expect(needsReply(c, NOW)).toBe(true)
     expect(returnReason(c, NOW, Q48, 'wa')).toBe(null)
     expect(waitSinceMs(c, NOW, Q48, 'wa')).toBe(NOW - 1 * H)
   })
 
   it('a completed thread is never a reminder', () => {
     const c = reminder({ resolved_at: ago(1) })
-    expect(needsReply(c, NOW, Q48, 'wa')).toBe(false)
+    expect(needsReply(c, NOW)).toBe(false)
     expect(returnReason(c, NOW, Q48, 'wa')).toBe(null)
     expect(waitSinceMs(c, NOW, Q48, 'wa')).toBe(null)
+  })
+})
+
+describe('one tab per chat', () => {
+  it('a request to approve is in Needs reply alone, whoever wrote last; snoozed it waits', () => {
+    const tabs = (c) => QUEUES.map(q => q.key).filter(k => k !== 'all' && filterByQueue([c], k, NOW, Q48).length)
+    expect(tabs(staffReplied(10, { pending_approval: true }))).toEqual(['needs_reply'])
+    expect(tabs(staffReplied(60, { pending_approval: true }))).toEqual(['needs_reply'])
+    expect(tabs(staffReplied(60, { pending_approval: true, snoozed_until: ahead(1) }))).toEqual(['waiting'])
+    expect(tabs(inbound({ handoff_requested_at: ago(1) }))).toEqual(['needs_reply'])
+  })
+})
+
+describe('splitNeedsReply', () => {
+  const wa = (id, h, extra = {}) => inbound({ id, _ch: 'wa', last_message_at: ago(h), window_expires_at: ahead(24 - h), ...extra })
+  const ig = (id, h) => inbound({ id, _ch: 'ig', last_message_at: ago(h), customer_waiting_since: ago(h) })
+  it('still in time first, then older; newest first in each', () => {
+    const { current, older } = splitNeedsReply([wa('b', 20), wa('old', 80), ig('a', 2), ig('older', 200), wa('edge', 24)], NOW)
+    expect(current.map(c => c.id)).toEqual(['a', 'b'])
+    expect(older.map(c => c.id)).toEqual(['edge', 'old', 'older'])
+  })
+  it('a WhatsApp chat with no window is older; empty input is safe', () => {
+    expect(isPastReplyWindow({ _ch: 'wa' }, NOW)).toBe(true)
+    expect(splitNeedsReply(null, NOW)).toEqual({ current: [], older: [] })
   })
 })

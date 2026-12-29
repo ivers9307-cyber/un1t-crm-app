@@ -1,8 +1,8 @@
 'use client'
 
 // FEAT-AGENT-TRACE.2 — the staff-facing surface for agent_decisions (mig 436).
-// A compact, on-demand "why did Mia reply or stay silent" trace that sits in
-// the WA/IG thread header next to HandledByControl. Deliberately NOT a debug
+// A compact, on-demand "why did Mia reply or stay silent" trace that opens in
+// place inside a thread's More menu. Deliberately NOT a debug
 // dump: each decision is rendered as a plain-language line a coach can read at
 // a glance ("Mia stayed silent — a staff member had already replied"), with
 // the raw reason token mapped through REASON_LABELS.
@@ -12,10 +12,9 @@
 // GET /api/agent/decisions?conversation_id= (whatsapp-permission gated,
 // location-scoped, newest-first, capped at 10).
 
-import { useEffect, useRef, useState } from 'react'
-import { ScrollText, Sparkles, MessageSquare, CircleSlash } from 'lucide-react'
-import { buttonClasses } from '@/components/ui'
-import { POPOVER, TOUCH } from './styles'
+import { useState } from 'react'
+import { ScrollText, MessageSquare, CircleSlash } from 'lucide-react'
+import { MENU_ITEM } from './styles'
 import { formatRelative } from '@/lib/dates'
 
 // Raw reason tokens (from src/lib/agent/auto-reply.js) → staff-readable text.
@@ -65,24 +64,6 @@ export default function MiaDecisionTrace({ conversationId }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [decisions, setDecisions] = useState(null)
-  const wrapRef = useRef(null)
-
-  // Close on outside click / Escape while open.
-  useEffect(() => {
-    if (!open) return
-    function onDown(e) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false)
-    }
-    function onKey(e) {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
 
   async function toggle() {
     const next = !open
@@ -104,66 +85,50 @@ export default function MiaDecisionTrace({ conversationId }) {
   }
 
   return (
-    <div className="relative" ref={wrapRef}>
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label="Why Mia replied or stayed silent"
-        aria-expanded={open}
-        title="Mia’s recent decisions"
-        className={buttonClasses({ variant: 'secondary', size: 'sm', className: `${TOUCH} ${open ? '!text-mia' : ''}` })}
-      >
+    <div>
+      <button type="button" onClick={toggle} aria-expanded={open} className={MENU_ITEM}>
         <ScrollText size={16} aria-hidden="true" />
-        Why?
+        Why Mia replied or stayed silent
       </button>
 
       {open && (
-        <div className={`${POPOVER} w-80 rounded-xl border border-un1t-border bg-un1t-bg shadow-lg`}>
-          <div className="flex items-center gap-1.5 border-b border-un1t-border px-4 py-3">
-            <Sparkles size={16} className="text-mia" aria-hidden="true" />
-            <span className="text-sm font-bold text-un1t-text">
-              Mia’s recent decisions
-            </span>
-          </div>
-
-          <div className="max-h-72 overflow-y-auto">
-            {loading && (
-              <p className="px-4 py-4 text-sm text-un1t-subtle">Loading…</p>
-            )}
-            {!loading && error && (
-              <p className="px-4 py-4 text-sm font-semibold text-un1t-danger">{error}</p>
-            )}
-            {!loading && !error && decisions && decisions.length === 0 && (
-              <p className="px-4 py-4 text-sm text-un1t-subtle">
-                No agent activity recorded on this conversation yet.
-              </p>
-            )}
-            {!loading && !error && decisions && decisions.length > 0 && (
-              <ul className="divide-y divide-un1t-border">
-                {decisions.map((d) => {
-                  const replied = d.decision === 'reply'
-                  return (
-                    <li key={d.id} className="flex items-start gap-2.5 px-4 py-3">
-                      <span className={`mt-0.5 shrink-0 ${replied ? 'text-tone-mint-ink' : 'text-un1t-subtle'}`}>
-                        {replied ? <MessageSquare size={16} aria-hidden="true" /> : <CircleSlash size={16} aria-hidden="true" />}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-un1t-text">
-                          {replied ? 'Mia replied' : 'Mia stayed silent'}
-                        </p>
-                        {!replied && d.reason && (
-                          <p className="mt-0.5 text-sm text-un1t-subtle">{humanise(d.reason)}</p>
-                        )}
-                      </div>
-                      <span className="shrink-0 text-xs text-un1t-subtle" title={new Date(d.created_at).toLocaleString('en-IE')}>
-                        {formatRelative(d.created_at)}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
+        <div className="max-h-72 overflow-y-auto rounded-lg bg-un1t-surface">
+          {loading && (
+            <p className="px-3 py-3 text-sm text-un1t-subtle">Loading…</p>
+          )}
+          {!loading && error && (
+            <p className="px-3 py-3 text-sm font-semibold text-un1t-danger">{error}</p>
+          )}
+          {!loading && !error && decisions && decisions.length === 0 && (
+            <p className="px-3 py-3 text-sm text-un1t-subtle">
+              No agent activity recorded on this conversation yet.
+            </p>
+          )}
+          {!loading && !error && decisions && decisions.length > 0 && (
+            <ul className="divide-y divide-un1t-border">
+              {decisions.map((d) => {
+                const replied = d.decision === 'reply'
+                return (
+                  <li key={d.id} className="flex items-start gap-2.5 px-3 py-3">
+                    <span className={`mt-0.5 shrink-0 ${replied ? 'text-tone-mint-ink' : 'text-un1t-subtle'}`}>
+                      {replied ? <MessageSquare size={16} aria-hidden="true" /> : <CircleSlash size={16} aria-hidden="true" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-un1t-text">
+                        {replied ? 'Mia replied' : 'Mia stayed silent'}
+                      </p>
+                      {!replied && d.reason && (
+                        <p className="mt-0.5 text-sm text-un1t-subtle">{humanise(d.reason)}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-xs text-un1t-subtle" title={new Date(d.created_at).toLocaleString('en-IE')}>
+                      {formatRelative(d.created_at)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
       )}
     </div>
