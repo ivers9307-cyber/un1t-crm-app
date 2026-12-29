@@ -34,7 +34,7 @@ import { Text } from '../../../components/ui/Text'
 import Avatar from '../../../components/ui/Avatar'
 import Notice from '../../../components/ui/Notice'
 import Tag from '../../../components/ui/Tag'
-import { useRouter, useFocusEffect } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
 import { listConversations, getInboxConfig } from '../../../lib/whatsapp-api'
@@ -45,6 +45,7 @@ import { rowsForQueue, rowDecor, defaultQueue } from '../../../lib/inbox-list'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
 import { tabItemClasses, tabTextClasses } from '../../../lib/ui-styles'
 import { colors } from '../../../lib/colors'
+import { useLiveRows } from '../../../lib/use-live-rows'
 
 // Wait / window tags, by the tone the shared row text names.
 const TAG_TONE = { amber: 'apricot', slate: 'neutral', gray: 'neutral', emerald: 'mint' }
@@ -179,13 +180,13 @@ export default function WhatsApp() {
     load().finally(() => setLoading(false))
   }, [load])
 
-  // Re-fetch every time the tab becomes focused so unread counts update
-  // after returning from a conversation thread.
-  useFocusEffect(
-    useCallback(() => {
-      load()
-    }, [load])
-  )
+  // LIVECHAT.1 — new messages, replies and who is waiting update with the list
+  // open; coming back from a chat loads it again.
+  useLiveRows(load, {
+    tables: ['whatsapp_conversations', 'instagram_conversations'],
+    filter: activeLocation?.id ? `location_id=eq.${activeLocation.id}` : null,
+    pollMs: 60_000, debounceMs: 1000,
+  })
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 60_000)

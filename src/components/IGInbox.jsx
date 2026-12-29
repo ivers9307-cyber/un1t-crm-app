@@ -22,6 +22,7 @@ import HandledByControl from '@/components/inbox/HandledByControl'
 import SnoozeControl from '@/components/inbox/SnoozeControl'
 import AssignControl from '@/components/inbox/AssignControl'
 import MiaDecisionTrace from '@/components/inbox/MiaDecisionTrace'
+import { createNewestOnly, chatSignature } from '@shared/live-rows'
 import { ASSIGN, BUBBLE_META, TOUCH, bubbleClasses } from '@/components/inbox/styles'
 import { Button, EmptyState, Tag, buttonClasses } from '@/components/ui'
 import WAMediaContent from '@/components/WAMediaContent'
@@ -97,18 +98,27 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
     } catch { /* leave state as-is */ }
   }
 
-  // Signature of the currently-rendered thread (count + last message id).
+  // Realtime needs the current selection without re-subscribing per
+  // click — same ref pattern as WAInbox.
+  const selectedIdRef = useRef(initialConversationId || null)
+  useEffect(() => { selectedIdRef.current = selectedId }, [selectedId])
+
+  // Signature of the currently-rendered thread (its messages and their state).
   // Lets the safety-net poll below skip all state churn — and the
   // scroll-to-bottom yank — when a poll returns nothing new.
   const threadSigRef = useRef('')
+  const [startThreadLoad] = useState(createNewestOnly)
   const loadThread = useCallback(async (id) => {
     if (!id) return
+    const isNewest = startThreadLoad()
     try {
       const res = await fetch(`/api/instagram/conversations/${id}`)
       const data = await res.json()
-      if (data.success) {
+      // A switched thread, or an older load that finished late, changes nothing.
+      if (id !== selectedIdRef.current) return
+      if (data.success && isNewest()) {
         const msgs = data.messages || []
-        const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ''}`
+        const sig = chatSignature(msgs)
         if (sig === threadSigRef.current) return
         threadSigRef.current = sig
         setConversation(data.conversation)
@@ -117,7 +127,7 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
     } catch {
       /* ignore */
     }
-  }, [])
+  }, [startThreadLoad])
 
   // IG-LINK.1 — after linking/unlinking, the CONVERSATION changed but the
   // message list didn't, so the signature guard in loadThread would skip the
@@ -151,11 +161,6 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
       /* non-fatal — cards just don't render */
     }
   }, [])
-
-  // Realtime needs the current selection without re-subscribing per
-  // click — same ref pattern as WAInbox.
-  const selectedIdRef = useRef(initialConversationId || null)
-  useEffect(() => { selectedIdRef.current = selectedId }, [selectedId])
 
   useEffect(() => { loadConversations() }, [loadConversations])
   useEffect(() => {
@@ -230,13 +235,16 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   // signature guard in loadThread) when nothing changed.
   useEffect(() => {
     if (!selectedId) return
-    const t = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      loadThread(selectedId)
-    }, 10000)
-    return () => clearInterval(t)
+    const check = () => {
+      if (document.visibilityState === 'visible') loadThread(selectedId)
+    }
+    const t = setInterval(check, 10000)
+    // LIVECHAT.1 — coming back to the tab catches up at once.
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check) }
   }, [selectedId, loadThread])
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  const lastMessageId = messages[messages.length - 1]?.id
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [lastMessageId])
 
   async function handleSend(e) {
     e?.preventDefault()

@@ -24,6 +24,7 @@ import { addContactPayload, addContactErrorText } from '@/lib/add-contact-form'
 import { Ban, MessageCircle, Check, UserPlus, UserCheck, LayoutTemplate, MoreHorizontal } from 'lucide-react'
 import { VOICE_TRANSCRIPT_SUBSCRIPTION, handleVoiceTranscriptUpdate } from '@/components/inbox/wa-voice-realtime'
 import { LIST_RELOAD_DEBOUNCE_MS } from '@/lib/inbox-list-reload'
+import { createNewestOnly, chatSignature } from '@shared/live-rows'
 
 // WAINBOXLOOP.1 — a burst of realtime changes becomes one list reload.
 // INBOXPERM.1 — the value now lives in src/lib/inbox-list-reload.js, shared with
@@ -166,9 +167,10 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   // needs the latest value when handling a message event without
   // re-subscribing on every selection. ref carries it across renders.
   const selectedIdRef = useRef(initialConversationId || null)
-  // Signature (count + last id) of the rendered thread — lets the
+  // Signature (each message and its state) of the rendered thread — lets the
   // open-thread safety-net poll skip state churn + scroll-yank on no-op ticks.
   const threadSigRef = useRef('')
+  const [startThreadLoad] = useState(createNewestOnly)
 
   const fetchConversations = useCallback(async () => {
     try {
@@ -424,11 +426,13 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   // fetchMessages) when nothing changed.
   useEffect(() => {
     if (!selectedId) return
-    const t = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      fetchMessages(selectedId)
-    }, 10000)
-    return () => clearInterval(t)
+    const check = () => {
+      if (document.visibilityState === 'visible') fetchMessages(selectedId)
+    }
+    const t = setInterval(check, 10000)
+    // LIVECHAT.1 — coming back to the tab catches up at once.
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check) }
   }, [selectedId])
 
   // Embedded mode — the unified inbox owns the queue; follow its selection.
@@ -436,10 +440,11 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
     if (embedded) setSelectedId(initialConversationId || null)
   }, [embedded, initialConversationId])
 
-  // Scroll to bottom on new messages
+  // Scroll to bottom on new messages (not when a delivery tick changes)
+  const lastMessageId = messages[messages.length - 1]?.id
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [lastMessageId])
 
   // C4 — lazy card-set fetch: the first time a conversation with an open
   // 24h window renders, load the location's card sets once and cache them
@@ -457,14 +462,17 @@ export default function WAInbox({ locationId, timezone = null, userId, initialCo
   }, [cardSets, locationId, conversation])
 
   async function fetchMessages(convId) {
+    const isNewest = startThreadLoad()
     try {
       const res = await fetch(`/api/whatsapp/conversations/${convId}`)
       const data = await res.json()
       // A closed (e.g. moved) or switched thread must not repopulate the pane.
       if (convId !== selectedIdRef.current) return
       if (data.success) {
+        // Two loads can finish out of order: the older must not hide a message.
+        if (!isNewest()) return
         const msgs = data.messages || []
-        const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ''}`
+        const sig = chatSignature(msgs)
         if (sig === threadSigRef.current) return
         threadSigRef.current = sig
         setConversation(data.conversation)

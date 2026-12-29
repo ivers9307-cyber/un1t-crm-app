@@ -68,10 +68,13 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
   // Mark as read. BAREWRITE.1 — genuinely best-effort: this is a side effect
   // of READING the thread, and a failed clear only means the unread badge
   // lingers until the next open. The error is read and logged rather than
-  // discarded, so a systematic failure is visible.
+  // discarded, so a systematic failure is visible. LIVECHAT.1 — only when there
+  // is something to reset: open chats poll this route, and each write makes
+  // every open list reload (WAINBOXLOOP.1 on the WhatsApp twin).
   const { error: readError } = await db.from('instagram_conversations')
     .update({ unread_count: 0 })
     .eq('id', params.id)
+    .gt('unread_count', 0)
   if (readError) console.error('[ig-conversation] clearing unread_count failed (non-fatal):', readError.message)
 
   // INBOXFOLLOW.2 — the assignee's first name for "Handled by" (Instagram

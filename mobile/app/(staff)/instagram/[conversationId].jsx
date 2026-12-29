@@ -32,6 +32,8 @@ import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
 import Button from '../../../components/ui/Button'
 import { colors } from '../../../lib/colors'
+import { createNewestOnly, isNearEnd, keepSame } from 'shared/live-rows'
+import { useLiveRows } from '../../../lib/use-live-rows'
 
 export default function InstagramConversation() {
   const { conversationId } = useLocalSearchParams()
@@ -48,33 +50,39 @@ export default function InstagramConversation() {
   const [togglingAgent, setTogglingAgent] = useState(false)
   const [feedback, setFeedback] = useState({})
   const scrollRef = useRef(null)
+  // A message that arrives while someone reads back up the chat must not pull
+  // them to the end; one they send does.
+  const atEnd = useRef(true)
+  const [startLoad] = useState(createNewestOnly)
+  const loadedOnce = useRef(false)
 
   const refresh = useCallback(async () => {
+    const isNewest = startLoad()
     const [res, approvalsRes] = await Promise.all([
       getThread(conversationId, activeLocation?.id),
       listConversationApprovals(conversationId),
     ])
+    if (!isNewest()) return
     if (!res.success) {
-      setError(res.error || 'Failed to load conversation')
+      // A chat already on show stays: the next check tries again.
+      if (!loadedOnce.current) setError(res.error || 'Failed to load conversation')
       return
     }
+    loadedOnce.current = true
     setError(null)
-    setConv(res.conversation)
-    setMessages(res.messages || [])
-    if (approvalsRes.success) setApprovals(approvalsRes.requests || [])
-  }, [conversationId, activeLocation])
+    setConv(prev => keepSame(prev, res.conversation))
+    setMessages(prev => keepSame(prev, res.messages || []))
+    if (approvalsRes.success) setApprovals(prev => keepSame(prev, approvalsRes.requests || []))
+  }, [conversationId, activeLocation, startLoad])
+
+  // LIVECHAT.1 — see the WhatsApp chat.
+  useLiveRows(refresh, { tables: ['instagram_messages'], filter: `conversation_id=eq.${conversationId}`, pollMs: 10_000 })
 
   useEffect(() => {
     setLoading(true)
     setApprovals([])
     refresh().finally(() => setLoading(false))
   }, [refresh])
-
-  useEffect(() => {
-    if (messages.length && scrollRef.current) {
-      setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 50)
-    }
-  }, [messages.length])
 
   async function send() {
     if (!text.trim() || sending) return
@@ -86,6 +94,7 @@ export default function InstagramConversation() {
       return
     }
     setText('')
+    atEnd.current = true
     refresh()
   }
 
@@ -240,7 +249,9 @@ export default function InstagramConversation() {
             ref={scrollRef}
             className="flex-1"
             contentContainerClassName="p-4"
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd?.({ animated: false })}
+            onContentSizeChange={() => { if (atEnd.current) scrollRef.current?.scrollToEnd?.({ animated: false }) }}
+            onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
+            onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >
             {mergeTimeline(messages, approvals).map(item => (
               item.kind === 'approval' ? (

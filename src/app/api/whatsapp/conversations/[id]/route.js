@@ -8,6 +8,7 @@ import { resolveRearmPatch } from '@/lib/agent/core'
 import { completePatch } from '@/lib/inbox-state'
 import { validateBody } from '@/lib/validate'
 import { readHandledByName } from '@/lib/handled-by-name'
+import { withSenderNames } from '@/lib/message-senders'
 
 const ConversationPatchSchema = z.object({
   resolved: z.boolean(),
@@ -70,7 +71,7 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
     .eq('conversation_id', params.id)
     .order('created_at', { ascending: false })
     .limit(limit)
-  const messages = (messagesDesc || []).slice().reverse()
+  const messages = await withSenderNames(db, (messagesDesc || []).slice().reverse(), user.id)
 
   // Mark as read (reset unread count). WAINBOXLOOP.1: only when there is
   // something to reset. The open thread polls this route every 10 s, and an

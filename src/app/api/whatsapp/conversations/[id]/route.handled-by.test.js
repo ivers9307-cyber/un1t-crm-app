@@ -52,6 +52,7 @@ describe('GET /api/whatsapp/conversations/[id] — handled_by_name', () => {
 
   it('null when Mia has the thread, with no profile read', async () => {
     Object.assign(db.tables.whatsapp_conversations[0], { agent_active: true, staff_owned_since: null })
+    db.tables.whatsapp_messages[0].sent_by = null // a colleague's message is named by its own read (LIVECHAT.1)
     const body = await (await get()).json()
     expect(body.conversation.handled_by_name).toBeNull()
     expect(db.calls.map((c) => c.table)).not.toContain('profiles')
