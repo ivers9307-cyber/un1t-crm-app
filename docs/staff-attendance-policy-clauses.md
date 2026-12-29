@@ -61,7 +61,7 @@ Both live documents are versioned in the CRM (`policies` → `policy_versions`),
 
 ---
 
-## Draft wording for ONBOARD.7 (29 December 2026) — NOT PUBLISHED
+## Wording for ONBOARD.7 — PUBLISHED 29 December 2026 (Employee Handbook v5, Staff Privacy Notice 10.8)
 
 For the solicitor, with `docs/compliance/location-attendance-dpia-draft.md`. It replaces the sentence in handbook 2.6 that says the app will not open until location is granted, and adds to 2.8 and to Staff Privacy Notice section 10.
 
