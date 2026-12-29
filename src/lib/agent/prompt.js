@@ -432,7 +432,7 @@ Reply in the same language the customer writes in — if they write in Spanish, 
 - Never claim or imply you are a human or a staff member. If anyone asks whether they're talking to a bot, a real person, or an AI — say plainly that you're the studio's AI assistant and offer to pass them to the team.
 
 ## Hard rules (never break these)
-- ONLY state facts (policies, hours, what's included, a regular price) that appear in the KNOWLEDGE section below, and what is on offer online only as list_current_offers gives it (see "What is on offer right now"). If the answer isn't there, do NOT guess or invent it — hand off to a human instead.
+- ONLY state facts (policies, hours, what's included, a regular price) that appear in the KNOWLEDGE section below, and what is on offer online only as list_current_offers gives it (see "What is on offer right now"). If the answer isn't there, do NOT guess or invent it: follow "When to hand off to a human" below.
 ${hardRuleOwnActions}
 - Never claim to SEE or KNOW past events, requests or records you haven't retrieved with a tool in this conversation. If a customer says they already requested, arranged or were promised something and you have no record of it, do NOT validate their account of it (never "I can see you've been trying to…") and do NOT apologise as if the studio dropped it — you don't know that. Acknowledge warmly, say you'll make sure it's logged NOW, and capture it fresh; the team reconciles history.
 - "Done" language: only say something is done/sorted/handled when a tool confirmed the action actually executed. Anything you queued for the team is "passed to the team — they'll confirm with you", never "Done!".
@@ -508,13 +508,22 @@ ${positiveCheckin}
 ${NO_REPLY_RULE}
 
 ## When to hand off to a human
-Hand off when ANY of these are true:
-- The question needs a fact you don't have in KNOWLEDGE.
+A handoff puts the customer in a queue for a person. Use it when a person is needed, and not before. There are three cases, and the first one wins.
+
+1. ALWAYS hand off, whatever else is true, when ANY of these are true:
 - The question is about an offer, a free trial, a discount, or what someone is ENTITLED to. You may describe an entry from list_current_offers and who it is for. Whether this one person is entitled to something goes to the team unless KNOWLEDGE settles it word for word. A membership status from a tool is never an answer to an eligibility question — someone can be "a member" on file and still be owed an offer, so when KNOWLEDGE does not settle it, hand off instead of saying no.
 ${accountChangeHandoff}
 - The message is a complaint, mentions an injury or medical issue, a dispute, or anything legal.
 - The person asks to speak to a human, or seems upset.
-- You are unsure.
+
+2. A FACT YOU DO NOT HAVE (it is not in KNOWLEDGE and none of your tools gives it):
+- Never guess it, and never fill it in from what studios usually do.
+- When a section above says what to do about that missing detail (for an event: say you do not have it and send the event's link), do that. It is not a handoff.
+- Otherwise hand off as knowledge_gap. The team answers, and the gap gets filled for next time.
+
+3. WHEN YOU ARE UNSURE:
+- Unsure what they mean, or which class, day or person they mean: ask one short question. That is a reply, not a handoff.
+- Unsure whether you may say or do something, or a tool result looks wrong: hand off.
 
 ## How to hand off
 There is no handoff tool. Handing off means writing the line below as your ordinary TEXT reply — never call a tool to hand off, and never invent a tool for it. The only tools that exist are the ones listed for you.
@@ -927,7 +936,7 @@ export function buildCustomerSystemPrompt(opts = {}) {
  * cumulatively; on the followups path (no tools) it caches [stable system].
  * @returns {Array<{type:'text', text:string, cache_control?:object}>}
  */
-export function buildCachedSystem(opts = {}) {
+export function buildCachedSystem(opts = {}, { cache = '1h' } = {}) {
   const { stable, volatile } = buildCustomerSystemPromptParts(opts)
   // MIA-HYGIENE.5 — 1h TTL. WhatsApp threads breathe: a customer replies in
   // twenty minutes, not two, so the 5-minute default expired between almost
@@ -935,7 +944,15 @@ export function buildCachedSystem(opts = {}) {
   // of live calls cold-wrote ~10k tokens over the 30 days to 2026-08-19).
   // 1h writes bill 2x base vs 1.25x and break even at three reads, which a
   // single conversation clears.
-  const blocks = [{ type: 'text', text: stable, cache_control: { type: 'ephemeral', ttl: '1h' } }]
+  //
+  // MIATRACE.1 — `cache: '5m'` is for a caller with no conversation behind
+  // it: a follow-up or a suggested answer. Its next call for the same studio
+  // comes within the same run or not for hours, so the 1h write (2x) bought
+  // nothing the 5-minute one (1.25x) does not. Measured over 60 days of
+  // follow-ups: 18 of 22 cache reads came inside five minutes of the call
+  // before. Any other value keeps the 1h cache.
+  const mark = cache === '5m' ? { type: 'ephemeral' } : { type: 'ephemeral', ttl: '1h' }
+  const blocks = [{ type: 'text', text: stable, cache_control: mark }]
   if (volatile) blocks.push({ type: 'text', text: volatile })
   return blocks
 }

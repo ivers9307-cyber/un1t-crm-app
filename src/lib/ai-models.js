@@ -41,6 +41,14 @@ export const REFUSES = Object.freeze({
   THINKING_DISABLED: 'thinking_disabled',
   /** `tool_choice` of `{ type: 'tool' }` or `{ type: 'any' }`. */
   FORCED_TOOL_CHOICE: 'forced_tool_choice',
+  /**
+   * A thinking block sent back after the system prompt, the tools or an
+   * earlier message changed. A 400 on an Anthropic account made on or after
+   * 31 August 2026; on an older account the block is let through unchecked.
+   * A loop on such a model keeps its history append-only, or leaves the
+   * thinking out after a change (`src/lib/agent/thinking-prefix.js`).
+   */
+  THINKING_AFTER_EDIT: 'thinking_after_edit',
 })
 
 const model = (m) => Object.freeze({ ...m, refuses: Object.freeze(m.refuses || []) })
@@ -52,7 +60,7 @@ export const AI_MODELS = Object.freeze({
     outputCents: 2000,
     cacheReadCents: 20,
     retiresOn: null,
-    refuses: [REFUSES.BUDGET_TOKENS, REFUSES.SAMPLING_PARAMETERS, REFUSES.THINKING_DISABLED, REFUSES.FORCED_TOOL_CHOICE],
+    refuses: [REFUSES.BUDGET_TOKENS, REFUSES.SAMPLING_PARAMETERS, REFUSES.THINKING_DISABLED, REFUSES.FORCED_TOOL_CHOICE, REFUSES.THINKING_AFTER_EDIT],
   }),
   'claude-sonnet-5-5': model({
     label: 'Claude Sonnet 5.5',
@@ -60,7 +68,7 @@ export const AI_MODELS = Object.freeze({
     outputCents: 1000,
     cacheReadCents: 10,
     retiresOn: null,
-    refuses: [REFUSES.BUDGET_TOKENS, REFUSES.THINKING_DISABLED, REFUSES.FORCED_TOOL_CHOICE],
+    refuses: [REFUSES.BUDGET_TOKENS, REFUSES.SAMPLING_PARAMETERS, REFUSES.THINKING_DISABLED, REFUSES.FORCED_TOOL_CHOICE, REFUSES.THINKING_AFTER_EDIT],
   }),
   'claude-sonnet-5': model({
     label: 'Claude Sonnet 5',
@@ -85,17 +93,24 @@ export const AI_MODELS = Object.freeze({
  * test checks it).
  */
 export const MODEL_FOR = Object.freeze({
-  /** Mia's replies and the "which studio" classifier. */
-  mia: 'claude-sonnet-5',
+  /**
+   * Mia's replies and the "which studio" classifier. MIAMODEL.1 moved it to
+   * the current Sonnet; `src/lib/agent/agent-model.test.js` reads every file
+   * that sends this model for a request shape it refuses.
+   */
+  mia: 'claude-sonnet-5-5',
   /**
    * The nightly reviewer that marks Mia's conversations (MIAREVIEW.1). On
    * purpose NOT the model she runs on: a reviewer on her own model shares her
    * blind spots. When `mia` moves up, check this is still the stronger one.
    */
   miaReview: 'claude-opus-5-5',
-  /** Mia's follow-up messages. */
+  /**
+   * Mia's follow-up messages, and the suggested answer on a membership
+   * request. Left where they were when `mia` moved: the scenario set judges
+   * her turns and nothing yet judges these two.
+   */
   followups: 'claude-sonnet-5',
-  /** The suggested answer on a membership request. */
   approvalSuggest: 'claude-sonnet-5',
   /** "Build with AI" in the sequence builder. */
   sequenceBuilder: 'claude-sonnet-5',

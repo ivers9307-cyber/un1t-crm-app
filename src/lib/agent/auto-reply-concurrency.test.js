@@ -268,13 +268,14 @@ describe('agent turn — stop_reason handling', () => {
     const result = await runChannelAgent(db, adapter, ctx)
 
     expect(result).toMatchObject({ handled: true, action: 'reply' })
-    // MIA-SONNET5 — 600/1000 → 1200/2400: the tokenizer adds ~31% and adaptive
-    // thinking now shares this ceiling. What matters is the shape (retry is
-    // strictly larger than the first attempt), so assert that too.
+    // MIAMODEL.1: 1200/2400 became 3000/6000. The limit is shared with the
+    // model's thinking, and the current Sonnet thinks briefly before most
+    // replies. What matters is the shape (retry is strictly larger than the
+    // first attempt), so assert that too.
     const firstCap = JSON.parse(fetchMock.mock.calls[0][1].body).max_tokens
     const retryCap = JSON.parse(fetchMock.mock.calls[1][1].body).max_tokens
-    expect(firstCap).toBe(1200)
-    expect(retryCap).toBe(2400)
+    expect(firstCap).toBe(3000)
+    expect(retryCap).toBe(6000)
     expect(retryCap).toBeGreaterThan(firstCap)
     // The truncated text never reached the customer.
     expect(adapter.send.mock.calls[0][1]).not.toContain('Monday 6am, Monday 7am, Mon')

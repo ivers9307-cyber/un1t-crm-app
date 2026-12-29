@@ -384,7 +384,7 @@ const PROMPT_SETTINGS = { agent_name: 'Mia', tone: 'Warm and brief.', membership
 const oldFollowupSystem = (zoneToday) => buildCachedSystem({
   businessName: 'UN1T', locationName: 'Stillorgan', agentName: 'Mia', membershipUrl: 'https://join.example.test',
   membershipSource: { key: 'glofox', label: 'Glofox' }, tone: 'Warm and brief.', extraRules: null, knowledge: [], today: zoneToday,
-})
+}, { cache: '5m' }) // MIATRACE.1: same text, the five-minute cache mark
 
 describe('T6-D — the follow-up prompt follows the studio’s membership source', () => {
   it('promptCapabilityFor: Glofox books (link ignored); un1t.online and none do not (link kept)', () => {
@@ -457,7 +457,7 @@ describe('T6-D — the approval suggestion prompt follows the studio’s members
     businessName: 'UN1T', locationName: 'Stillorgan', agentName: 'Mia', membershipUrl: 'https://join.example.test',
     membershipSource: { key: 'glofox', label: 'Glofox' }, tone: 'Warm and brief.', extraRules: null,
     today: zonedDateString(Date.now(), 'Europe/Dublin'),
-  })
+  }, { cache: '5m' }) // MIATRACE.1: same text, the five-minute cache mark
 
   it('Glofox: byte-identical to a direct buildCachedSystem with no bookings keys (the pre-Task-6 call)', async () => {
     for (const capability of [{ bookings: true, bookingUrl: BOOK_URL }, undefined]) {
