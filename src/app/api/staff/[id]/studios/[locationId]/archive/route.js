@@ -27,6 +27,11 @@ async function preview({ user, db, locationId, id }) {
   if (!canArchiveStaffAt(user, target.profile, locationId, target.roleThere)) {
     return { refused: fail({ status: 403, error: id === user.id ? 'You cannot archive yourself.' : 'Only a master can archive an owner.' }) }
   }
+  // Deactivated already: there is nothing left to archive, only a retry of the
+  // sign-in and door steps (ONBOARD.2). Their link, role and dates stay as they are.
+  if (target.profile.active === false && target.link) {
+    return { target, plan: { already_archived: true, last_studio: true, removed_shifts: [], cancelled_swaps: 0 } }
+  }
   const { data, error } = await run(db, { id, locationId, actorId: user.id }, true)
   if (error) return { refused: fail(archiveErrorAnswer(error.message)) }
   return { target, plan: data }

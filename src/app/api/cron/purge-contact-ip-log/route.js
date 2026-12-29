@@ -1,6 +1,7 @@
 import { defineCron } from '@/lib/define-cron'
 import { logError, logInfo } from '@/lib/log'
 import { IP_LOG_RETENTION_DAYS } from '@/lib/contact-ip-log'
+import { purgeStaffArrivals } from '@/lib/staff-arrivals-purge'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -42,11 +43,26 @@ export function retentionCutoff(nowMs = Date.now()) {
  * does NOT stamp the heartbeat. An idle run (nothing past retention) DOES
  * stamp: the cron ran and was right to do nothing.
  *
+ * ARM: purgeStaffArrivals (src/lib/staff-arrivals-purge.js) runs on this
+ * schedule with its own heartbeat row, whatever happened to the purge above.
+ *
  * defineCron owns the CRON_SECRET check and the heartbeat stamp. Heartbeat
  * row ships with mig 916, applied right after this code deploys; vercel.json
  * 05:05 UTC.
  */
 export const GET = defineCron({ heartbeat: 'purge-contact-ip-log' }, async ({ db }) => {
+  const result = await purgeContactIpLog(db)
+  const arms = []
+  try {
+    const arrivals = await purgeStaffArrivals(db)
+    if (arrivals.ok) arms.push({ heartbeat: 'purge-staff-arrivals', outcome: arrivals.outcome })
+  } catch (err) {
+    logError('cron.purge-contact-ip-log', 'staff arrivals purge threw; not stamping its row', { err: err?.message })
+  }
+  return { ...result, arms }
+})
+
+async function purgeContactIpLog(db) {
   const cutoff = retentionCutoff(Date.now())
 
   let deleted = 0
@@ -89,7 +105,7 @@ export const GET = defineCron({ heartbeat: 'purge-contact-ip-log' }, async ({ db
   const outcome = { cutoff, deleted }
   logInfo('cron.purge-contact-ip-log', 'run complete', { ...outcome, retention_days: IP_LOG_RETENTION_DAYS, pages, cap_reached: capReached })
   return { body: { data: { ...outcome, retention_days: IP_LOG_RETENTION_DAYS, pages, cap_reached: capReached } }, outcome }
-})
+}
 
 function fail(what, err, progress) {
   logError('cron.purge-contact-ip-log', `${what} — not stamping`, { err: err.message, ...progress })

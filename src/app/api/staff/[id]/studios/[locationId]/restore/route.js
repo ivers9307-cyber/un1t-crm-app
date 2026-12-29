@@ -44,10 +44,10 @@ export const POST = withAuth(
       category: 'business', action: 'profile.studio_restored',
       actor: { id: user.id, full_name: user.full_name, email: user.email },
       target: { id, label: target.profile.full_name, resource: `profiles/${id}` },
-      locationId, details: { reactivated: data.reactivated, login: login.outcome, doors_open: !!stillOn }, request,
+      locationId, details: { reactivated: data.reactivated, login: login.outcome, doors_open: doors.open }, request,
     })
     // Restored, but they cannot sign in: that is the answer, with the retry in it.
     if (login.error) return NextResponse.json({ success: false, error: login.error, login_restore_failed: true }, { status: 502 })
-    return NextResponse.json({ success: true, data: { reactivated: data.reactivated, doors_open: !!stillOn } })
+    return NextResponse.json({ success: true, data: { reactivated: data.reactivated, doors_open: doors.open } })
   },
 )
