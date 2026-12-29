@@ -59,6 +59,8 @@ import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
 import Button from '../../../components/ui/Button'
 import ListRow from '../../../components/ui/ListRow'
 import { colors } from '../../../lib/colors'
+import { createNewestOnly, isNearEnd, keepSame } from 'shared/live-rows'
+import { useLiveRows } from '../../../lib/use-live-rows'
 
 export default function Conversation() {
   const { conversationId } = useLocalSearchParams()
@@ -96,6 +98,10 @@ export default function Conversation() {
   const [reactingId, setReactingId] = useState(null)
   const scrollRef = useRef(null)
   const sendingTplRef = useRef(false)
+  // A message that arrives while someone reads back up the chat must not pull
+  // them to the end; one they send does.
+  const atEnd = useRef(true)
+  const [startLoad] = useState(createNewestOnly)
 
   // INBOXLOC.1 (C37) — every call acts at the CONVERSATION's studio, not the
   // active one: a thread opened from a contact at another studio is that
@@ -110,30 +116,29 @@ export default function Conversation() {
   // One call for conversation + messages + flow availability; the GET
   // also resets unread_count server-side (no separate mark-read).
   const refresh = useCallback(async () => {
+    const isNewest = startLoad()
     const [threadRes, approvalsRes] = await Promise.all([
       getThread(conversationId, locationRef.current),
       listConversationApprovals(conversationId),
     ])
+    if (!isNewest()) return
     if (threadRes.success) {
-      setConv(threadRes.conversation)
-      setMessages(threadRes.messages || [])
+      setConv(prev => keepSame(prev, threadRes.conversation))
+      setMessages(prev => keepSame(prev, threadRes.messages || []))
       setFlowAvailable(threadRes.flowAvailable)
     }
-    if (approvalsRes.success) setApprovals(approvalsRes.requests || [])
-  }, [conversationId])
+    if (approvalsRes.success) setApprovals(prev => keepSame(prev, approvalsRes.requests || []))
+  }, [conversationId, startLoad])
+
+  // LIVECHAT.1 — a colleague's reply, Mia's and the customer's all arrive with
+  // the chat open.
+  useLiveRows(refresh, { tables: ['whatsapp_messages'], filter: `conversation_id=eq.${conversationId}`, pollMs: 10_000 })
 
   useEffect(() => {
     setLoading(true)
     setApprovals([])
     refresh().finally(() => setLoading(false))
   }, [conversationId, refresh])
-
-  useEffect(() => {
-    // Auto-scroll to the latest message after load + on new messages.
-    if (messages.length && scrollRef.current) {
-      setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 50)
-    }
-  }, [messages.length])
 
   const windowOpen = isWindowOpen(conv)
 
@@ -159,6 +164,7 @@ export default function Conversation() {
       return
     }
     setText('')
+    atEnd.current = true
     // Sent, but the thread row or the conversation update failed: say so,
     // or a message missing from the thread gets sent twice.
     const notice = sendWarningsNotice(res)
@@ -214,6 +220,7 @@ export default function Conversation() {
     }
     const notice = sendWarningsNotice(res)
     if (notice) Alert.alert(notice.title, notice.message)
+    atEnd.current = true
     refresh()
   }
 
@@ -261,8 +268,7 @@ export default function Conversation() {
     )
   }
 
-  // C6 — react to a customer message. The route logs the thread row; web
-  // relies on realtime to surface it, mobile refreshes explicitly.
+  // C6 — react to a customer message. The route logs the thread row.
   async function react(msg, emoji) {
     if (!msg.wa_message_id || reactingId) return
     setReactingId(msg.id)
@@ -285,6 +291,7 @@ export default function Conversation() {
       Alert.alert('Couldn’t send card set', res.error || 'Unknown error')
       return
     }
+    atEnd.current = true
     refresh()
   }
 
@@ -299,6 +306,7 @@ export default function Conversation() {
       Alert.alert('Couldn’t send booking Flow', res.error || 'Unknown error')
       return
     }
+    atEnd.current = true
     refresh()
   }
 
@@ -448,7 +456,9 @@ export default function Conversation() {
             ref={scrollRef}
             className="flex-1"
             contentContainerClassName="p-4"
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd?.({ animated: false })}
+            onContentSizeChange={() => { if (atEnd.current) scrollRef.current?.scrollToEnd?.({ animated: false }) }}
+            onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
+            onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >
             {mergeTimeline(messages, approvals).map(item => (
               item.kind === 'approval' ? (

@@ -115,6 +115,9 @@ export default function MessageBubble({ msg, myRating, onRate, onReact, reacting
                 ))}
               </View>
             )}
+            {out && !isAgent && msg.sender_name ? (
+              <Text className={`shrink text-[13px] font-semibold mr-1.5 ${look.quiet}`} numberOfLines={1}>{msg.sender_name}</Text>
+            ) : null}
             <Text className={`text-[13px] ${look.quiet}`}>{time}</Text>
             {out && (
               <Ionicons

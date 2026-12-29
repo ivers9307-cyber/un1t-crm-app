@@ -26,8 +26,8 @@ const TYPE_ICON = { image: ImageIcon, video: ImageIcon, document: FileText, audi
 export default function WAMessageBubble({ msg, onReact, reacting }) {
   const outbound = msg.direction === 'outbound'
   // source 'agent' is Mia (AGENT_MESSAGE_SOURCE); every other outbound row was
-  // sent by a person here. The GET names no sender, so that reads "You", as
-  // the Handled by control does.
+  // sent by a person here or by the studio itself. The GET names the person
+  // (`sender_name`: "You", or a colleague's first name; LIVECHAT.1).
   const isAgentMsg = outbound && msg.source === 'agent'
   const TypeIcon = TYPE_ICON[msg.message_type]
   return (
@@ -60,7 +60,7 @@ export default function WAMessageBubble({ msg, onReact, reacting }) {
           )}
           {outbound && (isAgentMsg
             ? <span className="inline-flex items-center gap-1 font-semibold text-mia"><Sparkles size={13} aria-hidden="true" />Mia</span>
-            : <span className="font-semibold">You</span>)}
+            : <span className="font-semibold">{msg.sender_name || 'Studio'}</span>)}
           <span>{new Date(msg.sent_at || msg.created_at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}</span>
           {outbound && <MessageStatus status={msg.status} />}
         </div>
