@@ -199,7 +199,7 @@ describe('GET /api/events — W0.3 shared events stay inside the owning organisa
         return { data: null, error: null }
       }
       const b = {}
-      for (const m of ['select', 'eq', 'neq', 'or', 'is', 'in', 'not', 'order', 'limit', 'gte']) {
+      for (const m of ['select', 'eq', 'neq', 'or', 'is', 'in', 'not', 'order', 'limit', 'range', 'gte']) {
         b[m] = (...args) => { ops.push([m, ...args]); return b }
       }
       b.maybeSingle = async () => finish('maybeSingle')
