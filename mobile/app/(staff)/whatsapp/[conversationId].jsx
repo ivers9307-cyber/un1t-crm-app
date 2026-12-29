@@ -372,6 +372,13 @@ export default function Conversation() {
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.accent} />
         </View>
+      ) : !conv ? (
+        // Not the composer: with no chat loaded it would offer a template.
+        // The screen keeps trying (useLiveRows), so it fills in by itself.
+        <View className="flex-1 items-center justify-center px-8">
+          <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
+          <Text className="text-[15px] text-un1t-danger mt-2 text-center">This chat couldn’t load. Trying again.</Text>
+        </View>
       ) : (
         <>
           <ThreadFollowupBar

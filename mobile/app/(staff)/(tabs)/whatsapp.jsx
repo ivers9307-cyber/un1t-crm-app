@@ -182,9 +182,9 @@ export default function WhatsApp() {
 
   // One row stands open at a time.
   const openRow = useRef(null)
-  function onSwipeOpen(row) {
-    if (openRow.current !== row) openRow.current?.close()
-    openRow.current = row
+  function onSwipeOpen(id, close) {
+    if (openRow.current && openRow.current.id !== id) openRow.current.close()
+    openRow.current = { id, close }
   }
 
   const listed = useMemo(() => conversations.filter(c => !hidden.includes(c.id)), [conversations, hidden])

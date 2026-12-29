@@ -1,6 +1,6 @@
 // src/components/inbox/ChannelBits.jsx
 'use client';
-import { CHANNELS, channelOf } from '../../../shared/channels';
+import { CHANNELS } from '../../../shared/channels';
 
 // INBOX-SPLIT.1 — the `em` variant is gone with EmailInbox.jsx: email is not
 // an inbox channel any more (its surface is /communications/mail, which
@@ -10,7 +10,7 @@ import { CHANNELS, channelOf } from '../../../shared/channels';
 // tickets UI uses it.
 
 // --- static class maps (literal strings for the Tailwind JIT) ---
-const TEXT = { wa: 'text-channel-wa', ig: 'text-channel-ig' };
+const MARK = { wa: 'bg-tone-mint-ink green:bg-un1t-accent', ig: 'bg-tone-plum-ink' };
 
 // --- brand-recognisable logos, drawn to currentColor ---
 function Logo({ channel, className }) {
@@ -31,14 +31,12 @@ function Logo({ channel, className }) {
   );
 }
 
-// Leading channel logo for a conversation row.
-export function ChannelGlyph({ conversation, channel }) {
-  const key = channel || channelOf(conversation);
-  const m = CHANNELS[key];
+// The small round mark on the corner of a chat row's picture.
+export function ChannelMark({ channel, className = '' }) {
   return (
-    <span className={`grid h-5 w-5 flex-none place-items-center ${TEXT[key]}`} title={m.name}>
-      <Logo channel={key} className="h-[18px] w-[18px]" />
-      <span className="sr-only">{m.name}</span>
+    <span className={`grid h-[21px] w-[21px] place-items-center rounded-full text-white ring-2 ring-un1t-bg ${MARK[channel]} ${className}`} title={CHANNELS[channel].name}>
+      <Logo channel={channel} className="h-3 w-3" />
+      <span className="sr-only">{CHANNELS[channel].name}</span>
     </span>
   );
 }

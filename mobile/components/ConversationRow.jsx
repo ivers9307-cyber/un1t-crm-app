@@ -29,7 +29,7 @@ function SwipeButton({ icon, label, onPress, box, ink, color }) {
  * @param {string} props.name
  * @param {() => void} props.onPress
  * @param {(action: 'snooze'|'done') => void} props.onAction
- * @param {(row: object) => void} props.onSwipeOpen  called with the row's swipe handle
+ * @param {(id: string, close: () => void) => void} props.onSwipeOpen
  */
 export default function ConversationRow({ conv, name, nowMs, cfg, zone, onPress, onAction, onSwipeOpen }) {
   const swipe = useRef(null)
@@ -82,7 +82,7 @@ export default function ConversationRow({ conv, name, nowMs, cfg, zone, onPress,
       friction={1.5}
       rightThreshold={50}
       overshootRight={false}
-      onSwipeableWillOpen={() => onSwipeOpen(swipe.current)}
+      onSwipeableWillOpen={() => onSwipeOpen(conv.id, () => swipe.current?.close())}
       renderRightActions={() => (
         <View className="flex-row" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <SwipeButton icon="time-outline" label="Snooze" onPress={() => act('snooze')} box="bg-tone-apricot" ink="text-tone-apricot-ink" color={colors.tone.apricot.ink} />

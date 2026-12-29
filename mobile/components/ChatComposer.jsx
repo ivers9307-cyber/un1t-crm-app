@@ -1,8 +1,8 @@
 // MSGLIST.1 — the foot of an open chat: how long is left to reply, the + menu,
 // the message and Send. Once WhatsApp's 24 hours are over (`closedText`) only a
 // template can be sent, so the box gives way to that one button.
-import { useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { ActivityIndicator, Keyboard, Platform, Pressable, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CLOSED_CHAT_TITLE } from 'shared/inbox-row-text'
@@ -10,6 +10,20 @@ import { Text, TextInput } from './ui/Text'
 import Button from './ui/Button'
 import ChatMenu from './ChatMenu'
 import { colors } from '../lib/colors'
+
+function useKeyboardShown() {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    // Android sends only the "did" pair.
+    const when = Platform.OS === 'ios' ? 'Will' : 'Did'
+    const subs = [
+      Keyboard.addListener(`keyboard${when}Show`, () => setShown(true)),
+      Keyboard.addListener(`keyboard${when}Hide`, () => setShown(false)),
+    ]
+    return () => subs.forEach((s) => s.remove())
+  }, [])
+  return shown
+}
 
 /**
  * @param {object} props
@@ -26,8 +40,9 @@ import { colors } from '../lib/colors'
 export default function ChatComposer({ text, onChangeText, onSend, sending, firstName, timeLeft = null, extras = [], closedText = null, onTemplate }) {
   const insets = useSafeAreaInsets()
   const [menuOpen, setMenuOpen] = useState(false)
-  // The keyboard covers the home indicator, so its inset is only a floor.
-  const foot = { paddingBottom: Math.max(insets.bottom, 10) }
+  // The home indicator's space is under the keyboard while that is up.
+  const keyboard = useKeyboardShown()
+  const foot = { paddingBottom: keyboard ? 10 : Math.max(insets.bottom, 10) }
 
   if (closedText) {
     return (
@@ -63,7 +78,7 @@ export default function ChatComposer({ text, onChangeText, onSend, sending, firs
           placeholder={firstName ? `Message ${firstName}` : 'Message'}
           placeholderTextColor={colors.subtle}
           accessibilityLabel="Message"
-          className="max-h-32 min-h-[46px] flex-1 rounded-[23px] border border-un1t-subtle bg-un1t-bg px-4 py-3 text-[16px] text-un1t-text"
+          className="max-h-32 min-h-[46px] flex-1 rounded-[23px] border border-un1t-subtle bg-un1t-bg px-4 pb-2.5 pt-3.5 text-[16px] text-un1t-text"
           textAlignVertical="top"
         />
         <Pressable
