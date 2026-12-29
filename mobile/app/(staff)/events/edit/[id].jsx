@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../../lib/auth-context'
-import { canMobile } from '../../../../lib/permissions'
+import { useEventSide } from '../../../../lib/event-side'
 import { bookedLine, editElsewhere, formFromEvent } from '../../../../lib/event-form'
 import { getEventSetup } from '../../../../lib/event-form-api'
 import Notice from '../../../../components/ui/Notice'
@@ -15,19 +15,19 @@ import { colors } from '../../../../lib/colors'
 export default function EditEvent() {
   const { id } = useLocalSearchParams()
   const router = useRouter()
-  const { profile, activeLocation } = useAuth()
-  const canView = canMobile(profile, 'races', activeLocation)
+  const { activeLocation } = useAuth()
+  const { mine, canView } = useEventSide()
   const [setup, setSetup] = useState(null)
   const [error, setError] = useState(null)
   const locationId = activeLocation?.id
-  const back = `/events/${id}`
+  const back = mine ? `/events/mine/${id}` : `/events/${id}`
 
   const load = useCallback(async () => {
     setError(null)
-    const res = await getEventSetup(id, { locationId })
+    const res = await getEventSetup(id, { locationId, mine })
     if (res?.success === true) setSetup((was) => was || res.data)
     else setError(res?.error || 'The event could not be read.')
-  }, [id, locationId])
+  }, [id, locationId, mine])
   useEffect(() => { if (canView) load() }, [canView, load])
 
   const stop = !canView ? 'Events are only shown where they are enabled for you.' : setup ? editElsewhere(setup) : error
@@ -46,6 +46,8 @@ export default function EditEvent() {
       id={setup.id}
       locationId={setup.location_id || locationId}
       note={bookedLine(setup)}
+      studios={setup.studios}
+      studioLocked={setup.studio_locked}
       saveLabel="Save changes"
       backHref={back}
       onSaved={() => (router.canGoBack() ? router.back() : router.replace(back))}

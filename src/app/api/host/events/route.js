@@ -10,6 +10,7 @@ import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { logError } from '@/lib/log'
 import { getCurrentHost } from '@/lib/host-auth'
+import { getHostSession } from '@/lib/app-host-auth'
 import { HostEventSchema, hostEventDefaults, ensureAnchorLocation } from '@/lib/host-events'
 import { eventSlug, uniqueEventSlug } from '@/lib/event-slug'
 import { syncEventSessions } from '@/lib/event-sessions'
@@ -35,7 +36,7 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  const session = await getCurrentHost()
+  const session = await getHostSession()
   if (!session) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
 
   let body

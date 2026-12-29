@@ -9,9 +9,10 @@ import { Text, TextInput } from './ui/Text'
 import Button from './ui/Button'
 import Field from './ui/Field'
 import Notice from './ui/Notice'
+import ChoiceChips from './ChoiceChips'
 import { earlyTimeHint, timeOnBlur } from '../lib/availability-form'
 import {
-  EVENT_EMAILS, addSession, canRemoveSession, emailState, formWords, parseEuros, priceWords, removeSession, updateSession,
+  addSession, canAddSession, canRemoveSession, chooseVenue, emailState, emailsOf, formWords, parseEuros, priceWords, removeSession, updateSession,
 } from '../lib/event-form'
 import { colors } from '../lib/colors'
 
@@ -49,7 +50,7 @@ export function SessionFields({ session, words, errors, timeLabel, name = '', on
           <Input
             value={session.places}
             onChangeText={(places) => onChange({ places })}
-            placeholder="No limit"
+            placeholder={words.placesEmpty}
             keyboardType="number-pad"
             invalid={Boolean(errors?.places)}
             accessibilityLabel={[name, words.places].filter(Boolean).join(', ')}
@@ -57,6 +58,39 @@ export function SessionFields({ session, words, errors, timeLabel, name = '', on
         </Field>
       </View>
       {hint ? <Text className="mt-1 text-[13px] text-tone-apricot-ink">{hint}</Text> : null}
+    </View>
+  )
+}
+
+/** HOSTAPP.1 — where a host's event is held: one of the studios, or a place they type. */
+export function VenueFields({ form, set, studios, locked, error }) {
+  const { venue } = form
+  const type = (patch) => set({ ...form, venue: { ...venue, ...patch } })
+  const picked = studios.find((s) => s.id === venue.studioId)
+  if (locked && venue.studioId) {
+    return (
+      <Field label="Where it is held" hint="The studio is fixed. Ask the studio to change it." className="mb-5">
+        <Text className="text-row text-un1t-text">{picked?.name || venue.name}</Text>
+      </Field>
+    )
+  }
+  return (
+    <View className="mb-5">
+      <Field label="Where it is held" error={error} className="mb-3">
+        {studios.length > 0 && !locked ? (
+          <ChoiceChips
+            options={[...studios.map((s) => ({ key: s.id, label: s.name })), { key: 'other', label: 'Somewhere else' }]}
+            value={venue.studioId || 'other'}
+            onChange={(key) => set(chooseVenue(form, studios.find((s) => s.id === key) || null))}
+          />
+        ) : null}
+      </Field>
+      {venue.studioId ? null : (
+        <>
+          <Input value={venue.name} onChangeText={(name) => type({ name })} placeholder="Name of the place" accessibilityLabel="Name of the place" invalid={Boolean(error)} className="mb-2" />
+          <Input value={venue.address} onChangeText={(address) => type({ address })} placeholder="Address, if people need it" accessibilityLabel="Address of the place" />
+        </>
+      )}
     </View>
   )
 }
@@ -162,19 +196,19 @@ export function SessionsPage({ form, set, errors }) {
           </View>
         )
       })}
-      <Button variant="secondary" size="lg" label={words.addSession} onPress={() => set(addSession(form))} icon={<Ionicons name="add" size={20} color={colors.text} />} />
+      {canAddSession(form) ? <Button variant="secondary" size="lg" label={words.addSession} onPress={() => set(addSession(form))} icon={<Ionicons name="add" size={20} color={colors.text} />} /> : null}
     </View>
   )
 }
 
 export function EmailsPage({ form, set, errors }) {
-  const [open, setOpen] = useState(EVENT_EMAILS[0].key)
+  const [open, setOpen] = useState(emailsOf(form)[0].key)
   const change = (key, patch) => set({ ...form, emails: { ...form.emails, [key]: { ...form.emails[key], ...patch } } })
   return (
     <View>
       <Text className="mb-3 text-[15px] text-un1t-subtle">Leave these empty to send the usual wording. The event&apos;s details are always included.</Text>
       {errors.emails ? <Notice tone="rose" className="mb-3">{errors.emails}</Notice> : null}
-      {EVENT_EMAILS.map(({ key, label, when, hint }, i) => {
+      {emailsOf(form).map(({ key, label, when, hint }, i) => {
         const mail = form.emails[key]
         const isOpen = open === key
         return (

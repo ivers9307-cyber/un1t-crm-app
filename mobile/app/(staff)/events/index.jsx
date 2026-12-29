@@ -5,7 +5,11 @@
 // event's own page; "+" starts a new one (EVENTFORM.APP).
 // Gated by canMobile('races') — the same key that gates the whole events
 // feature. The list endpoint is staff-accessible, so door staff see it.
-import { useState, useCallback } from 'react'
+//
+// HOSTAPP.1 — someone whose login is linked to an event host also has "My
+// events": only the ones that host runs. With both there is a switch; with the
+// studio's events off for them, theirs are the whole list (lib/event-side.js).
+import { useState, useCallback, useRef } from 'react'
 import { View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
 import Button from '../../../components/ui/Button'
@@ -17,8 +21,10 @@ import Tag from '../../../components/ui/Tag'
 import { useRouter, Stack, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
-import { canMobile } from '../../../lib/permissions'
 import { listEvents } from '../../../lib/events-api'
+import { listMyEvents } from '../../../lib/event-form-api'
+import { useEventSide } from '../../../lib/event-side'
+import { SIDE_LABELS } from '../../../lib/event-sides'
 import { eventKindLabel, isRaceKind } from 'shared/events'
 import {
   ALL, eventDayParts, eventFillPercent, eventKindOptions, eventPeopleText, eventPlacesText, eventRoomText,
@@ -70,7 +76,7 @@ function EventRow({ event, isPast, first, onPress }) {
   )
 }
 
-function NextEvent({ event, onOpen, onDoor, onPeople }) {
+function NextEvent({ event, mine, onOpen, onDoor, onPeople }) {
   const d = eventDayParts(event.race_date)
   const isRace = isRaceKind(event.kind)
   const pct = eventFillPercent(event)
@@ -96,17 +102,25 @@ function NextEvent({ event, onOpen, onDoor, onPeople }) {
         </View>
       </Pressable>
       <View className="mt-3.5 flex-row gap-2">
-        <Button className="flex-1" label={isRace ? 'Race day' : 'Check in'} onPress={onDoor} />
-        <Button className="flex-1 !bg-un1t-bg" variant="secondary" label={isRace ? 'Teams' : 'Attendees'} onPress={onPeople} />
+        <Button className="flex-1" label={isRace && !mine ? 'Race day' : 'Check in'} onPress={onDoor} />
+        {mine
+          ? <Button className="flex-1 !bg-un1t-bg" variant="secondary" label="Open" onPress={onOpen} />
+          : <Button className="flex-1 !bg-un1t-bg" variant="secondary" label={isRace ? 'Teams' : 'Attendees'} onPress={onPeople} />}
       </View>
     </View>
   )
 }
 
 export default function EventsList() {
-  const { profile, activeLocation } = useAuth()
+  const { activeLocation } = useAuth()
   const router = useRouter()
-  const canView = canMobile(profile, 'races', activeLocation)
+  const { mine: openedMine, sides } = useEventSide()
+  const [picked, setPicked] = useState(openedMine ? 'mine' : 'studio')
+  // A studio where this person has no studio events leaves only their own.
+  const side = sides.includes(picked) ? picked : sides[0]
+  const mine = side === 'mine'
+  const q = mine ? '?mine=1' : ''
+  const canView = Boolean(side)
 
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
@@ -117,12 +131,16 @@ export default function EventsList() {
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
 
+  // The answer to a list that is no longer the one on screen is dropped.
+  const asked = useRef(0)
   const load = useCallback(async () => {
-    const res = await listEvents({ locationId: activeLocation?.id })
+    const turn = (asked.current += 1)
+    const res = mine ? await listMyEvents() : await listEvents({ locationId: activeLocation?.id })
+    if (turn !== asked.current) return
     if (res.success === false) { setError(res.error || 'Failed to load'); setEvents([]); return }
     setError(null)
     setEvents(Array.isArray(res.data) ? res.data : [])
-  }, [activeLocation?.id])
+  }, [activeLocation?.id, mine])
 
   useFocusEffect(useCallback(() => {
     if (!canView) { setLoading(false); return }
@@ -134,7 +152,15 @@ export default function EventsList() {
 
   // Every kind opens its own page: a race's has "Race-day control" on it, and
   // the next event's card keeps its own button straight to the board.
-  function openEvent(ev) { router.push(`/events/${ev.id}`) }
+  function openEvent(ev) { router.push(mine ? `/events/mine/${ev.id}` : `/events/${ev.id}`) }
+
+  function showSide(key) {
+    if (key === side) return
+    setPicked(key)
+    setEvents([])
+    setKind(ALL)
+    setQuery('')
+  }
 
   function toggleSearch() {
     setSearching((on) => !on)
@@ -159,7 +185,7 @@ export default function EventsList() {
           <Pressable onPress={toggleSearch} accessibilityRole="button" accessibilityLabel={searching ? 'Close search' : 'Search events'} className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
             <Ionicons name={searching ? 'close' : 'search'} size={24} color={colors.accent} />
           </Pressable>
-          <Pressable onPress={() => router.push('/events/new')} accessibilityRole="button" accessibilityLabel="New event" className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
+          <Pressable onPress={() => router.push(`/events/new${q}`)} accessibilityRole="button" accessibilityLabel="New event" className="h-[44px] w-[44px] items-center justify-center active:opacity-60">
             <Ionicons name="add" size={28} color={colors.accent} />
           </Pressable>
         </View>
@@ -186,6 +212,11 @@ export default function EventsList() {
                 accessibilityLabel="Search events"
                 className="min-h-[44px] flex-1 px-2 py-0 text-[16px] text-un1t-text"
               />
+            </View>
+          ) : null}
+          {sides.length > 1 ? (
+            <View className="px-1 pb-2">
+              <Tabs tabs={sides.map((key) => ({ key, label: SIDE_LABELS[key] }))} value={side} onChange={showSide} />
             </View>
           ) : null}
           <View className="mx-4 mb-2 flex-row gap-1 rounded-xl bg-un1t-control p-1">
@@ -224,10 +255,10 @@ export default function EventsList() {
                 <Ionicons name={filtering ? 'search' : 'calendar-outline'} size={30} color={colors.subtle} />
                 <Text className="text-row font-semibold text-un1t-text mt-3">{filtering ? 'No events match' : isPast ? 'No past events yet' : 'No upcoming events'}</Text>
                 <Text className="text-[15px] text-un1t-subtle text-center mt-1">
-                  {filtering ? 'Try a different search or type.' : isPast ? 'An event moves here the day after it runs.' : `Events at ${activeLocation?.name || 'this studio'} show up here.`}
+                  {filtering ? 'Try a different search or type.' : isPast ? 'An event moves here the day after it runs.' : mine ? 'The events you run show up here.' : `Events at ${activeLocation?.name || 'this studio'} show up here.`}
                 </Text>
                 {filtering ? <Button className="mt-4" variant="secondary" label="Clear filters" onPress={() => { setKind(ALL); setQuery('') }} />
-                  : isPast ? null : <Button className="mt-4" label="New event" onPress={() => router.push('/events/new')} />}
+                  : isPast ? null : <Button className="mt-4" label="New event" onPress={() => router.push(`/events/new${q}`)} />}
               </View>
             )) : (
               <>
@@ -235,7 +266,8 @@ export default function EventsList() {
                   <NextEvent
                     event={next}
                     onOpen={() => openEvent(next)}
-                    onDoor={() => router.push(isRaceKind(next.kind) ? `/races/${next.id}` : `/races/checkin/${next.id}`)}
+                    mine={mine}
+                    onDoor={() => router.push(mine ? `/races/checkin/${next.id}?mine=1` : isRaceKind(next.kind) ? `/races/${next.id}` : `/races/checkin/${next.id}`)}
                     onPeople={() => router.push(`/events/entries/${next.id}`)}
                   />
                 ) : null}

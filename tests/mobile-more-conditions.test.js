@@ -29,7 +29,7 @@ const ITEMS = [
   ["if (canMobile(profile, 'approvals', activeLocation))", 'approvals', "router.push('/approvals')"],
   ["if (canMobile(profile, 'hyrox', activeLocation))", 'hyrox', "router.push('/hyrox')"],
   ["if (canMobile(profile, 'staff_management', activeLocation))", 'staff', "router.push('/staff')"],
-  ["if (canMobile(profile, 'races', activeLocation)) {", 'events', "router.push('/events')"],
+  ["if (canMobile(profile, 'races', activeLocation) || host?.id) {", 'events', "router.push('/events')"],
   ["if (canMobile(profile, 'car_processing', activeLocation))", 'cars', "router.push('/cars')"],
   ["if (profile?.isMaster || profile?.role === 'master')", 'features', "router.push('/location-features')"],
   ['if (canImpersonate)', 'impersonate', "router.push('/impersonate')"],

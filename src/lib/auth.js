@@ -284,6 +284,13 @@ async function getUserFromBearer({ allowOAuthToken = false } = {}) {
   }
 }
 
+// HOSTAPP.1 — the person a Bearer token itself names, or null: no cookie, no
+// PIN session, no impersonation, and never an OAuth-issued token. For
+// src/lib/app-host-auth.js, which must know WHOSE token was sent.
+export async function getBearerUser() {
+  return getUserFromBearer()
+}
+
 // STUDIO-PIN.3 — third auth source: the studio_session signed cookie.
 // PIN-login on a paired studio device mints this cookie; the
 // staffer's profile id is carried directly in the payload, so we don't

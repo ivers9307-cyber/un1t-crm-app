@@ -45,6 +45,19 @@ const HOST_PORTAL_COLS =
   'updated_at'
 
 /**
+ * The host a login is linked to (host_users), or null. Read past RLS, then
+ * scoped in code to THIS auth user, so a login only ever resolves to its own.
+ */
+export async function loadLinkedHost(db, authUserId) {
+  const { data: link } = await db
+    .from('host_users')
+    .select(`host_id, event_hosts:host_id ( ${HOST_PORTAL_COLS} )`)
+    .eq('auth_user_id', authUserId)
+    .maybeSingle()
+  return link?.event_hosts || null
+}
+
+/**
  * The current host, or null. `null` means "not a host session" — the caller
  * (a /host page layout or an /api/host route) redirects to /host/login or 401s.
  * @returns {Promise<{ host: object, authUserId: string, email: string|null, impersonatedBy?: { id: string } }|null>}
@@ -61,14 +74,7 @@ export async function getCurrentHost() {
   } catch { authUser = null }
 
   if (authUser) {
-    // Service-role: the link table + host row are read past RLS, then scoped in
-    // code to THIS auth user. A host can only ever resolve to their own host_id.
-    const { data: link } = await db
-      .from('host_users')
-      .select(`host_id, event_hosts:host_id ( ${HOST_PORTAL_COLS} )`)
-      .eq('auth_user_id', authUser.id)
-      .maybeSingle()
-    const host = link?.event_hosts || null
+    const host = await loadLinkedHost(db, authUser.id)
     if (host) return { host, authUserId: authUser.id, email: authUser.email || null }
   }
 

@@ -12,7 +12,8 @@
 // So nothing a phone sent is public before it is checked. An upload that is
 // never used changes nothing; the next one for the event sweeps it.
 
-import { logWarn } from '@/lib/log'
+import { z } from 'zod'
+import { logError, logWarn } from '@/lib/log'
 
 export const HERO_UPLOAD_BUCKET = 'event-photo-uploads'
 export const HERO_MAX_BYTES = 10 * 1024 * 1024
@@ -22,6 +23,28 @@ export const HERO_SIZE_ERROR = 'That photo is too large. The limit is 10 MB.'
 
 export function heroSlotPath(eventId, mime) {
   return `${eventId}/${crypto.randomUUID()}.${HERO_TYPES[mime]}`
+}
+
+/** What upload-sign is sent: the shared phone client's shape, one file. */
+export const HeroSlotSchema = z.object({
+  files: z.array(z.object({ size: z.number().int().positive(), mime: z.string().max(100) })).length(1),
+})
+
+/**
+ * One upload slot in the event's own folder. The caller has already judged who
+ * may change this event.
+ * @returns {Promise<{ ok: true, slot: { path: string, token: string } } | { ok: false, error: string, status: number }>}
+ */
+export async function mintHeroSlot(db, eventId, { size, mime }) {
+  if (!Object.hasOwn(HERO_TYPES, mime)) return { ok: false, error: HERO_TYPE_ERROR, status: 400 }
+  if (size > HERO_MAX_BYTES) return { ok: false, error: HERO_SIZE_ERROR, status: 400 }
+  const path = heroSlotPath(eventId, mime)
+  const { data, error } = await db.storage.from(HERO_UPLOAD_BUCKET).createSignedUploadUrl(path)
+  if (error || !data?.token) {
+    logError('event-hero', 'upload slot failed', { err: error, eventId })
+    return { ok: false, error: 'The upload could not be started. Try again.', status: 502 }
+  }
+  return { ok: true, slot: { path, token: data.token } }
 }
 
 /** Is this a slot minted for THIS event? */

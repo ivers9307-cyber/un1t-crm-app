@@ -21,7 +21,7 @@ import SectionTitle from './ui/SectionTitle'
 import BackHeaderLeft from './BackHeaderLeft'
 import ChoiceChips from './ChoiceChips'
 import MonthCalendar from './MonthCalendar'
-import { EmailsPage, FIELD, Input, LongInput, MemberPage, PhotoPage, SessionFields, SessionsPage } from './EventFormParts'
+import { EmailsPage, FIELD, Input, LongInput, MemberPage, PhotoPage, SessionFields, SessionsPage, VenueFields } from './EventFormParts'
 import {
   FORM_KINDS, detailSummaries, firstProblemPage, formErrors, formWords, isFormDirty, sizeOptions, toggleSize, updateSession,
 } from '../lib/event-form'
@@ -63,10 +63,12 @@ function SizeChips({ form, onToggle }) {
  * @param {string} [props.today]        the studio's day: the first a new event can have
  * @param {string|null} [props.note]    said at the top (people have booked)
  * @param {string} props.saveLabel
+ * @param {{ id: string, name: string, address: string|null }[]} [props.studios]  a host's event: where it may be held
+ * @param {boolean} [props.studioLocked]  a host's event: its studio can no longer change
  * @param {string} props.backHref       where Cancel goes with nothing to go back to
  * @param {(id: string) => void} props.onSaved
  */
-export default function EventForm({ initial, id = null, locationId, today, note = null, saveLabel, backHref, onSaved }) {
+export default function EventForm({ initial, id = null, locationId, today, note = null, saveLabel, studios = [], studioLocked = false, backHref, onSaved }) {
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const scroll = useRef(null)
@@ -139,7 +141,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
     setError(null)
     let out
     try {
-      const at = { locationId }
+      const at = { locationId, mine: Boolean(form.mine) }
       out = await saveEventForm({
         form, original: id ? original : null, id, locationId,
         calls: {
@@ -162,7 +164,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
 
   const Page = page ? PAGES[page] : null
   const title = page ? { photo: 'Photo', member: 'Member price', sessions: words.sessionsTitle, emails: 'Emails' }[page] : id ? 'Edit event' : 'New event'
-  const rows = [['photo', 'Photo'], ['member', 'Member price'], ['sessions', words.sessionsTitle], ['emails', 'Emails']]
+  const rows = [['photo', 'Photo'], ...(form.mine ? [] : [['member', 'Member price']]), ['sessions', words.sessionsTitle], ['emails', 'Emails']]
   const rowError = { member: errors.member, emails: errors.emails, sessions: form.sessions.length > 1 && errors.sessions ? 'Something here needs fixing.' : null }
 
   return (
@@ -211,6 +213,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
             <View className="mb-5">
               <SessionFields session={first} words={words} errors={errors.sessions?.[first.key]} timeLabel={words.time} onChange={(patch) => set(updateSession(form, first.key, patch))} />
             </View>
+            {form.mine ? <VenueFields form={form} set={set} studios={studios} locked={studioLocked} error={errors.venue} /> : null}
             <Field label="Price per person (€)" error={errors.price} className="mb-5">
               {(p) => <Input {...p} value={form.price} onChangeText={(price) => set({ ...form, price })} placeholder="Free" keyboardType="decimal-pad" invalid={Boolean(errors.price)} />}
             </Field>
