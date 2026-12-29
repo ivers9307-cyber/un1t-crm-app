@@ -74,6 +74,13 @@ describe('shiftHours', () => {
 })
 
 describe('implicitHourlyRate', () => {
+  it('ONBOARD.1 — an employee paid by the hour uses their rate; a salary wins over an old rate', () => {
+    const hourly = { employment_type: 'fte', annual_salary: null, hourly_rate: 18.5, contracted_hours_per_week: 20 }
+    expect(implicitHourlyRate(hourly)).toBe(18.5)
+    expect(implicitHourlyRate({ ...hourly, annual_salary: 26000 })).toBe(25)
+    expect(implicitHourlyRate({ ...hourly, hourly_rate: null })).toBe(0)
+  })
+
   it('computes from salary / 52 / contracted hours', () => {
     const profile = { employment_type: 'fte', annual_salary: 52000, contracted_hours_per_week: 40 }
     // 52000 / 52 / 40 = 25

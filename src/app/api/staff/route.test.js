@@ -40,6 +40,7 @@ import { STAFF_MANAGED_SELECT } from '@/lib/staff-fields'
 const LOC = 'a0000000-0000-0000-0000-000000000001'
 
 function mockDb({ inviteError, profileUpdate, clearError, finalProfile } = {}) {
+  const linkInserts = []
   const profileUpdates = []
   const inviteUserByEmail = vi.fn((_email, _opts) =>
     Promise.resolve(inviteError
@@ -75,13 +76,13 @@ function mockDb({ inviteError, profileUpdate, clearError, finalProfile } = {}) {
       if (table === 'profile_locations') {
         return {
           delete: vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: clearError ? { message: clearError } : null })) })),
-          insert: vi.fn(() => Promise.resolve({ error: null })),
+          insert: vi.fn((rows) => { linkInserts.push(...[].concat(rows)); return Promise.resolve({ error: null }) }),
         }
       }
       throw new Error(`unexpected table ${table}`)
     }),
   }
-  return { db, inviteUserByEmail, profileUpdates }
+  return { db, inviteUserByEmail, profileUpdates, linkInserts }
 }
 
 const postReq = (body) => new Request('http://localhost/api/staff', {
@@ -111,6 +112,19 @@ describe('POST /api/staff', () => {
     getCurrentUser.mockResolvedValue({ isMaster: false, role: 'manager', locations: [{ id: LOC }] })
     const res = await POST(postReq({ email: 'new@example.com', full_name: 'New Coach' }))
     expect(res.status).toBe(403)
+  })
+
+  it('ONBOARD.1 — never records a door as on: nothing here gives one', async () => {
+    getCurrentUser.mockResolvedValue(ownerUser)
+    const { db, linkInserts } = mockDb()
+    createServerClient.mockReturnValue(db)
+    const res = await POST(postReq({
+      email: 'new@example.com', full_name: 'New Coach',
+      assignments: [{ location_id: LOC, role: 'staff', unifi_door_access: true }],
+    }))
+    expect(res.status).toBe(201)
+    expect(linkInserts).toHaveLength(1)
+    expect(linkInserts[0].unifi_door_access).toBe(false)
   })
 
   it('invites with full_name AND the invited_for staff marker in metadata', async () => {

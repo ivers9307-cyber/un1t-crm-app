@@ -336,15 +336,31 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         try {
           await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
         } catch (e) {
+          // ONBOARD.1 — keep the row. It holds the only record of which UniFi
+          // user to revoke, so deleting it left a working door that nobody
+          // could see or retry. Same rule as deactivating.
           const msg = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
-          unifiErrors.push(`${link.locations.name}: ${msg}`)
+          unifiErrors.push(`${link.locations.name}: ${String(msg).replace(/\.$/, '')}. They are still at this studio because their doors could not be turned off. Save again to retry.`)
+          // Another studio is their default now; a person has only one.
+          if (link.is_default && desired.length > 0) {
+            const { error } = await db.from('profile_locations')
+              .update({ is_default: false })
+              .eq('profile_id', id)
+              .eq('location_id', link.location_id)
+            if (error) logError('staff-write', 'could not clear the default on a kept studio', { profileId: id, locationId: link.location_id, err: error })
+          }
+          continue
         }
       }
     }
-    await db.from('profile_locations')
+    const { error: deleteError } = await db.from('profile_locations')
       .delete()
       .eq('profile_id', id)
       .eq('location_id', link.location_id)
+    if (deleteError) {
+      logError('staff-write', 'could not remove a studio', { profileId: id, locationId: link.location_id, err: deleteError })
+      unifiErrors.push(`${link.locations?.name || 'A studio'}: they could not be removed from this studio. Save again to retry.`)
+    }
   }
 
   // 2. Insert new rows + update existing rows. UniFi sync happens
@@ -374,9 +390,40 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
       unifiUserId = a.unifi_user_id || null
     }
 
-    const locationRow = existing?.locations
-    if (locationRow) {
+    // ONBOARD.1 — the door state that is TRUE after this pass. It follows the
+    // toggle only once UniFi agreed; on a failure it stays as it was.
+    const hadDoor = existing?.unifi_door_access === true
+    let doorOn = wantsDoor
+    let oldUserRevoked = false
+    let syncedAt = new Date().toISOString()
+
+    // A studio being added has no joined row yet: read it, or the toggle would
+    // be saved on with no door ever given.
+    let locationRow = existing?.locations || null
+    let locationUnread = false
+    if (!locationRow && (wantsDoor || hadDoor)) {
+      const { data, error } = await db.from('locations').select('id, name, settings').eq('id', a.location_id).maybeSingle()
+      locationRow = data || null
+      locationUnread = !!error || !data
+      if (locationUnread) logError('staff-write', 'could not read a studio to change its doors', { profileId: id, locationId: a.location_id, err: error })
+    }
+
+    if (locationUnread) {
+      doorOn = hadDoor
+      unifiUserId = hadDoor ? existing.unifi_user_id : unifiUserId
+      syncedAt = existing?.unifi_synced_at ?? null
+      unifiErrors.push('The studio could not be read, so door access was not changed. Save again to retry.')
+    } else if (locationRow) {
       try {
+        // Linked to someone else in UniFi, or unlinked, while the doors were
+        // on: the old UniFi user keeps working doors unless they go first.
+        if (hadDoor && existing.unifi_user_id && existing.unifi_user_id !== unifiUserId) {
+          const cfg = await getUnifiConfig(db, locationRow)
+          if (cfg.configured) {
+            await revokeUnifiUserPolicies(cfg, existing.unifi_user_id)
+            oldUserRevoked = true
+          }
+        }
         unifiUserId = await applyDoorAccessChange({
           db,
           profile: targetBefore,
@@ -397,6 +444,9 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         // Don't apply the door toggle change for this location, but
         // DO still apply role + is_default change. The toggle stays
         // at its previous state so UI / DB / UniFi don't diverge.
+        doorOn = hadDoor && !oldUserRevoked
+        if (doorOn) unifiUserId = existing.unifi_user_id
+        syncedAt = existing?.unifi_synced_at ?? null
       }
     } else if (manualLinkProvided) {
       // No location row joined (rare), but a manual link was set —
@@ -407,18 +457,20 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
     const row = buildAssignmentRow({
       id,
       assignment: a,
-      wantsDoor,
+      wantsDoor: doorOn,
       unifiUserId,
-      syncedAt: new Date().toISOString(),
+      syncedAt,
     })
 
-    if (existing) {
-      await db.from('profile_locations')
+    const { error: rowError } = existing
+      ? await db.from('profile_locations')
         .update(row)
         .eq('profile_id', id)
         .eq('location_id', a.location_id)
-    } else {
-      await db.from('profile_locations').insert(row)
+      : await db.from('profile_locations').insert(row)
+    if (rowError) {
+      logError('staff-write', 'could not save a studio assignment', { profileId: id, locationId: a.location_id, err: rowError })
+      unifiErrors.push(`${locationRow?.name || 'A studio'}: their role there could not be saved. Save again to retry.`)
     }
   }
 
