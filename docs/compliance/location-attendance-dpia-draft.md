@@ -1,6 +1,6 @@
 # Location for shift arrivals: data protection assessment and legitimate-interests note
 
-**DRAFT for a solicitor to check. Prepared 29 December 2026 with ONBOARD.7. Not legal advice, not signed off.** The change it describes should not go live until somebody qualified has read it and the company has signed the last section.
+**Prepared 29 December 2026 with ONBOARD.7. Approved by the company's owner the same day, to go ahead without waiting for a solicitor.** No solicitor's read is recorded here. This is not legal advice, and the questions in section 6 are still open.
 
 Controller: Champ Fitness Ltd, trading as UN1T Dublin. Applies to employees and contractors who use the staff app at a studio where "Geofence attendance" is on.
 
@@ -71,8 +71,11 @@ The company wants location on before the app is used. With location off, the app
 6. 643 stored arrivals match no shift (counted 29 December 2026). They no longer have a purpose. We propose deleting them; that is a separate step needing its own yes.
 7. Should staff be consulted before it changes? It affects how work is monitored.
 
-## 7. Before it goes live
+## 7. Checklist
 
+Only the first item was made a condition of going live.
+
+- [x] The company's owner has approved this assessment (29 December 2026)
 - [ ] Solicitor has read this and the wording in `docs/staff-attendance-policy-clauses.md`
 - [ ] Handbook 2.6 and Staff Privacy Notice 10 published in new versions
 - [ ] Managers told what the request is and that there is no "no"
