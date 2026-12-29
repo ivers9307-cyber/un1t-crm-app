@@ -3,31 +3,28 @@
 // The phone cannot post a file to POST /api/events/[id]/hero (a multipart body
 // does not leave the device, and Vercel stops one near 4.5 MB), so its bytes go
 // straight to Storage against a slot made here:
-//   1. hero/upload-sign  mints race-hero/<event>/upload-<uuid>.<ext>
+//   1. hero/upload-sign  mints <event>/<uuid>.<ext> in a PRIVATE bucket that
+//                        itself takes only these types, 10 MB at most (mig 933)
 //   2. the phone uploads to it
-//   3. hero/finish       reads the stored bytes, checks they ARE an image, puts
-//                        them at race-hero/<event>/hero.<ext> (where the web's
-//                        own upload and the duplicate tool look) and points the
-//                        event at it.
-// A slot is only ever a new name in the event's own folder, so an upload that
-// is never finished changes nothing anyone sees; the next finish sweeps it.
-import { logWarn } from '@/lib/log'
+//   3. POST …/hero       with { path } reads the stored bytes back, checks they
+//                        ARE an image, and stores them as it stores the web's
+//                        own upload
+// So nothing a phone sent is public before it is checked. An upload that is
+// never used changes nothing; the next one for the event sweeps it.
 
-export const HERO_BUCKET = 'branding'
+export const HERO_UPLOAD_BUCKET = 'event-photo-uploads'
 export const HERO_MAX_BYTES = 10 * 1024 * 1024
 export const HERO_TYPES = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })
 export const HERO_TYPE_ERROR = 'Use a JPEG, PNG or WebP photo.'
 export const HERO_SIZE_ERROR = 'That photo is too large. The limit is 10 MB.'
 
-const folder = (eventId) => `race-hero/${eventId}`
-
 export function heroSlotPath(eventId, mime) {
-  return `${folder(eventId)}/upload-${crypto.randomUUID()}.${HERO_TYPES[mime]}`
+  return `${eventId}/${crypto.randomUUID()}.${HERO_TYPES[mime]}`
 }
 
 /** Is this a slot minted for THIS event? */
 export function isHeroSlotPath(path, eventId) {
-  const lead = `${folder(eventId)}/upload-`
+  const lead = `${eventId}/`
   return typeof path === 'string' && path.startsWith(lead)
     && /^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(path.slice(lead.length))
 }
@@ -42,43 +39,30 @@ export function sniffHeroType(bytes) {
   return null
 }
 
-const refuse = (status, error) => ({ ok: false, status, error })
+const refuse = (error) => ({ ok: false, error })
 
 /**
- * Step 3. `path` has passed isHeroSlotPath.
- * @returns {Promise<{ ok: true, url: string } | { ok: false, status: number, error: string }>}
+ * The checked bytes of an uploaded photo. The bucket's own 10 MB limit is what
+ * bounds the read.
+ * @returns {Promise<{ ok: true, bytes: Buffer, type: string } | { ok: false, error: string }>}
  */
-export async function finishHeroUpload(db, { eventId, path, now = Date.now() }) {
-  const store = db.storage.from(HERO_BUCKET)
-  const drop = (paths) => store.remove(paths).then(() => {}, () => {})
-
-  const { data: blob, error: readErr } = await store.download(path)
-  if (readErr || !blob) return refuse(400, 'The photo did not finish uploading. Add it again.')
+export async function readUploadedHero(db, eventId, path) {
+  if (!isHeroSlotPath(path, eventId)) return refuse('That is not an upload for this event.')
+  const { data: blob, error } = await db.storage.from(HERO_UPLOAD_BUCKET).download(path)
+  if (error || !blob) return refuse('The photo did not finish uploading. Add it again.')
   const bytes = Buffer.from(await blob.arrayBuffer())
   const type = sniffHeroType(bytes)
-  if (!type || bytes.length > HERO_MAX_BYTES) {
-    await drop([path])
-    return refuse(400, type ? HERO_SIZE_ERROR : HERO_TYPE_ERROR)
-  }
+  if (type && bytes.length <= HERO_MAX_BYTES) return { ok: true, bytes, type }
+  await clearUploadedHeroes(db, eventId)
+  return refuse(type ? HERO_SIZE_ERROR : HERO_TYPE_ERROR)
+}
 
-  const name = `hero.${HERO_TYPES[type]}`
-  const target = `${folder(eventId)}/${name}`
-  const { error: upErr } = await store.upload(target, bytes, { contentType: type, upsert: true })
-  if (upErr) {
-    logWarn('event-hero', 'photo store failed', { err: upErr, eventId })
-    return refuse(502, 'The photo could not be stored. Try again.')
+/** Best effort: a leftover upload is private and is swept by the next one. */
+export async function clearUploadedHeroes(db, eventId) {
+  try {
+    const { data } = await db.storage.from(HERO_UPLOAD_BUCKET).list(eventId)
+    if (data?.length) await db.storage.from(HERO_UPLOAD_BUCKET).remove(data.map((f) => `${eventId}/${f.name}`))
+  } catch (err) {
+    logWarn('event-hero', 'upload sweep failed', { err, eventId })
   }
-  // The query string makes a replaced photo show at once, past the CDN's copy.
-  const url = `${store.getPublicUrl(target).data.publicUrl}?t=${now}`
-  const { error: rowErr } = await db.from('race_events').update({ hero_image_url: url }).eq('id', eventId)
-  if (rowErr) {
-    logWarn('event-hero', 'photo url write failed', { err: rowErr, eventId })
-    return refuse(500, 'The photo could not be added to the event. Try again.')
-  }
-
-  // Sweep: this slot, unfinished slots, and a hero of another type.
-  const { data: files } = await store.list(folder(eventId))
-  const stale = (files || []).map((f) => f.name).filter((n) => n !== name && /^(hero\.|upload-)/.test(n))
-  if (stale.length) await drop(stale.map((n) => `${folder(eventId)}/${n}`))
-  return { ok: true, url }
 }

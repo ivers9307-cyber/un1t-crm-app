@@ -28,9 +28,11 @@ export async function uploadEventPhoto(id, picked, { locationId } = {}) {
   try {
     const read = await readPickedFiles([picked], { resolveMime: resolvePhotoMime, label: 'photo' })
     if (!read.ok) return { success: false, error: read.error }
-    const sent = await uploadToSlots({ signUrl: url(id, '/hero/upload-sign'), bucket: 'branding', files: read.files, locationId })
+    const sent = await uploadToSlots({ signUrl: url(id, '/hero/upload-sign'), bucket: 'event-photo-uploads', files: read.files, locationId })
     if (!sent.ok) return { success: false, error: sent.error }
-    return await api(url(id, '/hero/finish'), { method: 'POST', body: { path: sent.uploaded[0].path }, locationId })
+    const stored = await api(url(id, '/hero'), { method: 'POST', body: { path: sent.uploaded[0].path }, locationId })
+    if (stored?.success !== true) return stored
+    return await updateEvent(id, { hero_image_url: stored.url }, { locationId })
   } catch (err) {
     return { success: false, error: String(err?.message || err) }
   }

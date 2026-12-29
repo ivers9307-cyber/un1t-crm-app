@@ -2,7 +2,7 @@
 // sale" with its check first, and the details with Edit. Rules and words are
 // lib/event-form.js; the server decides again whether it may go on sale.
 import { useRef, useState } from 'react'
-import { Linking, Share, View } from 'react-native'
+import { Linking, Pressable, Share, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
 import Button from './ui/Button'
@@ -66,10 +66,11 @@ export function EventSaleCard({ setup, today, pageUrl, locationId, onChanged }) 
 export function EventDetailsList({ setup, onEdit }) {
   return (
     <View className="mb-4">
-      <View className="min-h-[44px] flex-row items-center justify-between">
-        <SectionTitle className="">Details</SectionTitle>
-        <Button variant="ghost" size="sm" label="Edit" accessibilityLabel="Edit the event" onPress={onEdit} />
-      </View>
+      <SectionTitle className="min-h-[44px]" right={(
+        <Pressable onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit the event" className="min-h-[44px] min-w-[44px] items-end justify-center active:opacity-60">
+          <Text className="text-row font-medium text-un1t-accent">Edit</Text>
+        </Pressable>
+      )}>Details</SectionTitle>
       {setupRows(setup).map((r, i) => (
         <View key={r.label} className={`min-h-[48px] flex-row items-center gap-4 py-2.5 ${i ? 'border-t border-un1t-border' : ''}`}>
           <Text className="text-[15px] text-un1t-subtle">{r.label}</Text>

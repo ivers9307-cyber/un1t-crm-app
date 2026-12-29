@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/with-auth'
 import { HERO_GATE, resolveHeroEvent } from '@/lib/event-hero-gate'
-import { HERO_BUCKET, HERO_MAX_BYTES, HERO_SIZE_ERROR, HERO_TYPES, HERO_TYPE_ERROR, heroSlotPath } from '@/lib/event-hero-upload'
+import { HERO_UPLOAD_BUCKET, HERO_MAX_BYTES, HERO_SIZE_ERROR, HERO_TYPES, HERO_TYPE_ERROR, heroSlotPath } from '@/lib/event-hero-upload'
 import { logError } from '@/lib/log'
 
 export const runtime = 'nodejs'
@@ -26,7 +26,7 @@ export const POST = withAuth({ ...HERO_GATE, schema: Body }, async ({ user, db, 
   if (size > HERO_MAX_BYTES) return refuse(HERO_SIZE_ERROR)
 
   const path = heroSlotPath(event.id, mime)
-  const { data, error } = await db.storage.from(HERO_BUCKET).createSignedUploadUrl(path)
+  const { data, error } = await db.storage.from(HERO_UPLOAD_BUCKET).createSignedUploadUrl(path)
   if (error || !data?.token) {
     logError('event-hero', 'upload slot failed', { err: error, eventId: event.id })
     return refuse('The upload could not be started. Try again.', 502)

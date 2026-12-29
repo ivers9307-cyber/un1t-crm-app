@@ -8,7 +8,7 @@ import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/perm
 import { uuidLike } from '@/lib/schemas'
 import { logError } from '@/lib/log'
 
-/** withAuth options for both photo steps. */
+/** withAuth options for the upload slot. */
 export const HERO_GATE = { permission: null, location: false, allow: (user) => hasPermissionAtAnyLocation(user, 'races'), forbiddenMessage: 'Forbidden' }
 
 const answer = (error, status) => ({ response: NextResponse.json({ success: false, error }, { status }) })

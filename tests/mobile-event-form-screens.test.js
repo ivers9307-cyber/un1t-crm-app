@@ -24,6 +24,10 @@ describe('the event form on the phone (wiring)', () => {
   it('saving and putting on sale ignore a second tap', () => {
     for (const code of [FORM, SETUP]) expect(code).toMatch(/if \(inFlight\.current\) return/)
   })
+  it('a second tap never opens a second photo picker (two lock the phone)', () => {
+    expect(PARTS).toMatch(/if \(opening\.current\) return\s+opening\.current = true/)
+    expect(PARTS).toMatch(/finally \{\s+opening\.current = false/)
+  })
   it('leaving with something typed asks first', () => {
     expect(FORM).toMatch(/usePreventRemove\(!savedId && \(dirty \|\| saving \|\| page !== null\)/)
   })

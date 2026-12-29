@@ -70,6 +70,9 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const scroll = useRef(null)
+  const scrollY = useRef(0)
+  const formY = useRef(0)
+  const goTo = useRef(null)
   const inFlight = useRef(false)
   const [original] = useState(initial)
   const [form, setForm] = useState(initial)
@@ -87,7 +90,14 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   const first = form.sessions[0]
   const dirty = isFormDirty(form, original)
 
-  const set = (next) => { if (!inFlight.current) { setForm(next); setError(null) } }
+  const set = (next) => {
+    if (inFlight.current) return
+    // Everything was right before this change: a new empty session is not red
+    // until Save is pressed again.
+    if (checked && !firstProblemPage(formErrors(form), form)) setChecked(false)
+    setForm(next)
+    setError(null)
+  }
 
   usePreventRemove(!savedId && (dirty || saving || page !== null), ({ data }) => {
     if (saving) return
@@ -101,10 +111,18 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   // Leaves only once the guard above has let go of the screen.
   useEffect(() => { if (savedId) onSaved(savedId) }, [savedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function openPage(next) {
+  // A smaller page opens at its top; coming back lands where the form was left.
+  function openPage(next, { top = false } = {}) {
+    if (!page && next) formY.current = scrollY.current
+    goTo.current = next || top ? 0 : formY.current
     setPage(next)
     setCalendarOpen(false)
-    scroll.current?.scrollTo({ y: 0, animated: false })
+    if (!next && !page) scroll.current?.scrollTo({ y: 0, animated: true })
+  }
+  function placeScroll() {
+    if (goTo.current === null) return
+    scroll.current?.scrollTo({ y: goTo.current, animated: false })
+    goTo.current = null
   }
 
   async function save() {
@@ -112,7 +130,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
     setChecked(true)
     const problems = firstProblemPage(formErrors(form), form)
     if (problems) {
-      openPage(problems === 'main' ? null : problems)
+      openPage(problems === 'main' ? null : problems, { top: true })
       setError('Check the parts marked in red.')
       return
     }
@@ -150,7 +168,16 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1 bg-un1t-bg">
       <Stack.Screen options={{ title, headerLeft: () => <BackHeaderLeft label={page ? 'Back' : 'Cancel'} fallbackHref={backHref} /> }} />
-      <ScrollView ref={scroll} className="flex-1" contentContainerClassName="px-4 pb-8" keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+      <ScrollView
+        ref={scroll}
+        className="flex-1"
+        contentContainerClassName="px-4 pb-8"
+        onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y }}
+        scrollEventThrottle={32}
+        onContentSizeChange={placeScroll}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      >
         {Page ? <Page form={form} set={set} errors={errors} /> : (
           <>
             {note ? <Notice tone="apricot" className="mb-4">{note}</Notice> : null}

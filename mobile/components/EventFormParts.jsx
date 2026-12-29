@@ -1,7 +1,7 @@
 // EVENTFORM.APP — the event form's smaller pages: photo, member price,
 // sessions and emails. Each is given the form and one `set(next)`; the words
 // and rules are lib/event-form.js.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Image, Platform, Pressable, Switch, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
@@ -64,8 +64,23 @@ export function SessionFields({ session, words, errors, timeLabel, name = '', on
 export function PhotoPage({ form, set }) {
   const { picked, url } = form.photo
   const shown = picked?.uri || url
+  const opening = useRef(false)
 
+  // One at a time: two pickers asked for together lock each other, and the
+  // phone is then stuck on the photos with neither a pick nor Cancel working.
   async function pick(camera) {
+    if (opening.current) return
+    opening.current = true
+    try {
+      await pickOne(camera)
+    } catch {
+      Alert.alert('That photo did not open', 'Try again, or choose another one.')
+    } finally {
+      opening.current = false
+    }
+  }
+
+  async function pickOne(camera) {
     const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync()
     if (!perm.granted) {
       Alert.alert(camera ? 'Camera is off' : 'Photos are off', `Allow ${camera ? 'the camera' : 'photos'} for this app in your phone's settings.`)
@@ -114,7 +129,7 @@ export function MemberPage({ form, set, errors }) {
       </View>
       {form.memberOn ? (
         <Field label="Member price per person (€)" error={errors.member} hint={Number.isNaN(everyone) ? null : everyone > 0 ? `Everyone else pays ${priceWords(everyone)}.` : 'It is free for everyone else.'}>
-          {(p) => <Input {...p} value={form.memberPrice} onChangeText={(memberPrice) => set({ ...form, memberPrice })} placeholder="0" keyboardType="decimal-pad" invalid={Boolean(errors.member)} />}
+          {(p) => <Input {...p} value={form.memberPrice} onChangeText={(memberPrice) => set({ ...form, memberPrice })} placeholder="What members pay" keyboardType="decimal-pad" invalid={Boolean(errors.member)} />}
         </Field>
       ) : null}
       <Text className="mt-4 text-[15px] text-un1t-subtle">Members are recognised by the email they book with.</Text>

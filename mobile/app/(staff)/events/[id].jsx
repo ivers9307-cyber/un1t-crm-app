@@ -171,7 +171,14 @@ export default function EventDetail() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
           {/* The header has the name. */}
-          <Tag tone="plum" className="mb-3">{eventKindLabel(event.kind)}</Tag>
+          <View className="mb-3 flex-row items-center gap-3">
+            <Tag tone="plum">{eventKindLabel(event.kind)}</Tag>
+            {own && !draft ? (
+              <Text className="flex-1 text-[15px] text-un1t-subtle">
+                {eventDateLabel(event.race_date)}{event.start_time ? ` at ${String(event.start_time).slice(0, 5)}` : ''}
+              </Text>
+            ) : null}
+          </View>
 
           {own ? (
             <EventSaleCard setup={own} today={today} pageUrl={pageUrl} locationId={own.location_id} onChanged={() => { load(); return loadSetup() }} />
