@@ -7,6 +7,7 @@ vi.mock('./app-url.js', () => ({ getAppUrl: () => 'https://crm.example.test' }))
 vi.mock('./log.js', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 import { recordStaffWelcomeEvent, sendStaffWelcome, welcomeEmail } from './staff-welcome.js'
 import { sendEmail } from './postmark.js'
+import { logError } from './log.js'
 
 const NOW = Date.parse('2027-03-01T09:00:00Z')
 const person = { id: 'p1', full_name: 'Robin <b>Vale</b>', email: 'robin@example.test', role: 'staff', employment_type: 'fte' }
@@ -47,8 +48,10 @@ describe('sendStaffWelcome', () => {
     expect(sendEmail.mock.calls[0][0].htmlBody).not.toContain('first day')
   })
   it('a refused send is recorded and never throws', async () => {
-    sendEmail.mockRejectedValueOnce(new Error('inactive recipient'))
+    sendEmail.mockRejectedValueOnce(Object.assign(new Error('inactive recipient: robin@example.test'), { errorCode: 406 }))
     expect(await send()).toEqual({ sent: false })
+    expect(JSON.stringify(logError.mock.calls)).toContain('406')
+    expect(JSON.stringify(logError.mock.calls)).not.toContain('@')
     expect(row().welcome_status).toBe('not_sent')
   })
 })

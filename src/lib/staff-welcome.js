@@ -108,7 +108,8 @@ export async function sendStaffWelcome({ db, person, link, start, replyTo, nowMs
     if (saveError) fail('sent, but that could not be recorded', saveError)
     return { sent: true }
   } catch (err) {
-    fail('welcome email not sent', err)
+    // Postmark's words can quote the address, so only its code is logged.
+    fail('welcome email not sent', `${err?.name || 'Error'} ${err?.errorCode ?? 'no code'}`)
     const { error } = await db.from('staff_setups').update({ welcome_status: 'not_sent' }).eq('profile_id', person.id)
     if (error) fail('the failed send could not be recorded', error)
     return { sent: false }

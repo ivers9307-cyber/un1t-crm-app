@@ -50,6 +50,19 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
   const before = person.email
   const changing = !!email && email !== String(before || '').toLowerCase()
   if (changing) {
+    // 🔴 The address IS the account: whoever holds it can sign in as them, with
+    // everything they may do anywhere. So the caller must be allowed to act on
+    // them at EVERY studio they have, and on nobody who administers an organisation.
+    if (!user.isMaster) {
+      const { data: grants, error: grantsError } = await db.from('profile_organizations').select('id').eq('profile_id', id).limit(1)
+      if (grantsError) {
+        logError('staff-welcome', 'organisation grants could not be read', { profileId: id, err: grantsError })
+        return fail(502, 'Could not check what else they can open, so nothing was changed. Try again.')
+      }
+      if (grants?.length || links.length !== person.profile_locations.length) {
+        return fail(403, 'They also have access you do not manage, so an administrator must change their email address.')
+      }
+    }
     const { data: login, error } = await db.auth.admin.getUserById(id)
     if (error || !login?.user) return fail(502, 'Could not check their sign-in, so nothing was changed. Try again.')
     if (login.user.last_sign_in_at) return fail(409, 'They have already signed in, so their email address cannot be changed here.')

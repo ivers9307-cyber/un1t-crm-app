@@ -30,6 +30,7 @@ beforeEach(() => {
     profiles: [p(NEW), p(OLD), p(AWAY), p(PEER, { role: 'owner' }), p(SHUT, { active: false })],
     profile_locations: [l(NEW, A), l(OLD, A), l(AWAY, B), l(PEER, A, 'owner'), l(SHUT, A)],
     staff_setups: [NEW, AWAY, PEER, SHUT].map((profile_id) => ({ profile_id, location_id: A })),
+    profile_organizations: [],
     profile_compensation: [{ profile_id: NEW, employment_start_date: '2027-03-08' }],
   } })
   h.db.auth = { admin: {
@@ -67,6 +68,17 @@ describe('POST /api/staff/[id]/welcome', () => {
     expect((await go(NEW, { email: 'taken@example.test' })).status).toBe(502)
     expect(h.db.auth.admin.updateUserById).not.toHaveBeenCalled()
     expect(sendStaffWelcome).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['they administer an organisation', () => h.db.tables.profile_organizations.push({ id: 'g1', profile_id: NEW, organization_id: 'o1', role: 'org_admin' })],
+    ['they also work at a studio the caller does not own', () => h.db.tables.profile_locations.push({ id: 'l-2', profile_id: NEW, location_id: B, role: 'staff', position: 'coach' })],
+  ])('never hands over a login that reaches further than the caller: %s', async (_n, widen) => {
+    widen()
+    expect((await go(NEW, { email: 'olive@example.test' })).status).toBe(403)
+    expect(h.db.auth.admin.updateUserById).not.toHaveBeenCalled()
+    expect(emailOf(NEW)).toBe('robin@example.test')
+    // Sending again to the address they already have is still fine.
+    expect((await go(NEW)).status).toBe(200)
   })
   it('an address somebody else uses changes nothing', async () => {
     h.db.auth.admin.updateUserById.mockResolvedValueOnce({ error: { message: 'A user with this email address has already been registered' } })
