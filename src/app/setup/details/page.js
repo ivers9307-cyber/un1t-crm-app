@@ -8,7 +8,7 @@ export default async function SetupDetailsPage() {
   return (
     <>
       <StepHead setup={setup} step="details" title="Check your details" />
-      <DetailsForm name={user.full_name || ''} canRename={setup.canRename} facts={setupFacts(user, setup)} nextHref={after(setup, 'details')} />
+      <DetailsForm name={user.full_name || ''} canRename={setup.canRename} facts={setupFacts(user, setup)} nextHref={after(setup, 'details')} hereBefore={setup.hereBefore} />
     </>
   )
 }

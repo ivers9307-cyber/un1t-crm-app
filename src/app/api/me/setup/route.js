@@ -22,6 +22,9 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
     // The app has screens of its own for these, so the web addresses stay here.
     steps: setup.steps.map(({ key, label, state, words }) => ({ key, label, state, words })),
     locked: setup.locked && !user.isMaster,
+    hereBefore: setup.hereBefore,
+    finishBy: setup.finishBy,
+    remind: setup.remind,
     start: setup.start,
     today: setup.today,
     photoState: setup.photoState,

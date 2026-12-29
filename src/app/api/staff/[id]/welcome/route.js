@@ -31,7 +31,7 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
     db.from('profiles')
       .select('id, full_name, email, role, active, employment_type, deleted_at, is_service_account, profile_locations(location_id, role, position)')
       .eq('id', id).maybeSingle(),
-    db.from('staff_setups').select('location_id').eq('profile_id', id).maybeSingle(),
+    db.from('staff_setups').select('location_id, here_before, started_at').eq('profile_id', id).maybeSingle(),
     db.from('profile_compensation').select('employment_start_date').eq('profile_id', id).maybeSingle(),
   ])
   if (personRes.error || setupRes.error || datesRes.error) {
@@ -83,7 +83,8 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
 
   const { sent } = await sendStaffWelcome({
     db, person: { ...person, email: changing ? email : before }, link,
-    start: datesRes.data?.employment_start_date || null, replyTo: user.email,
+    start: datesRes.data?.employment_start_date || null,
+    askedAt: setupRes.data.here_before ? setupRes.data.started_at : null, replyTo: user.email,
   })
   await logAuditEvent({
     category: 'business', action: changing ? 'profile.welcome_email_corrected' : 'profile.welcome_resent',

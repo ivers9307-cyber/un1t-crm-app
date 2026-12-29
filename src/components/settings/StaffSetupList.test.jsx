@@ -38,6 +38,23 @@ describe('StaffSetupList', () => {
     expect(await screen.findByText('Somebody else already uses that email address.')).toBeTruthy()
     expect(screen.getByLabelText('Email').value).toBe('j@example.test')
   })
+  it('asks the people chosen, after saying what it does', async () => {
+    fetch.mockResolvedValueOnce(answer({ success: true, data: { asked: 1, emailed: 1 } }))
+    render(<StaffSetupList rows={[]} notAsked={[{ profile_id: 'p2', full_name: 'Wren Oake', location_name: 'North' }, { profile_id: 'p3', full_name: 'Sol Marsh', location_name: 'North' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose who to ask' }))
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Sol Marsh/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Email 1 person' }))
+    expect(await screen.findByText('We emailed 1 person.')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledWith('/api/staff/ask-setup', expect.objectContaining({ body: '{"profile_ids":["p2"]}' }))
+  })
+  it('an admin says a contract is on paper', async () => {
+    fetch.mockResolvedValueOnce(answer({ success: true }))
+    render(<StaffSetupList rows={[{ ...bounced, can_say_paper: true }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'The contract of Juno Adair was signed on paper' }))
+    expect(await screen.findByText('We will not ask for a contract for Juno Adair.')).toBeTruthy()
+    expect(fetch.mock.calls[0][0]).toBe('/api/staff/p1/paper-contract')
+  })
   it('somebody finished has no buttons', () => {
     render(<StaffSetupList rows={[{ ...bounced, state: 'done', next: null, can_send: false, can_fix_email: false }]} />)
     expect(screen.queryAllByRole('button')).toHaveLength(0)

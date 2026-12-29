@@ -30,6 +30,8 @@ import { listInvoices } from '../../../lib/invoices-api'
 import { listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel } from '../../../lib/incentive-plans-api'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
 import { useStudioPin } from '../../../lib/studio-pin'
+import { useSetup } from '../../../lib/setup-context'
+import { SETUP_HOME, stepsLeft } from '../../../lib/setup'
 import { colors } from '../../../lib/colors'
 
 function MoreRow({ icon, label, badge, onPress, first }) {
@@ -64,6 +66,7 @@ export default function More() {
   // is then implicitly a master).
   const canImpersonate = profile?.role === 'master' || profile?.isMaster || !!impersonatingFrom
 
+  const { setup } = useSetup()
   const { paired, lock: studioLock } = useStudioPin()
   const { more } = resolveLayoutForUser(profile, activeLocation)
   const inMore = new Set(more)
@@ -215,6 +218,8 @@ export default function More() {
   if (inMore.has('issues') || canMobile(profile, 'issue_triage', activeLocation)) {
     tiles.push({ key: 'reports', icon: 'document-text-outline', label: 'Reports', badge: outstandingIssues > 0 ? String(outstandingIssues) : null, onPress: () => router.push('/issues/hub') })
   }
+  // ONBOARD.8 — their own setup, which is also where they change their photo.
+  if (setup) tiles.push({ key: 'setup', icon: 'person-circle-outline', label: 'Your setup', badge: stepsLeft(setup) > 0 ? `${stepsLeft(setup)} left` : null, onPress: () => router.push(SETUP_HOME) })
   if (inMore.has('contracts')) tiles.push({ key: 'contracts', icon: 'document-text-outline', label: 'Contracts', onPress: () => router.push('/contracts') })
   if (inMore.has('policies'))  tiles.push({ key: 'policies', icon: 'book-outline', label: 'Policies', badge: outstandingPolicies > 0 ? String(outstandingPolicies) : null, onPress: () => router.push('/policies') })
   if (canMobile(profile, 'approvals', activeLocation)) tiles.push({ key: 'approvals', icon: 'checkmark-done-outline', label: 'Approvals', badge: outstandingApprovals > 0 ? String(outstandingApprovals) : null, onPress: () => router.push('/approvals') })

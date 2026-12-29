@@ -62,8 +62,15 @@ export function stepPath(step, setup) {
   return `${SETUP_HOME}/${step.key}`
 }
 
-/** The step the reminder on the tabs names, or null. Never notifications or location: the tabs, and the location page, ask about those. */
-export const reminderStep = (setup) => (setup ? nextStep(appSteps(setup, null)) : null)
+/**
+ * The step the reminder on the tabs names, or null. Somebody who already worked
+ * here gets two weeks first (`remind`, the server's answer; ONBOARD.8).
+ * Never notifications or location: the tabs, and the location page, ask about those.
+ */
+export const reminderStep = (setup) => (setup && setup.remind !== false ? nextStep(appSteps(setup, null)) : null)
+
+/** How many things on the list are still theirs to do, for its row on More. */
+export const stepsLeft = (setup) => (setup ? appSteps(setup, null).filter((s) => s.state === 'todo').length : 0)
 
 /** This policy, when they still have to agree to it. */
 export const policyToAgree = (setup, slug) => setup?.policies.find((p) => p.slug === slug && !p.agreed_at) || null

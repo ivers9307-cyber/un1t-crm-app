@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
-import { isSetupLocked, loadMySetup, mySetup } from './my-setup.js'
+import { finishByDay, isSetupLocked, loadMySetup, mySetup } from './my-setup.js'
 import { agreementWords } from './policy-agreements.js'
 
 const TODAY = '2027-03-10'
@@ -44,6 +44,13 @@ describe('mySetup', () => {
     expect([undefined, 'waiting', 'again', 'ok'].map(at)).toEqual(['todo', 'wait', 'todo', 'done'])
     expect(make({ agreed }).locked).toBe(false)
   })
+  it('somebody who already worked here is never held back, nor asked about a contract nobody sent', () => {
+    const s = make({ setup: { here_before: true }, contracts: [] })
+    expect(s).toMatchObject({ locked: false, next: { key: 'details' } })
+    expect(step(s, 'contract')).toBeUndefined()
+    expect(step(s, 'photo').words).not.toMatch(/door/i)
+    expect(make({ agreed, setup: { here_before: true }, contracts: [{ status: 'issued' }] })).toMatchObject({ locked: false })
+  })
   it('nobody without a contract to come is shown a contract step', () => {
     expect(step(make({ person: { role: 'staff', employment_type: 'contractor' } }), 'contract')).toBeUndefined()
   })
@@ -78,6 +85,14 @@ describe('loading', () => {
     const s = await loadMySetup({ db, user, nowMs: NOW })
     expect(s).toMatchObject({ studio: 'North', position: 'coach', canRename: true, contractId: null, locked: true })
     expect(s.policies.map((p) => [p.slug, p.agreed_at])).toEqual([['handbook', null]])
+  })
+  it('somebody who already worked here is reminded from two weeks after they were asked', async () => {
+    Object.assign(db.tables.staff_setups[0], { here_before: true, started_at: '2027-02-24T10:00:00Z' })
+    expect(finishByDay('2027-02-24T10:00:00Z', 'Europe/Dublin')).toBe(TODAY)
+    expect(await loadMySetup({ db, user, nowMs: NOW })).toMatchObject({ hereBefore: true, finishBy: TODAY, remind: true, locked: false })
+    expect(await loadMySetup({ db, user, nowMs: NOW - 86_400_000 })).toMatchObject({ remind: false })
+    expect(await loadMySetup({ db, user, nowMs: NOW, onlyNew: true })).toBeNull()
+    expect(await isSetupLocked(db, user)).toBe(false)
   })
   it('somebody who was here before setup existed is never locked', async () => {
     db.tables.staff_setups = []

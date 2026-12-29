@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSteps, nextStep, policyToAgree, reminderStep, setupHolds, stepPath } from './setup'
+import { appSteps, nextStep, policyToAgree, reminderStep, setupHolds, stepPath, stepsLeft } from './setup'
 
 const step = (key, state = 'todo', words = 'w') => ({ key, label: key, state, words })
 const setup = (over = {}) => ({ locked: true, contractId: null, policies: [], steps: [step('details'), step('contract', 'wait'), step('photo'), step('app', 'done')], ...over })
@@ -47,6 +47,10 @@ describe('the list', () => {
     expect(reminderStep(setup()).key).toBe('details')
     expect(reminderStep(setup({ steps: [step('photo', 'wait'), step('app', 'todo')] }))).toBeNull()
     expect(reminderStep(null)).toBeNull()
+    // Two weeks first for somebody who already worked here; an older server says nothing.
+    expect(reminderStep(setup({ remind: false }))).toBeNull()
+    expect(reminderStep(setup({ remind: true })).key).toBe('details')
+    expect([stepsLeft(setup()), stepsLeft(null)]).toEqual([2, 0])
   })
   it('asks for agreement only to a policy still to agree to', () => {
     const s = setup({ policies: [{ slug: 'a', agreed_at: null }, { slug: 'b', agreed_at: '2026-12-29' }] })

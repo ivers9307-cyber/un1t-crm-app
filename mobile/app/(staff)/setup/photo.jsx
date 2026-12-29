@@ -64,7 +64,7 @@ export default function SetupPhoto() {
   const shown = picked?.uri || standing
   return (
     <ScrollView className="flex-1 bg-un1t-bg" contentContainerClassName="px-4 pb-16">
-      <Text className="text-row text-un1t-subtle">{LEAD[setup.photoState] || 'Your studio doors can be turned on once your manager has checked it. Your team sees it on the rota.'}</Text>
+      <Text className="text-row text-un1t-subtle">{LEAD[setup.photoState] || (setup.hereBefore ? 'Your team sees it on the rota. Your manager checks that it is clear.' : 'Your studio doors can be turned on once your manager has checked it. Your team sees it on the rota.')}</Text>
       {setup.photoState !== 'ok' ? (
         <View className="mt-3 gap-1">
           {RULES.map((rule) => <Text key={rule} className="text-row text-un1t-text">{`•  ${rule}`}</Text>)}

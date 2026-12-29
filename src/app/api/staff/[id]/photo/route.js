@@ -25,7 +25,7 @@ export const POST = withAuth({ permission: null, location: false, schema: Body }
   if (!uuidLike.safeParse(id).success) return fail(404, 'Not found')
   const [personRes, setupRes] = await Promise.all([
     db.from('profiles').select('id, full_name, email, role, active, deleted_at, is_service_account, profile_locations(location_id, role)').eq('id', id).maybeSingle(),
-    db.from('staff_setups').select('location_id').eq('profile_id', id).maybeSingle(),
+    db.from('staff_setups').select('location_id, here_before').eq('profile_id', id).maybeSingle(),
   ])
   if (personRes.error || setupRes.error) return fail(502, 'Could not read their details. Try again.')
   const person = personRes.data
@@ -46,6 +46,6 @@ export const POST = withAuth({ permission: null, location: false, schema: Body }
     target: { id, label: person.full_name, resource: `profiles/${id}` },
     locationId: link.location_id, request,
   })
-  const emailed = input.clear ? null : (await sendPhotoAgain({ person, locationId: link.location_id, replyTo: user.email })).sent
+  const emailed = input.clear ? null : (await sendPhotoAgain({ person, locationId: link.location_id, hereBefore: setupRes.data.here_before === true, replyTo: user.email })).sent
   return NextResponse.json({ success: true, data: { emailed } })
 })

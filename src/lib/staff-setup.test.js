@@ -4,7 +4,7 @@ import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 vi.mock('@/lib/staff-form-locations', () => ({ loadStaffFormLocations: vi.fn(async (db) => ({ locations: db.tables.locations.map((l) => ({ ...l, unifi_configured: false })), error: null })) }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
-import { loadStaffSetups, setupRow, setupsWaitingOnYou } from './staff-setup.js'
+import { loadNotAsked, loadStaffSetups, setupRow, setupsWaitingOnYou } from './staff-setup.js'
 
 const TODAY = '2027-03-10'
 const NOW = Date.parse('2027-03-10T10:00:00Z')
@@ -60,6 +60,18 @@ describe('setupRow', () => {
     expect(row({ ...over, policies: { total: 3, left: 1 } })).toMatchObject({ state: 'them', next: { key: 'policies', words: '2 of 3 agreed' } })
     expect(row({ ...over, policies: { total: 3, left: 0 } }).state).toBe('done')
   })
+  it('somebody who already worked here: their doors are not offered, and an admin can say the contract is on paper', () => {
+    const setup = { welcome_status: 'sent', photo_state: 'ok', here_before: true }
+    const r = row({ signedIn: true, setup, callerIsAdmin: true })
+    expect(r).toMatchObject({ state: 'you', next: { key: 'contract' }, can_say_paper: true, here_before: true })
+    expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'contract', 'details', 'photo'])
+    expect(row({ signedIn: true, setup }).can_say_paper).toBe(false)
+    const paper = row({ signedIn: true, setup: { ...setup, contract_on_paper: true, details_at: 'x' }, callerIsAdmin: true })
+    expect(paper).toMatchObject({ state: 'done', can_say_paper: false })
+    // One sent since is shown, whatever was said before.
+    expect(step(row({ setup: { ...setup, contract_on_paper: true }, contracts: [{ status: 'issued' }] }), 'contract').state).toBe('them')
+    expect(row({ signedIn: true, callerIsAdmin: true }).can_say_paper).toBe(false)
+  })
   it('a read that failed is never "not yet", and never lets the address change', () => {
     const r = row({ signedIn: null, hasPhone: null })
     expect(step(r, 'signin')).toMatchObject({ state: 'unknown' })
@@ -98,6 +110,13 @@ describe('loadStaffSetups', () => {
     const rows = await loadStaffSetups({ db, user: { id: 'boss', isMaster: true, role: 'master' }, nowMs: NOW })
     expect(rows.map((r) => r.profile_id).sort()).toEqual(['elsewhere', 'new', 'peer'])
     expect(rows.find((r) => r.profile_id === 'new').steps.find((s) => s.key === 'app').state).toBe('done')
+  })
+  it('people not asked yet: once each, the caller too, nobody who has left or is on the list', async () => {
+    db.tables.profiles.push({ ...db.tables.profiles[0], id: 'me', full_name: 'Person me', role: 'owner' })
+    db.tables.profile_locations.push({ ...db.tables.profile_locations[0], id: '8', profile_id: 'me', role: 'owner' })
+    const people = await loadNotAsked({ db, user: owner })
+    expect(people.map((p) => [p.profile_id, p.location_name])).toEqual([['me', 'a'], ['old', 'a']])
+    expect(await loadNotAsked({ db, user: { ...owner, rolesByLocation: { a: 'manager' } } })).toEqual([])
   })
   it('a manager who owns nothing gets nothing, and reads nothing', async () => {
     expect(await loadStaffSetups({ db, user: { ...owner, rolesByLocation: { a: 'manager' } }, nowMs: NOW })).toEqual([])

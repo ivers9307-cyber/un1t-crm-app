@@ -19,10 +19,11 @@ function Mark({ state }) {
 export default function SetupHome({ firstName, setup }) {
   const done = setup.steps.filter((s) => s.state === 'done').length
   const starts = setup.start && setup.start >= setup.today ? ` You start ${setup.start === setup.today ? 'today' : formatRecordDay(setup.start, null, DAY)}.` : ''
+  const finish = setup.next && setup.finishBy && setup.finishBy > setup.today ? ` Please finish by ${formatRecordDay(setup.finishBy, null, DAY)}.` : ''
   return (
     <>
       <h1 className="text-[28px] font-bold leading-tight text-un1t-text">{setup.next ? `Hi ${firstName}, finish your setup` : `That’s everything for now, ${firstName}`}</h1>
-      <p className="mt-2 text-base text-un1t-subtle">{done} of {setup.steps.length} done.{starts}</p>
+      <p className="mt-2 text-base text-un1t-subtle">{done} of {setup.steps.length} done.{starts}{finish}</p>
       <ul className="mt-5 divide-y divide-un1t-border rounded-xl border border-un1t-border px-4">
         {setup.steps.map((s) => (
           <li key={s.key}>
