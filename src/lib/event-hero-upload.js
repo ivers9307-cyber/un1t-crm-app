@@ -12,6 +12,8 @@
 // So nothing a phone sent is public before it is checked. An upload that is
 // never used changes nothing; the next one for the event sweeps it.
 
+import { logWarn } from '@/lib/log'
+
 export const HERO_UPLOAD_BUCKET = 'event-photo-uploads'
 export const HERO_MAX_BYTES = 10 * 1024 * 1024
 export const HERO_TYPES = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })
@@ -60,8 +62,11 @@ export async function readUploadedHero(db, eventId, path) {
 /** Best effort: a leftover upload is private and is swept by the next one. */
 export async function clearUploadedHeroes(db, eventId) {
   try {
-    const { data } = await db.storage.from(HERO_UPLOAD_BUCKET).list(eventId)
-    if (data?.length) await db.storage.from(HERO_UPLOAD_BUCKET).remove(data.map((f) => `${eventId}/${f.name}`))
+    const { data, error } = await db.storage.from(HERO_UPLOAD_BUCKET).list(eventId)
+    if (error) throw error
+    if (!data?.length) return
+    const { error: removeErr } = await db.storage.from(HERO_UPLOAD_BUCKET).remove(data.map((f) => `${eventId}/${f.name}`))
+    if (removeErr) throw removeErr
   } catch (err) {
     logWarn('event-hero', 'upload sweep failed', { err, eventId })
   }

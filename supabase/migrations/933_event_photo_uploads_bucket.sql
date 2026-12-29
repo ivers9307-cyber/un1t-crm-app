@@ -2,8 +2,8 @@
 --
 -- A photo from a phone goes straight to Storage. It must not land in the public
 -- 'branding' bucket before anyone has looked at it, so it lands here: private,
--- photos only, 10 MB at most. POST /api/events/[id]/hero/finish checks the
--- bytes, writes the event's photo to 'branding' and removes the upload
+-- photos only, 10 MB at most. POST /api/events/[id]/hero with { path } checks
+-- the bytes, writes the event's photo to 'branding' and removes the upload
 -- (src/lib/event-hero-upload.js).
 --
 -- No storage.objects policy admits this bucket, so no client session can read

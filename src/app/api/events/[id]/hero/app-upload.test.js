@@ -9,6 +9,7 @@ vi.mock('@/lib/auth', async (importOriginal) => ({ ...(await importOriginal()), 
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 
 const { getCurrentUser } = await import('@/lib/auth')
+const { logWarn } = await import('@/lib/log')
 const { POST: SIGN } = await import('./upload-sign/route.js')
 const { POST: FINISH } = await import('./route.js')
 
@@ -106,6 +107,11 @@ describe('using the upload', () => {
       expect((await finish(p)).status, p).toBe(400)
     }
     expect(store.download).not.toHaveBeenCalled()
+  })
+  it('a sweep that fails is logged and never costs the photo', async () => {
+    store.remove.mockResolvedValue({ error: { message: 'down' } })
+    expect((await finish()).status).toBe(200)
+    expect(logWarn).toHaveBeenCalledOnce()
   })
   it('says so when the upload never arrived', async () => {
     delete files[SLOT]
