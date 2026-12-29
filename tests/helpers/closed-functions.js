@@ -207,6 +207,14 @@ export const CLOSED_FUNCTIONS = [
     why: 'HIREFEE.1: BEFORE DELETE trigger function refusing the delete of a venue hire fee row that records money; a trigger fires without EXECUTE' },
   { fn: 'public.trial_page_step_counts', args: '(uuid, uuid, timestamptz, timestamptz, integer)', closedBy: 928,
     why: 'TRIALPANEL.1: counts the trial page steps and sales of whatever studio it is handed, for the Ads page and its route on the service role (src/lib/ads/trial-steps.js), which judge the studio first; never called by a client' },
+  { fn: 'public.archive_staff_at_studio', args: '(uuid, uuid, uuid, timestamptz, boolean)', closedBy: 934,
+    why: 'STAFFARCH.1: takes a person off a studio and its coming shifts on the service role; the archive route judges the caller first' },
+  { fn: 'public.restore_staff_at_studio', args: '(uuid, uuid, uuid)', closedBy: 934,
+    why: 'STAFFARCH.1: gives a person their studio access back on the service role; the restore route judges the caller first' },
+  { fn: 'private.clear_archive_on_link', args: '()', closedBy: 934,
+    why: 'STAFFARCH.1: trigger function that clears a studio archive row when the person is given the studio again; never called directly' },
+  { fn: 'private.clear_archive_of_tombstone', args: '()', closedBy: 934,
+    why: 'STAFFARCH.1: trigger function that clears a permanently deleted person from the studio archive; never called directly' },
 ]
 
 /** The client roles a closed function is closed to. */

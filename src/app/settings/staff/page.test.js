@@ -33,6 +33,7 @@ vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 
 import StaffIndexPage from './page.js'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
+import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 
@@ -91,13 +92,13 @@ const user = ({ isMaster = false, locations = [{ id: LOC_MINE }], orgAdmin = fal
 })
 
 // The page returns a server-rendered tree; pull the list's props out of it.
-function listProps(tree) {
+function listProps(tree, type = StaffSearchableList) {
   const stack = [tree]
   while (stack.length) {
     const node = stack.pop()
     if (!node || typeof node !== 'object') continue
     if (Array.isArray(node)) { stack.push(...node); continue }
-    if (node.type === StaffSearchableList) return node.props
+    if (node.type === type) return node.props
     if (node.props?.children) stack.push(node.props.children)
   }
   return null
@@ -221,6 +222,35 @@ describe('/settings/staff — Device column is organisation-admin only (C141)', 
     getCurrentUser.mockResolvedValue(user({ isMaster: true }))
     const props = listProps(await StaffIndexPage())
     expect(props.showDevices).toBe(true)
+  })
+})
+
+// STAFFARCH.1 — leavers are on their own tab, for owners and managers only.
+describe('/settings/staff — Archived tab', () => {
+  const archivedPage = () => StaffIndexPage({ searchParams: Promise.resolve({ tab: 'archived' }) })
+  const has = (tree) => listProps(tree, ArchivedStaffList) !== null
+  let db
+  beforeEach(() => { vi.clearAllMocks(); db = makeDb(); createServerClient.mockReturnValue(db) })
+
+  it('reads the archive at the studios the caller runs, and no roster', async () => {
+    getCurrentUser.mockResolvedValue(user({}))
+    expect(has(await archivedPage())).toBe(true)
+    const q = db.calls.find(c => c.table === 'staff_studio_archive')
+    expect([q.inCol, q.inVals]).toEqual(['location_id', [LOC_MINE]])
+    expect(db.calls.find(c => c.table === 'profile_locations')).toBeUndefined()
+  })
+
+  it('a settings holder who runs no studio gets the active list and no archive read', async () => {
+    getCurrentUser.mockResolvedValue({ ...user({}), role: 'head_coach', rolesByLocation: { [LOC_MINE]: 'head_coach' }, permissions: { settings: true } })
+    const tree = await archivedPage().catch(() => null)
+    expect(db.calls.find(c => c.table === 'staff_studio_archive')).toBeUndefined()
+    if (tree) expect(has(tree)).toBe(false)
+  })
+
+  it('an archive that cannot be read is never drawn as empty', async () => {
+    createServerClient.mockReturnValue(makeDb({ failing: 'staff_studio_archive' }))
+    getCurrentUser.mockResolvedValue(user({}))
+    expect(has(await archivedPage())).toBe(false)
   })
 })
 

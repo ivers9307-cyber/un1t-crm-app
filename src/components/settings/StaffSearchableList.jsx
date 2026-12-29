@@ -8,18 +8,23 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Search, X } from 'lucide-react'
 import { Tag } from '@/components/ui'
 import { chipClasses, INPUT, TEXT_LINK } from '../field-classes'
 import RecordTable from '../requests/RecordTable'
+import NoteStrip from '../NoteStrip'
+import ArchiveStaffDialog from './ArchiveStaffDialog'
 import LocationPermissionTag from './LocationPermissionTag'
+import StudioFilter from './StudioFilter'
 
-const ROLE_LABELS = {
+export const ROLE_LABELS = {
   master: 'Master',
   owner: 'Owner',
   manager: 'Manager',
   head_coach: 'Head Coach',
   staff: 'Staff',
+  reception: 'Reception',
 }
 
 // Short relative age for the Device cell — "today" / "6d" / "3mo".
@@ -44,16 +49,22 @@ function fmtAge(iso) {
 // showDevices — C141 ORGROLE.2: the Device column and its "Needs update"
 // filter are the staff device fleet, organisation admins only (the page
 // decides, and reads no device row for anyone else).
-export default function StaffSearchableList({ staff, user: _user, canEditFns, showDevices = false, verdictsById = {}, permissionsById = {}, targetVersion = null }) {
+//
+// STAFFARCH.1 — `staff` is the people who still work here; leavers are on the
+// Archived tab. archivableById: the studios the caller may archive each from.
+export default function StaffSearchableList({ staff, user: _user, canEditFns, showDevices = false, verdictsById = {}, permissionsById = {}, targetVersion = null, studios = [], archivableById = {} }) {
+  const router = useRouter()
+  const [studioId, setStudioId] = useState('')
+  const [archiving, setArchiving] = useState(null)
+  const [done, setDone] = useState(null)
   const [query, setQuery] = useState('')
-  // 'all' | 'active' | 'inactive' | 'needs_update'
+  // 'all' | 'needs_update'
   const [statusFilter, setStatusFilter] = useState('all')
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return staff.filter(s => {
-      if (statusFilter === 'active' && !s.active) return false
-      if (statusFilter === 'inactive' && s.active) return false
+      if (studioId && !(s.profile_locations || []).some(pl => pl.location_id === studioId)) return false
       if (statusFilter === 'needs_update') {
         const kind = verdictsById[s.id]?.kind
         if (kind !== 'outdated' && kind !== 'no_device') return false
@@ -72,7 +83,7 @@ export default function StaffSearchableList({ staff, user: _user, canEditFns, sh
         || locationsLabel.includes(q)
       )
     })
-  }, [staff, query, statusFilter, verdictsById])
+  }, [staff, query, statusFilter, studioId, verdictsById])
 
   const studioNames = (s) => (s.profile_locations || []).map(pl => pl.locations?.name).filter(Boolean).join(', ')
   const columns = [
@@ -92,21 +103,30 @@ export default function StaffSearchableList({ staff, user: _user, canEditFns, sh
       header: <span title={targetVersion ? `Latest reported version: ${targetVersion}` : undefined}>Device</span>,
       render: (s) => <DeviceCell verdict={verdictsById[s.id]} permission={permissionsById[s.id]} />,
     },
-    { key: 'status', header: 'Status', render: (s) => <Tag tone={s.active ? 'mint' : 'neutral'}>{s.active ? 'Active' : 'Inactive'}</Tag> },
     {
-      key: 'edit', header: <span className="sr-only">Edit</span>, bare: true, align: 'right',
-      render: (s) => (canEditFns[s.id] ? (
-        <Link href={`/settings/staff/${s.id}`} aria-label={`Edit ${s.full_name}`} className={`inline-flex min-h-[44px] items-center md:min-h-[32px] ${TEXT_LINK}`}>
-          Edit
-        </Link>
-      ) : (
-        <span className="text-sm text-un1t-subtle" title="Master only. Owners can't edit themselves or other owners">Locked</span>
-      )),
+      key: 'edit', header: <span className="sr-only">Actions</span>, bare: true, align: 'right',
+      render: (s) => (
+        <span className="inline-flex items-center gap-4">
+          {archivableById[s.id]?.length > 0 && (
+            <button type="button" onClick={() => setArchiving(s)} aria-label={`Archive ${s.full_name}`} className={`inline-flex min-h-[44px] items-center md:min-h-[32px] ${TEXT_LINK}`}>
+              Archive
+            </button>
+          )}
+          {canEditFns[s.id] ? (
+            <Link href={`/settings/staff/${s.id}`} aria-label={`Edit ${s.full_name}`} className={`inline-flex min-h-[44px] items-center md:min-h-[32px] ${TEXT_LINK}`}>
+              Edit
+            </Link>
+          ) : (
+            <span className="text-sm text-un1t-subtle" title="Master only. Owners can't edit themselves or other owners">Locked</span>
+          )}
+        </span>
+      ),
     },
   ].filter(Boolean)
 
   return (
     <div className="space-y-4">
+      {done && <NoteStrip tone="apricot" onDismiss={() => setDone(null)}>{done}</NoteStrip>}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-0 flex-[1_1_260px]">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-un1t-subtle" aria-hidden="true" />
@@ -130,24 +150,17 @@ export default function StaffSearchableList({ staff, user: _user, canEditFns, sh
             </button>
           )}
         </div>
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-          {[
-            { key: 'all', label: 'All' },
-            { key: 'active', label: 'Active' },
-            { key: 'inactive', label: 'Inactive' },
-            ...(showDevices ? [{ key: 'needs_update', label: 'Needs update' }] : []),
-          ].map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={statusFilter === key}
-              onClick={() => setStatusFilter(key)}
-              className={chipClasses(statusFilter === key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <StudioFilter studios={studios} value={studioId} onChange={setStudioId} />
+        {showDevices && (
+          <button
+            type="button"
+            aria-pressed={statusFilter === 'needs_update'}
+            onClick={() => setStatusFilter(f => (f === 'needs_update' ? 'all' : 'needs_update'))}
+            className={chipClasses(statusFilter === 'needs_update')}
+          >
+            Needs update
+          </button>
+        )}
         <p aria-live="polite" className="text-sm text-un1t-subtle">
           {filtered.length} of {staff.length}
         </p>
@@ -159,6 +172,15 @@ export default function StaffSearchableList({ staff, user: _user, canEditFns, sh
         </p>
       ) : (
         <RecordTable columns={columns} rows={filtered} rowKey={(s) => s.id} />
+      )}
+      {archiving && (
+        <ArchiveStaffDialog
+          person={archiving}
+          studios={archivableById[archiving.id]}
+          startAt={studioId}
+          onClose={() => setArchiving(null)}
+          onDone={(message) => { setArchiving(null); setDone(message); router.refresh() }}
+        />
       )}
     </div>
   )

@@ -5,6 +5,7 @@
 // the previously-inline behavior exactly; the characterization tests
 // pin it.
 
+import { closeDoorsAfterLeaving, doorsStillOnFrom, recordStudioDeparture } from '@/lib/staff-archive'
 import { OWNER_ASSIGNABLE_ROLES, MASTER_ASSIGNABLE_ROLES } from '@/lib/schemas'
 import { diffPermissionsBlob, hydratePermissions, mergeTemplates } from '@shared/permissions'
 import { splitCompFromProfilePatch, upsertCompensationForProfile, getCompensationForProfile } from '@/lib/profile-compensation'
@@ -284,7 +285,7 @@ export async function applyStaffProfileWrite({ db, id, body, actorId, extraPatch
  * written: on the first failure it answers `{ status: 502, error }` and the
  * caller must return it having written NOTHING — better than silently leaving
  * an ex-employee with working doors. Null means every revoke went through. */
-export async function revokeDoorAccessForDeactivation({ db, links }) {
+export async function revokeDoorAccessForDeactivation({ db, links, outcome = 'Profile not deactivated.' }) {
   for (const link of links || []) {
     if (!link.unifi_door_access || !link.unifi_user_id || !link.locations) continue
     // INTEG-A2 dual-read: registry row first, legacy settings.unifi otherwise.
@@ -296,7 +297,7 @@ export async function revokeDoorAccessForDeactivation({ db, links }) {
       const msg = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
       return {
         status: 502,
-        error: `Could not revoke UniFi door access at ${link.locations.name} — ${msg}. Profile not deactivated.`,
+        error: `Could not revoke UniFi door access at ${link.locations.name} — ${msg}. ${outcome}`,
       }
     }
   }
@@ -323,24 +324,31 @@ export async function clearLocationDoorFlags({ db, id }) {
  * rolling back the DB writes — they're independent per-location). Pure
  * mirror of the route's two inline loops. Uses applyDoorAccessChange +
  * buildAssignmentRow (same module) and the @/lib/unifi-access helpers. */
-export async function syncStaffAssignments({ db, id, targetBefore, desired, desiredIds, existingByLocation }) {
+export async function syncStaffAssignments({ db, id, targetBefore, desired, desiredIds, existingByLocation, actorId = null }) {
   const unifiErrors = []
 
   // 1. Revoke + delete rows that are no longer in the desired set.
   for (const link of (targetBefore.profile_locations || [])) {
     if (desiredIds.has(link.location_id)) continue
+    let doorsOff = !link.unifi_door_access
+    let doorsError = null
     if (link.unifi_door_access && link.unifi_user_id && link.locations) {
       // INTEG-A2 dual-read: registry row first, legacy settings.unifi otherwise.
       const cfg = await getUnifiConfig(db, link.locations)
       if (cfg.configured) {
         try {
           await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
+          doorsOff = true
         } catch (e) {
-          const msg = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
-          unifiErrors.push(`${link.locations.name}: ${msg}`)
+          // Their access goes all the same. The archived link keeps the UniFi
+          // user, so the Archived tab can show it and try again.
+          doorsError = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
         }
       }
     }
+    // STAFFARCH.1 — they stay on the Archived tab of the studio they left.
+    const recorded = await recordStudioDeparture({ db, link: { ...link, profile_id: id, unifi_door_access: !doorsOff }, actorId })
+    if (doorsError) unifiErrors.push(`${link.locations.name}: they no longer have access, but their doors may still be on. Turn them off ${recorded ? 'from the Archived tab' : 'in UniFi'}. (${doorsError})`)
     await db.from('profile_locations')
       .delete()
       .eq('profile_id', id)
@@ -418,7 +426,23 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         .eq('profile_id', id)
         .eq('location_id', a.location_id)
     } else {
-      await db.from('profile_locations').insert(row)
+      // STAFFARCH.1 — back at a studio whose doors never went off. The new row
+      // clears that record, so it must carry the door, or not be added at all.
+      let stillOn
+      try {
+        stillOn = await doorsStillOnFrom(db, id, a.location_id)
+        // Linked to a different UniFi user now: a row holds one, so the old one goes first.
+        if (stillOn && a.unifi_user_id && a.unifi_user_id !== stillOn.unifi_user_id) {
+          const { open } = await closeDoorsAfterLeaving({ db, id, locationId: a.location_id })
+          if (open) throw new Error('They were not added back to a studio, because the door access they had there before could not be turned off. Save again to retry.')
+          stillOn = null
+        }
+      } catch (e) {
+        unifiErrors.push(e.message)
+        continue
+      }
+      if (stillOn && !wantsDoor) unifiErrors.push('Their doors were never turned off when they left, so they are shown as on. Turn them off and save.')
+      await db.from('profile_locations').insert({ ...row, ...stillOn })
     }
   }
 

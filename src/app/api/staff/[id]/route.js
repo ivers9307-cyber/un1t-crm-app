@@ -331,7 +331,7 @@ export async function PUT(request, props) {
     const desiredIds = new Set(desired.map(a => a.location_id))
 
     const syncResult = await syncStaffAssignments({
-      db, id, targetBefore, desired, desiredIds, existingByLocation,
+      db, id, targetBefore, desired, desiredIds, existingByLocation, actorId: user.id,
     })
     unifiErrors = syncResult.unifiErrors
   }

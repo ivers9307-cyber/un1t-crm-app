@@ -28,6 +28,7 @@ import {
   canRemoveSelfFromLastOwnerLocation,
 } from '@/lib/assignment-changes'
 import { isTombstone } from '@/lib/staff-tombstone'
+import { closeDoorsAfterLeaving, doorsMayBeOn, doorsStillOnFrom, NOT_RECORDED, recordStudioDeparture } from '@/lib/staff-archive'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -66,6 +67,7 @@ export async function POST(request) {
 
   const db = createServerClient()
   const results = []
+  const left = []
 
   // STAFFDELETE.1 — a permanently deleted staff member keeps a profiles row (a
   // tombstone) and must never be given a studio role again. One read for the
@@ -106,6 +108,7 @@ export async function POST(request) {
               profile_id: pair.profile_id,
               location_id: pair.location_id,
               role: body.role,
+              ...await doorsStillOnFrom(db, pair.profile_id, pair.location_id),
             })
             .select()
             .single()
@@ -180,6 +183,12 @@ export async function POST(request) {
         }
       }
 
+      // STAFFARCH.1 — they stay on the Archived tab of the studio they left.
+      const recorded = await recordStudioDeparture({ db, link: existing, actorId: user.id })
+      if (!recorded && doorsMayBeOn(existing)) {
+        results.push({ pair: pairKey, outcome: 'failed', reason: NOT_RECORDED })
+        continue
+      }
       const { error: delErr } = await db
         .from('profile_locations')
         .delete()
@@ -197,11 +206,21 @@ export async function POST(request) {
         before: existing,
         after: null,
       })
-      results.push({ pair: pairKey, outcome: 'deleted' })
+      const result = { pair: pairKey, outcome: 'deleted' }
+      results.push(result)
+      left.push({ pair, result })
     } catch (e) {
       results.push({ pair: pairKey, outcome: 'failed', reason: e?.message || 'exception' })
     }
   }
+
+  // Doors last and together: one that does not answer must not keep the next
+  // person's access on while it times out.
+  await Promise.all(left.map(async ({ pair, result }) => {
+    const { open } = await closeDoorsAfterLeaving({ db, id: pair.profile_id, locationId: pair.location_id })
+    if (open) result.doors_open = true
+  }))
+  const open = left.filter((l) => l.result.doors_open).length
 
   // Summary counts to make UI feedback easy.
   const summary = results.reduce((acc, r) => {
@@ -209,5 +228,8 @@ export async function POST(request) {
     return acc
   }, {})
 
-  return NextResponse.json({ success: true, results, summary })
+  return NextResponse.json({
+    success: true, results, summary,
+    ...(open > 0 ? { warning: `The door system did not answer for ${open} of the ${left.length} removed, so their doors may still be on. Try again from the Archived tab in Team members.` } : {}),
+  })
 }
