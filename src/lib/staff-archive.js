@@ -194,7 +194,7 @@ export function archiveErrorAnswer(message) {
  */
 export async function loadStaffAtStudio(db, id, locationId) {
   const [profileRes, linkRes, archiveRes] = await Promise.all([
-    db.from('profiles').select('id, full_name, role, active, deleted_at, is_service_account').eq('id', id).maybeSingle(),
+    db.from('profiles').select('id, full_name, email, role, active, employment_type, deleted_at, is_service_account').eq('id', id).maybeSingle(),
     db.from('profile_locations').select('*, locations(*)').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
     db.from('staff_studio_archive').select('role').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
   ])

@@ -99,6 +99,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'shift-reminders',
   'shift-time-changes',
   'sonos-reconcile',
+  'staff-leaving',
   'staff-payment-link-sweep',
   'stale-job-watchdog',
   'stripe-connect-apple-pay-domains',

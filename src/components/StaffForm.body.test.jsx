@@ -314,6 +314,14 @@ describe('StaffForm: one change sends one change', () => {
     expect((await save()).body).toEqual(want)
   })
 
+  it('says what a job gives before saving, and why doors should wait, without locking the switch', async () => {
+    draw({ staff: person({ assignments: [at(A, 'staff', { position: 'coach' }), at(B, 'staff', { is_default: false, position: 'coach' })] }), doorReasons: { [A]: ['They have no signed contract.'] } })
+    expect(screen.getByText('Main and physio, once you turn them on')).toBeTruthy()
+    expect(screen.getByText('No doors connected')).toBeTruthy()
+    expect(screen.getByText('Not ready yet: They have no signed contract.')).toBeTruthy()
+    expect(toggleFor('Door access', 0).disabled).toBe(false)
+  })
+
   it('a studio without door hardware cannot be given door access', () => {
     draw({ staff: base() })
     expect(toggleFor('Door access', 1).disabled).toBe(true)
