@@ -14,11 +14,13 @@ import {
 } from 'react-native'
 import Markdown from 'react-native-markdown-display'
 import { Ionicons } from '@expo/vector-icons'
-import { useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Text, TextInput } from '../../../components/ui/Text'
 import { Button, Notice } from '../../../components/ui'
 import { colors } from '../../../lib/colors'
 import { useAuth } from '../../../lib/auth-context'
+import { useSetup } from '../../../lib/setup-context'
+import { SETUP_HOME } from '../../../lib/setup'
 import { useLocationZone } from '../../../lib/use-studio-zone'
 import { studioDateTimeLabel } from '../../../lib/studio-zone'
 import { useBrand } from '../../../lib/use-brand'
@@ -72,6 +74,9 @@ const STATUS_LABEL = {
 export default function ContractDetail() {
   const { id } = useLocalSearchParams()
   const { profile } = useAuth()
+  const router = useRouter()
+  // ONBOARD.6 — a new person opens this from their setup, and goes back to it.
+  const { setup, reload: reloadSetup } = useSetup()
   const [contract, setContract] = useState(null)
   // W1.S5 — the issuing studio's brand: the contract's OWN location, not the
   // staffer's active one (a contract from another studio names that studio).
@@ -120,7 +125,7 @@ export default function ContractDetail() {
       return
     }
     // Refresh — page now shows signed state.
-    await load()
+    await Promise.all([load(), reloadSetup()])
   }
 
   async function handleDecline() {
@@ -136,7 +141,7 @@ export default function ContractDetail() {
       return
     }
     setShowDecline(false)
-    await load()
+    await Promise.all([load(), reloadSetup()])
   }
 
   if (loading) {
@@ -176,6 +181,7 @@ export default function ContractDetail() {
         >
           {statusDetail}
         </Notice>
+        {setup && !pending ? <Button size="lg" className="mb-4" label="Back to your setup" onPress={() => router.dismissTo(SETUP_HOME)} /> : null}
 
         {/* Body — frozen at issue time. Rendered as real markdown
             (headings, lists, emphasis, rules) in its own

@@ -24,7 +24,10 @@ import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
 import Button from './ui/Button'
 import * as Location from 'expo-location'
+import { usePathname } from 'expo-router'
 import { useAuth } from '../lib/auth-context'
+import { useSetup } from '../lib/setup-context'
+import { locationWaitsForSetup } from '../lib/setup'
 import { api } from '../lib/api'
 import { syncGeofences } from '../lib/geofence'
 import { resolveGeofencePermission } from '../lib/geofence-permission'
@@ -39,6 +42,8 @@ import { colors } from '../lib/colors'
 export default function LocationGate() {
   const { session, impersonatingFrom } = useAuth()
   const insets = useSafeAreaInsets()
+  const pathname = usePathname()
+  const { setup, loading: setupLoading } = useSetup()
   // null = unknown (render nothing — never block on a fetch failure);
   // {required, gate_copy} once the config has loaded.
   const [config, setConfig] = useState(null)
@@ -166,6 +171,8 @@ export default function LocationGate() {
 
   if (!session) return null
   if (isKiosk) return null
+  // ONBOARD.6 — a new person's setup comes first; this is their last step.
+  if (locationWaitsForSetup({ setup, loading: setupLoading, pathname })) return null
   const blocked = config?.required === true && granted === false
   if (!blocked) return null
 

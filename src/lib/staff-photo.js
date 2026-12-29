@@ -12,6 +12,8 @@ import { logError, logWarn } from '@/lib/log'
 export const STAFF_PHOTO_BUCKET = 'staff-photos'
 /** What the browser may send. It shrinks the picture first (photo-shrink.js), so this is generous. */
 export const PHOTO_MAX_BYTES = 4 * 1024 * 1024
+/** The app's own uploads wait in the private bucket of event-hero-upload.js, in a folder no event id can name. */
+export const phoneFolder = (profileId) => `staff-${profileId}`
 const SIDE = 512
 const MAX_PIXELS = 50_000_000
 

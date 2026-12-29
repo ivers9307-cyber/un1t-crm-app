@@ -11,6 +11,9 @@
 //                        own upload
 // So nothing a phone sent is public before it is checked. An upload that is
 // never used changes nothing; the next one for the event sweeps it.
+//
+// A staff member's own photo waits here too (ONBOARD.6): the same three steps,
+// with `staff-<profile id>` in place of the event id (staff-photo.js).
 
 import { z } from 'zod'
 import { logError, logWarn } from '@/lib/log'
@@ -72,7 +75,7 @@ const refuse = (error) => ({ ok: false, error })
  * @returns {Promise<{ ok: true, bytes: Buffer, type: string } | { ok: false, error: string }>}
  */
 export async function readUploadedHero(db, eventId, path) {
-  if (!isHeroSlotPath(path, eventId)) return refuse('That is not an upload for this event.')
+  if (!isHeroSlotPath(path, eventId)) return refuse('That photo was not uploaded here. Add it again.')
   const { data: blob, error } = await db.storage.from(HERO_UPLOAD_BUCKET).download(path)
   if (error || !blob) return refuse('The photo did not finish uploading. Add it again.')
   const bytes = Buffer.from(await blob.arrayBuffer())

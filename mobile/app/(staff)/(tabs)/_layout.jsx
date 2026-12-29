@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { View, AppState, Platform, useWindowDimensions } from 'react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../../lib/auth-context'
+import { useSetup } from '../../../lib/setup-context'
 import { canMobile, canDashboard, CROSS_PLATFORM_DASHBOARD_KEYS } from '../../../lib/permissions'
 import { registerForPushNotifications } from '../../../lib/push-register'
 import { resolveLayoutForUser } from '../../../lib/mobile-layout'
@@ -51,6 +52,10 @@ export default function TabsLayout() {
   const { width } = useWindowDimensions()
   const { session, profile, activeLocation, loading } = useAuth()
   const pushRegistered = useRef(false)
+  // ONBOARD.6 — a new person is asked about notifications by their setup, with
+  // the reason beside the question, not by the tabs behind it.
+  const { setup, loading: setupLoading } = useSetup()
+  const settingUp = setupLoading || setup?.locked === true
   // Messages tab badge. Same endpoint as the web sidebar badge
   // (SIDEBAR-BADGES.2): conversations needing a human (needs-reply or agent
   // handoff) across WhatsApp + Instagram at the active location. Email left
@@ -92,7 +97,7 @@ export default function TabsLayout() {
 
   useEffect(() => {
     if (
-      profile &&
+      profile && !settingUp &&
       canMobile(profile, 'push_notifications', activeLocation) &&
       !pushRegistered.current
     ) {
@@ -101,7 +106,7 @@ export default function TabsLayout() {
         // Best-effort — never block the UI on push registration.
       })
     }
-  }, [profile, activeLocation])
+  }, [profile, activeLocation, settingUp])
 
   useEffect(() => {
     if (!profile || !activeLocation) return

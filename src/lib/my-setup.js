@@ -1,4 +1,5 @@
-// ONBOARD.5 — a new person's own setup, at /setup in a browser. Progress is
+// ONBOARD.5 — a new person's own setup, at /setup in a browser and, through
+// GET /api/me/setup, in the staff app (ONBOARD.6). Progress is
 // read from where each thing already lives; staff_setups keeps only what has no
 // other home. mySetup() is pure; the loader reads with the service role and
 // only ever about the signed-in person.
@@ -7,6 +8,8 @@ import { loadActiveLinks, loadStartLeaveFacts, needsContract } from '@/lib/staff
 import { loadLiveContracts } from '@/lib/contract-queue'
 import { loadAgreements, loadCurrentPolicies } from '@/lib/policy-agreements'
 import { policyOrgIdFor } from '@/lib/policies'
+import { jobTitleOf } from '@/lib/job-positions'
+import { formatRecordDay } from '@/lib/record-time'
 import { logError } from '@/lib/log'
 
 export const SETUP_PATH = '/setup'
@@ -95,6 +98,19 @@ export async function loadMySetup({ db, user, nowMs = Date.now() }) {
     contractId: theirs.find((c) => c.status !== 'draft')?.id || null,
     policies: list.map((p) => ({ ...p, agreed_at: agreed.get(p.version_id) || null })),
   }
+}
+
+const KIND = { fte: 'Employee', contractor: 'Contractor', casual: 'Casual' }
+
+/** What the studio entered about them, to check: [label, words][]. */
+export function setupFacts(user, setup) {
+  return [
+    ['Email', user.email],
+    ['Job', jobTitleOf(setup.position)],
+    ['Studio', setup.studio],
+    ['Working as', KIND[setup.employmentType]],
+    ['Start date', setup.start && formatRecordDay(setup.start, null, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })],
+  ].filter(([, words]) => words)
 }
 
 /** Must the rest of the CRM wait for this person's setup? A failed read never locks anyone out. */

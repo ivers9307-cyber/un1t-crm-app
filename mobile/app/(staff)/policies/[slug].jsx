@@ -17,6 +17,9 @@ import { useLocalSearchParams, useFocusEffect, Stack, useRouter } from 'expo-rou
 import { Button, Notice } from '../../../components/ui'
 import { listPolicies, startPolicyView, endPolicyView } from '../../../lib/policies-api'
 import { dateOnlyLabel } from '../../../lib/studio-zone'
+import { useSetup } from '../../../lib/setup-context'
+import { agreeToPolicy } from '../../../lib/setup-api'
+import { policyToAgree } from '../../../lib/setup'
 import { colors } from '../../../lib/colors'
 
 // TZ.14 — effective_date is a Postgres `date`, not an instant: formatted in
@@ -51,9 +54,39 @@ function splitBodyIntoSections(body) {
   return sections
 }
 
+// ONBOARD.6 — a new person agrees at the end of what they have just read. The
+// words are the server's, which stores them with the agreement.
+function AgreeBlock({ slug, versionId, words, onChanged }) {
+  const router = useRouter()
+  const { reload } = useSetup()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  async function agree() {
+    setBusy(true); setError(null)
+    const res = await agreeToPolicy(slug, versionId)
+    if (!res.success) {
+      setError(res.status === 409 ? 'This policy has just changed. Read the new version above, then try again.' : res.error || 'That was not saved. Try again.')
+      if (res.status === 409) { onChanged(); reload() }
+      setBusy(false)
+      return
+    }
+    await reload()
+    router.dismissTo('/setup/policies')
+  }
+  return (
+    <View className="mt-6 border-t border-un1t-border pt-5">
+      <Text className="text-row font-medium text-un1t-text">{words.statement}</Text>
+      {error ? <Notice tone="rose" className="mt-3">{error}</Notice> : null}
+      <Button size="lg" className="mt-4" label={words.button} loading={busy} onPress={agree} />
+    </View>
+  )
+}
+
 export default function PolicyViewer() {
   const { slug } = useLocalSearchParams()
   const router = useRouter()
+  const { setup } = useSetup()
+  const toAgree = policyToAgree(setup, slug)
   const [policy, setPolicy] = useState(null)
   const [error, setError] = useState(null)
 
@@ -260,6 +293,7 @@ export default function PolicyViewer() {
             ))}
           </View>
         )}
+        {ver && toAgree ? <AgreeBlock slug={slug} versionId={ver.id} words={toAgree} onChanged={load} /> : null}
       </ScrollView>
     </>
   )
