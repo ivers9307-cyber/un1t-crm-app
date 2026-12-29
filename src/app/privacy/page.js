@@ -74,11 +74,17 @@ export default function PrivacyPolicy() {
             <li>uploaded invoice PDFs and the metadata of those invoices</li>
             <li>
               <strong>your arrival at the studio</strong>, where automatic arrival is switched on
-              there and you allow location. Your phone tells us when it comes within a set distance
-              of the studio, including when the app is closed or not in use. We store the studio,
-              the time, whether it matched a shift, and the name of your device. We do not store
-              GPS coordinates or where you go, and we are not told when you leave. You can ask your
-              manager for an exemption, with no effect on your terms, and clock in by hand instead
+              there, you are on the rota and you allow location. Your phone tells us when it comes
+              within a set distance of the studio, including when the app is closed or not in use. We
+              store the studio, the time, the shift it matched, and the name of your device. An arrival
+              that matches none of your shifts is not kept. We do not store GPS coordinates or where
+              you go, and we are not told when you leave. If you would rather not use it, say so in the
+              app: it opens straight away and you clock in by hand instead, with no effect on your
+              terms. A note you add for your manager is deleted once they answer
+            </li>
+            <li>whether your phone allows the staff app to use location, so we can tell why an arrival is missing</li>
+            <li>
+              <strong>arrivals you record yourself</strong> by pressing &ldquo;I&rsquo;m here&rdquo;: the shift and the time
             </li>
             <li>a clear headshot. A manager checks it before your studio doors are turned on, and your team sees it on the rota. A person looks at it: we do not use face recognition</li>
             <li>which version of each staff policy you agreed to or read, and when</li>

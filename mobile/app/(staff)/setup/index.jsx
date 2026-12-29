@@ -8,6 +8,7 @@ import * as Notifications from 'expo-notifications'
 import { Button, ListRow, Text } from '../../../components/ui'
 import { useAuth } from '../../../lib/auth-context'
 import { useSetup } from '../../../lib/setup-context'
+import { useLocationRule } from '../../../lib/location-context'
 import { appSteps, nextStep, stepPath } from '../../../lib/setup'
 import { canMobile } from '../../../lib/permissions'
 import { colors } from '../../../lib/colors'
@@ -18,6 +19,7 @@ export default function SetupHome() {
   const router = useRouter()
   const { profile, activeLocation, signOut } = useAuth()
   const { setup, loading, reload } = useSetup()
+  const { state: location } = useLocationRule()
   const pushOn = canMobile(profile, 'push_notifications', activeLocation)
   const [permission, setPermission] = useState(null)
 
@@ -33,7 +35,7 @@ export default function SetupHome() {
   if (loading) return <View className="flex-1 items-center justify-center bg-un1t-bg"><ActivityIndicator color={colors.accent} /></View>
   if (!setup) return <Redirect href="/(tabs)" />
 
-  const steps = appSteps(setup, pushOn ? permission : null)
+  const steps = appSteps(setup, pushOn ? permission : null, location)
   const next = nextStep(steps)
   const open = (step) => { const path = stepPath(step, setup); if (path) router.push(path) }
   const openAnyTime = [

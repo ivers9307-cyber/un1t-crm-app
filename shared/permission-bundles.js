@@ -501,6 +501,8 @@ export const CATEGORY_BUNDLES = Object.freeze({
   // key). All three are staff-scheduling reviews that live beside
   // `schedule`/`contracts`/`attendance_reports` in bundle_team.
   time_off: ['bundle_team'],
+  // ONBOARD.7 — asks to use the staff app without location: decided with time off.
+  location_excuses: ['bundle_team'],
   // LEAVECANCEL.1 — requests to cancel approved leave: the same surface as
   // time_off, split out only because a different population decides it.
   time_off_cancellations: ['bundle_team'],

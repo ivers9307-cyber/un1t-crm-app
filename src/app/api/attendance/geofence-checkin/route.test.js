@@ -51,7 +51,7 @@ function mockDb({
   locationSelectError = null,
   shiftRows = [], shiftSelectError = null,
   claimError = null, stampError = null, stampRowsTouched = 1,
-  releaseError = null, relabelError = null,
+  releaseError = null, relabelError = null, waitingAsk = false, askError = null,
   // REPLACE.1a review 2 — what a re-read of the matched row answers after a
   // zero-row stamp (the second shift_assignments select).
   rereadRow = { profile_id: 'prof-1' },
@@ -77,6 +77,7 @@ function mockDb({
       if (table === 'profile_locations') {
         return builder('profile_locations', { data: { geofence_exempt: exempt }, error: null }, calls)
       }
+      if (table === 'location_excuses') return builder('location_excuses', { data: askError ? null : waitingAsk ? [{ id: 'x1' }] : [], error: askError }, calls)
       if (table === 'staff_attendance_events') {
         return {
           select: (...a) => builder('events.select', {
@@ -356,19 +357,19 @@ describe('POST /api/attendance/geofence-checkin', () => {
     expect(db.calls).toContainEqual(['assignments.update', 'neq', 'status', 'cancelled'])
   })
 
-  it('a zero-row stamp on a row that changed hands → no_shift_in_window, and the audit row no longer names it', async () => {
+  it('a zero-row stamp on a row that changed hands → no_shift_in_window, and its audit row goes too', async () => {
     getCurrentUser.mockResolvedValue(staff)
     const db = mockDb({ shiftRows: [shiftRow()], stampRowsTouched: 0, rereadRow: { profile_id: 'someone-else' } })
     const body = await (await POST(postReq(validBody()))).json()
     expect(body.data.match_outcome).toBe('no_shift_in_window')
-    expect(db.updates).toContainEqual({ table: 'staff_attendance_events', patch: { match_outcome: 'no_shift_in_window', matched_assignment_id: null } })
+    expect(db.deletes).toEqual(['staff_attendance_events'])
   })
 
   it('a zero-row stamp on a row that is gone → the same', async () => {
     getCurrentUser.mockResolvedValue(staff)
     const db = mockDb({ shiftRows: [shiftRow()], stampRowsTouched: 0, rereadRow: null })
     expect((await (await POST(postReq(validBody()))).json()).data.match_outcome).toBe('no_shift_in_window')
-    expect(db.updates).toContainEqual({ table: 'staff_attendance_events', patch: { match_outcome: 'no_shift_in_window', matched_assignment_id: null } })
+    expect(db.deletes).toEqual(['staff_attendance_events'])
   })
 
   it('a zero-row stamp whose relabel ALSO errors still returns already_stamped and logs a warning', async () => {
@@ -429,13 +430,31 @@ describe('POST /api/attendance/geofence-checkin', () => {
     expect(db.inserted[0].matched_assignment_id).toBe('assign-b')
   })
 
-  it('no shift in window → no_shift_in_window, audit row written, no stamp', async () => {
+  it('no shift in window → no_shift_in_window, and nothing is kept (ONBOARD.7)', async () => {
     getCurrentUser.mockResolvedValue(staff)
     const db = mockDb({ shiftRows: [] })
     const body = await (await POST(postReq(validBody()))).json()
     expect(body.data.match_outcome).toBe('no_shift_in_window')
-    expect(db.inserted).toHaveLength(1)
+    expect(db.inserted).toHaveLength(0)
     expect(shiftUpdates(db)).toHaveLength(0)
+  })
+
+  it('somebody waiting to be excused is not recorded', async () => {
+    getCurrentUser.mockResolvedValue(staff)
+    const db = mockDb({ shiftRows: [shiftRow()], waitingAsk: true })
+    const body = await (await POST(postReq(validBody()))).json()
+    expect(body.data.match_outcome).toBe('geofence_exempt')
+    expect(db.inserted).toHaveLength(0)
+    expect(shiftUpdates(db)).toHaveLength(0)
+  })
+
+  it('an ask that could not be read records nothing yet: the phone tries again', async () => {
+    getCurrentUser.mockResolvedValue(staff)
+    const db = mockDb({ shiftRows: [shiftRow()], askError: { message: 'down' } })
+    const res = await POST(postReq(validBody()))
+    expect(res.status).toBe(503)
+    expect((await res.json()).transient).toBe(true)
+    expect(db.inserted).toHaveLength(0)
   })
 
   // QUEUEDARRIVAL.1 — an arrival posted from the phone's offline queue is
@@ -445,10 +464,14 @@ describe('POST /api/attendance/geofence-checkin', () => {
   // extra flag from the client.
   describe('queued (offline) arrivals', () => {
     const agoIso = (ms) => new Date(Date.now() - ms).toISOString()
+    // Only an arrival for a shift is kept (ONBOARD.7), so each of these has one.
+    const onShift = () => [['2026-07-15', '11:00:00', '14:00:00'], ['2026-07-14', '13:00:00', '14:00:00']].map(([block_date, start_time, end_time], n) => shiftRow({
+      id: `assign-${n}`, block: { id: `blk-${n}`, location_id: LOC, block_date, start_time, end_time },
+    }))
 
     it('trusts an entered_at inside the ±5 min skew window, unqueued', async () => {
       getCurrentUser.mockResolvedValue(staff)
-      const db = mockDb({ shiftRows: [] })
+      const db = mockDb({ shiftRows: onShift() })
       const entered = agoIso(60_000)
       await POST(postReq({ ...validBody(), entered_at: entered }))
       const ev = db.inserted[0]
@@ -459,7 +482,7 @@ describe('POST /api/attendance/geofence-checkin', () => {
 
     it('trusts an hour-old queued entered_at and marks it queued', async () => {
       getCurrentUser.mockResolvedValue(staff)
-      const db = mockDb({ shiftRows: [] })
+      const db = mockDb({ shiftRows: onShift() })
       const entered = agoIso(60 * 60_000)
       await POST(postReq({ ...validBody(), entered_at: entered }))
       const ev = db.inserted[0]
@@ -472,12 +495,12 @@ describe('POST /api/attendance/geofence-checkin', () => {
     it('trusts an entered_at just inside 24h and clamps one just outside', async () => {
       getCurrentUser.mockResolvedValue(staff)
       const inside = agoIso(23 * 3600_000)
-      const db1 = mockDb({ shiftRows: [] })
+      const db1 = mockDb({ shiftRows: onShift() })
       await POST(postReq({ ...validBody(), entered_at: inside }))
       expect(db1.inserted[0].event_at).toBe(inside)
       expect(db1.inserted[0].payload.queued).toBe(true)
 
-      const db2 = mockDb({ shiftRows: [] })
+      const db2 = mockDb({ shiftRows: onShift() })
       await POST(postReq({ ...validBody(), entered_at: agoIso(25 * 3600_000) }))
       const ev = db2.inserted[0]
       expect(new Date(ev.event_at).getTime()).toBe(Date.now())
@@ -487,7 +510,7 @@ describe('POST /api/attendance/geofence-checkin', () => {
 
     it('still clamps a phone clock running AHEAD of the server', async () => {
       getCurrentUser.mockResolvedValue(staff)
-      const db = mockDb({ shiftRows: [] })
+      const db = mockDb({ shiftRows: onShift() })
       await POST(postReq({ ...validBody(), entered_at: new Date(Date.now() + 30 * 60_000).toISOString() }))
       const ev = db.inserted[0]
       expect(new Date(ev.event_at).getTime()).toBe(Date.now())
@@ -520,7 +543,7 @@ describe('POST /api/attendance/geofence-checkin', () => {
 
     it('records client_age_ms even when the timestamp was rejected', async () => {
       getCurrentUser.mockResolvedValue(staff)
-      const db = mockDb({ shiftRows: [] })
+      const db = mockDb({ shiftRows: onShift() })
       await POST(postReq({ ...validBody(), entered_at: agoIso(48 * 3600_000) }))
       expect(db.inserted[0].payload.client_age_ms).toBe(48 * 3600_000)
     })

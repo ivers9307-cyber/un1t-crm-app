@@ -6,28 +6,21 @@
 export const SETUP_HOME = '/setup'
 
 // Their own work, open while the rest waits. The same list as the website's
-// SETUP_KEEPS_OPEN (src/components/AppShell.jsx). The rota is not on it.
-const OPEN = [SETUP_HOME, '/contracts', '/policies', '/invoices', '/expenses', '/schedule/my-leave', '/schedule/time-off-new']
+// SETUP_KEEPS_OPEN (src/components/AppShell.jsx), and the phone's own location
+// page. The rota is not on it.
+export const OPEN_WHILE_HELD = [SETUP_HOME, '/location', '/contracts', '/policies', '/invoices', '/expenses', '/schedule/my-leave', '/schedule/time-off-new']
 // The studio's invoices, which only share an address with a person's own.
 const NOT_OPEN = ['/invoices/inbox', '/invoices/queue']
 
 const under = (path, list) => list.some((p) => path === p || path.startsWith(`${p}/`))
 
+/** @param {string[]} list  addresses; each keeps its sub-pages open too */
+export const isKeptOpen = (pathname, list) => under(pathname || '/', list) && !under(pathname || '/', NOT_OPEN)
+
 /** Must this screen give way to the setup? `segments`: expo-router's useSegments(). */
 export function setupHolds({ setup, segments, pathname }) {
   if (setup?.locked !== true || segments?.[0] !== '(staff)' || segments[1] === '(auth)') return false
-  const path = pathname || '/'
-  return !under(path, OPEN) || under(path, NOT_OPEN)
-}
-
-/**
- * Does the location screen wait? Setup comes first: a contract must be readable
- * without answering about location. Not known yet counts as "wait", and that
- * is over in seconds (SetupProvider gives up and answers).
- */
-export function locationWaitsForSetup({ setup, loading, pathname }) {
-  if (loading || setup?.locked) return true
-  return !!setup && under(pathname || '/', [SETUP_HOME, '/contracts', '/policies'])
+  return !isKeptOpen(pathname, OPEN_WHILE_HELD)
 }
 
 const NOTIFICATIONS = {
@@ -35,16 +28,29 @@ const NOTIFICATIONS = {
   denied: ['wait', 'Off. You can turn them on in your phone’s settings'],
 }
 
+const LOCATION = {
+  on: ['done', 'Set to Always'],
+  by_hand: ['done', 'You clock in by hand'],
+  off: ['todo', 'Needed for your shifts'],
+}
+
 /**
  * The list as the app shows it: they have the app, so that step becomes its
  * notifications. `permission`: expo-notifications' status, or null when it is
  * not theirs to answer (their studio has them off, or it could not be read).
+ * `location`: locationState(), null when nothing is asked of their phone.
  */
-export function appSteps(setup, permission) {
+export function appSteps(setup, permission, location = null) {
   const steps = setup.steps.filter((s) => s.key !== 'app')
-  if (!permission) return steps
-  const [state, words] = NOTIFICATIONS[permission] || ['todo', 'Rota changes and messages']
-  return [...steps, { key: 'notifications', label: 'Notifications', state, words }]
+  if (permission) {
+    const [state, words] = NOTIFICATIONS[permission] || ['todo', 'Rota changes and messages']
+    steps.push({ key: 'notifications', label: 'Notifications', state, words })
+  }
+  if (location) {
+    const [state, words] = LOCATION[location]
+    steps.push({ key: 'location', label: 'Location', state, words })
+  }
+  return steps
 }
 
 export const nextStep = (steps) => steps.find((s) => s.state === 'todo') || null
@@ -52,10 +58,11 @@ export const nextStep = (steps) => steps.find((s) => s.state === 'todo') || null
 /** Where a step opens, or null when there is nothing to open yet. */
 export function stepPath(step, setup) {
   if (step.key === 'contract') return setup.contractId ? `/contracts/${setup.contractId}` : null
+  if (step.key === 'location') return '/location'
   return `${SETUP_HOME}/${step.key}`
 }
 
-/** The step the reminder on the tabs names, or null. Never notifications: the tabs ask about those. */
+/** The step the reminder on the tabs names, or null. Never notifications or location: the tabs, and the location page, ask about those. */
 export const reminderStep = (setup) => (setup ? nextStep(appSteps(setup, null)) : null)
 
 /** This policy, when they still have to agree to it. */

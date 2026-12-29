@@ -58,3 +58,15 @@ Both live documents are versioned in the CRM (`policies` → `policy_versions`),
 - The server stores: profile, location, event time, outcome, device name, and whether the client timestamp was clamped. No coordinates. Confirmed in `src/app/api/attendance/geofence-checkin/route.js`.
 - Exemption is a per-staff, per-location flag (`profile_locations.geofence_exempt`) which both suppresses the permission gate and prevents any stamping.
 - Radius at Stillorgan is currently 100 m.
+
+---
+
+## Draft wording for ONBOARD.7 (29 December 2026) — NOT PUBLISHED
+
+For the solicitor, with `docs/compliance/location-attendance-dpia-draft.md`. It replaces the sentence in handbook 2.6 that says the app will not open until location is granted, and adds to 2.8 and to Staff Privacy Notice section 10.
+
+> **2.6** If you are on the rota at a studio that records arrivals, the app asks for location access set to "Always". Until it is on, your rota, messages and studio controls are not available in the app. Your contract, pay documents, policies, time off and clocking in by hand always are.
+>
+> **2.8** You do not have to use this. In the app, choose "I can't or don't want to use this". You do not have to give a reason. The app opens straight away and you clock in by pressing "I'm here" when you arrive. Your manager is told, and will confirm it with you. It has no effect on your job or your pay.
+>
+> **10.x (Privacy Notice)** An arrival that does not match one of your shifts is not kept. If you add a note when you ask not to use location, only the managers who answer it can see it, and it is deleted when they do.

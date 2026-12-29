@@ -14,10 +14,8 @@ describe('a new person’s setup in the app', () => {
     expect(read('components/SetupGate.jsx')).toMatch(/setupHolds\(\{ setup, segments, pathname \}\)/)
   })
   it('comes before the location screen', () => {
-    const gate = read('components/LocationGate.jsx')
-    const waits = gate.indexOf('if (locationWaitsForSetup(')
-    expect(waits).toBeGreaterThan(0)
-    expect(waits).toBeLessThan(gate.indexOf('const blocked ='))
+    const layout = read('app/(staff)/_layout.jsx')
+    expect(layout.indexOf('<LocationGate')).toBeGreaterThan(layout.indexOf('<SetupGate'))
   })
   it('the tabs do not ask about notifications while the setup is open', () => {
     expect(read('app/(staff)/(tabs)/_layout.jsx')).toMatch(/profile && !settingUp &&/)

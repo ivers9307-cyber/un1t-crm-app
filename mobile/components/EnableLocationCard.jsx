@@ -16,7 +16,7 @@
 //                under it).
 //
 // Asks for FOREGROUND ("While Using") only — the background/"Always" ask
-// belongs to the attendance gate (LocationGate.jsx), whose audience never
+// belongs to the location page (app/(staff)/location), whose audience never
 // sees this card anyway (they granted more than it needs to get in).
 
 import { useEffect, useRef } from 'react'

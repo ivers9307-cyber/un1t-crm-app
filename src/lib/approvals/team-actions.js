@@ -87,6 +87,16 @@ export const TEAM_ACTIONS = {
     declinedText: 'Rejected.',
     pageLabel: 'Time Off',
   },
+  location_excuses: {
+    approveLabel: 'Excuse them',
+    declineLabel: 'They will use location',
+    reasonRequired: false,
+    declineConfirm: 'Press Confirm only when you have talked and they agreed. Their app then asks for location again.',
+    approve: (item) => call(item, `/api/schedule/location-excuses/${item.id}`, { body: { decision: 'excuse' } }),
+    decline: (item) => call(item, `/api/schedule/location-excuses/${item.id}`, { body: { decision: 'close' } }),
+    approvedText: 'Excused. They clock in by hand from now on.',
+    declinedText: 'Closed. Their app asks for location again.',
+  },
   shift_swaps: {
     approveLabel: 'Approve',
     declineLabel: 'Reject',

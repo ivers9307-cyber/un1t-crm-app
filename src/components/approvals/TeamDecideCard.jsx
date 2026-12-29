@@ -124,16 +124,21 @@ export default function TeamDecideCard({
     const inputId = `decline-reason-${providerKey}-${item.id}`
     actions = (
       <div className={CARD_PANEL}>
-        <label htmlFor={inputId} className="block text-sm font-medium text-un1t-text">{cfg.reasonLabel}</label>
-        <input
-          id={inputId}
-          type="text"
-          value={reason}
-          maxLength={1000}
-          disabled={busy}
-          onChange={(e) => setReason(e.target.value)}
-          className={`w-full ${CARD_INPUT}`}
-        />
+        {/* An action with declineConfirm takes no note: the route stores none. */}
+        {cfg.declineConfirm ? <p className="text-sm text-un1t-text">{cfg.declineConfirm}</p> : (
+          <>
+            <label htmlFor={inputId} className="block text-sm font-medium text-un1t-text">{cfg.reasonLabel}</label>
+            <input
+              id={inputId}
+              type="text"
+              value={reason}
+              maxLength={1000}
+              disabled={busy}
+              onChange={(e) => setReason(e.target.value)}
+              className={`w-full ${CARD_INPUT}`}
+            />
+          </>
+        )}
         <div className={PANEL_BUTTONS}>
           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setMode('idle'); setError(null) }}>Back</Button>
           <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || reasonMissing} onClick={() => run('decline')}>Confirm</Button>
