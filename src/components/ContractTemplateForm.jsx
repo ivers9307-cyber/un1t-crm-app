@@ -19,6 +19,7 @@ import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, FileText } from 'lucide-react'
 import { Button, Field } from '@/components/ui'
+import { AUTO_FOR, autoForChoices } from '@/lib/contract-rules'
 import { renderTemplate, profileVariables } from '@/lib/contracts'
 import ContractBody from '@/components/ContractBody'
 import AutoFillHelp from './contracts/AutoFillHelp'
@@ -74,6 +75,8 @@ export default function ContractTemplateForm({ initial, isEdit = false, previewZ
   const [name, setName] = useState(initial?.name || '')
   const [description, setDescription] = useState(initial?.description || '')
   const [employmentType, setEmploymentType] = useState(initial?.employment_type || 'both')
+  const [autoFor, setAutoFor] = useState(initial?.auto_for || '')
+  const autoChoices = autoForChoices(employmentType)
   const [body, setBody] = useState(initial?.body_markdown || DEFAULT_BODY)
   const [vars, setVars] = useState(initial?.variables_schema || [])
   const [active, setActive] = useState(initial?.active ?? true)
@@ -121,6 +124,8 @@ export default function ContractTemplateForm({ initial, isEdit = false, previewZ
         .filter(v => v.key && v.label)
         .map(({ default: def, ...rest }) => (def ? { ...rest, default: def } : rest)),
       employment_type: employmentType,
+      // A choice the employment type no longer allows is dropped.
+      auto_for: autoChoices.includes(autoFor) ? autoFor : null,
       active,
     }
     const url = isEdit ? `/api/contract-templates/${initial.id}` : '/api/contract-templates'
@@ -163,6 +168,14 @@ export default function ContractTemplateForm({ initial, isEdit = false, previewZ
         <Field id="template-description" label="Description (optional)">
           {(p) => (
             <input {...p} type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="Internal note, not shown to the recipient" className={`w-full ${INPUT}`} />
+          )}
+        </Field>
+        <Field id="template-auto" label="Use it for new people" hint="When someone like this is added, their contract is made from this template, ready for you to check. Nothing is sent by itself.">
+          {(p) => (
+            <select {...p} value={autoChoices.includes(autoFor) ? autoFor : ''} onChange={e => setAutoFor(e.target.value)} className={`w-full ${INPUT}`}>
+              <option value="">Nobody, I pick it by hand</option>
+              {autoChoices.map((k) => <option key={k} value={k}>New {AUTO_FOR[k]}</option>)}
+            </select>
           )}
         </Field>
         {isEdit && (

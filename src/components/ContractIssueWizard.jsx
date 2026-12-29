@@ -21,7 +21,7 @@ import { useIssueWizard } from './contracts/issue/useIssueWizard'
 
 export default function ContractIssueWizard(props) {
   const wizard = useIssueWizard(props)
-  const { askDialog, step, lists, reloadLists, prefillNote, template, recipients } = wizard
+  const { askDialog, step, lists, reloadLists, start, prefillNote, template, recipients } = wizard
 
   if (lists === 'loading') return <Loading label="Loading people and templates…" />
   if (lists === 'failed') {
@@ -42,6 +42,14 @@ export default function ContractIssueWizard(props) {
     <div className="space-y-6">
       <StepHeader step={step} />
 
+      {start && !start.templateId && start.words && <NoteStrip tone="apricot">{start.name}: {start.words}.</NoteStrip>}
+      {start?.templateId && template?.id === start.templateId && (
+        <p role="status" className={CARD_NOTE.neutral}>
+          {step === 2
+            ? 'Add what is missing below. If it is the same for everyone, set it as a default on the template and you will not be asked again.'
+            : `Filled in from ${start.name}'s record. Nothing goes to them until you press Issue contract.`}
+        </p>
+      )}
       {prefillNote === 'restored' && (
         <p role="status" className={CARD_NOTE.neutral}>Details restored from the previous contract. Review before issuing.</p>
       )}

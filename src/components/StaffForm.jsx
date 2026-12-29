@@ -25,6 +25,7 @@ import PhoneSection from './staff-form/PhoneSection'
 import StudiosSection from './staff-form/StudiosSection'
 import { buildStaffSaveBody, payBasisOf } from './staff-form/save-body'
 import { positionOf, positionPermissions } from '@/lib/job-positions'
+import { contractPlan, planBeforeSaving } from '@/lib/contract-rules'
 
 /**
  * Wizard-style staff form (mig 051 per-location roles).
@@ -78,6 +79,8 @@ export default function StaffForm({
   canSeeDevices = false,
   // ONBOARD.2 — { [location_id]: [why doors should wait] }, as last saved.
   doorReasons = {},
+  // ONBOARD.4 — { [organization_id]: templates the rules use }. The add page only.
+  contractRules = null,
 }) {
   const isEdit = !!staff
   const router = useRouter()
@@ -410,6 +413,14 @@ export default function StaffForm({
     }))
   }
 
+  // ONBOARD.4 — the contract they will get, judged on what would be saved.
+  const home = form.assignments.find(a => a.is_default) || form.assignments[0]
+  const homeOrg = locations.find(l => l.id === home?.location_id)?.organization_id
+  const contractLine = contractRules && homeOrg ? planBeforeSaving(contractPlan({
+    person: { role: form.is_master ? 'master' : home.role, employment_type: form.employment_type }, role: home.role,
+    pay: buildStaffSaveBody({ form, isEdit }), templates: contractRules[homeOrg],
+  })) : ''
+
   // Something stored could not be read, so a save could write over it.
   const cannotSave = locationsLoadFailed || roleTemplatesLoadFailed
 
@@ -520,7 +531,7 @@ export default function StaffForm({
         </FormGroup>
 
         <FormGroup id="staff-job" label="Job and pay">
-          <JobSection employmentDates={employmentDates} form={form} setForm={setForm} />
+          <JobSection employmentDates={employmentDates} form={form} setForm={setForm} contractLine={contractLine} />
         </FormGroup>
 
         {/* Per studio (mig 058): the studio picked here also decides whose

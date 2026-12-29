@@ -12,7 +12,7 @@ const PAY_BASES = [
 ]
 
 // Employment type, dates, leave and pay.
-export default function JobSection({ employmentDates, form, setForm }) {
+export default function JobSection({ employmentDates, form, setForm, contractLine = '' }) {
   const set = (key) => (e) => setForm(prev => ({ ...prev, [key]: e.target.value }))
   const datesLocked = !!employmentDates?.loadFailed
   return (
@@ -104,6 +104,7 @@ export default function JobSection({ employmentDates, form, setForm }) {
           value={form.hourly_rate} onChange={set('hourly_rate')} placeholder="e.g. 18.50"
         />
       )}
+      {contractLine && <p role="status" className={NOTE_BOX}>{contractLine}</p>}
     </FormSection>
   )
 }

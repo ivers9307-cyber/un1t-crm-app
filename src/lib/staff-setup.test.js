@@ -14,6 +14,7 @@ const row = (over = {}) => setupRow({
   link: { role: 'staff', position: 'coach', unifi_door_access: false },
   studio: { id: 'a', name: 'North', organization_id: 'o1', unifi_configured: true },
   setup: { welcome_status: 'delivered' }, facts: { start: TODAY, end: null, signed: [] }, contracts: [],
+  plan: { kind: 'ready', words: 'Ready to check' },
   signedIn: false, hasPhone: undefined, callerIsAdmin: false, today: TODAY, ...over,
 })
 const step = (r, key) => r.steps.find((s) => s.key === key)
@@ -35,9 +36,17 @@ describe('setupRow', () => {
     expect(r).toMatchObject({ state: 'you', next: { key: 'doors', words: 'Ready to turn on' }, can_send: false })
   })
   it('done, with no doors at the studio and no contract needed', () => {
-    const r = row({ signedIn: true, person: { id: 'p', role: 'staff', employment_type: 'contractor' }, studio: { id: 'a', name: 'North', organization_id: 'o1' } })
+    const r = row({ signedIn: true, person: { id: 'p', role: 'staff', employment_type: 'contractor' }, plan: { kind: 'none', words: '' }, studio: { id: 'a', name: 'North', organization_id: 'o1' } })
     expect(r).toMatchObject({ state: 'done', next: null, can_send: false })
     expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'signin'])
+  })
+  it('the contract step says whose move it is and leads there', () => {
+    expect(step(row({ callerIsAdmin: true }), 'contract')).toMatchObject({ state: 'you', words: 'Ready to check', link: { href: '/contracts/issue?for=p' } })
+    // A studio owner can add the pay, so that one is theirs too.
+    const gap = { kind: 'missing', words: 'Add their start date first' }
+    expect(step(row({ plan: gap }), 'contract')).toMatchObject({ state: 'you', link: { href: '/settings/staff/p' } })
+    expect(step(row({ plan: { kind: 'no_agreement', words: 'None yet' } }), 'contract')).toMatchObject({ state: 'done', link: null })
+    expect(step(row({ callerIsAdmin: true, contracts: [{ id: 'c', status: 'declined' }] }), 'contract').link.href).toBe('/contracts/c')
   })
   it('a read that failed is never "not yet", and never lets the address change', () => {
     const r = row({ signedIn: null, hasPhone: null })
@@ -61,7 +70,7 @@ describe('loadStaffSetups', () => {
       profile_locations: [l('1', 'new', 'a'), l('2', 'new', 'b'), l('3', 'old', 'a'), l('4', 'done-long-ago', 'a'), l('5', 'elsewhere', 'b'), l('6', 'gone', 'a'), l('7', 'peer', 'a', 'owner')],
       // 'old' was here before the list existed.
       staff_setups: [s('new'), s('done-long-ago', { started_at: '2027-01-01T10:00:00Z' }), s('elsewhere', { location_id: 'b' }), s('gone'), s('peer')],
-      profile_compensation: [], contracts: [], device_tokens: [{ id: 'd1', user_id: 'new' }, { id: 'd2', user_id: 'done-long-ago' }],
+      profile_compensation: [], contracts: [], contract_templates: [], device_tokens: [{ id: 'd1', user_id: 'new' }, { id: 'd2', user_id: 'done-long-ago' }],
     } })
     db.auth = { admin: { getUserById: vi.fn(async (id) => ({ data: { user: { id, last_sign_in_at: id === 'done-long-ago' ? '2027-01-02T10:00:00Z' : null } }, error: null })) } }
   })

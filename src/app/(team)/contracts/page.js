@@ -26,6 +26,8 @@ import { canManageContractsInOrg } from '@/lib/contract-gates'
 import { contractZone, contractStamp } from '@/lib/contract-display-time'
 import { viewerZoneOf } from '@/lib/display-zone'
 import { logError } from '@/lib/log'
+import { loadContractsToCheck } from '@/lib/contract-queue'
+import ContractsToCheck from '@/components/contracts/ContractsToCheck'
 import { EmptyState, PageHeader, Tag, buttonClasses } from '@/components/ui'
 import RecordTable from '@/components/requests/RecordTable'
 import LoadProblem from '@/components/LoadProblem'
@@ -94,6 +96,14 @@ export default async function ContractsAdminPage() {
     failed = !!error
     rows = contracts || []
   }
+  // ONBOARD.4 — new people whose contract is still to be sent. null = not read.
+  let toCheck = []
+  if (canWrite && orgId) {
+    toCheck = await loadContractsToCheck({ db, organizationId: orgId }).catch((err) => {
+      logError('contracts', 'contracts to check could not be read', { organizationId: orgId, err: err?.message })
+      return null
+    })
+  }
   // TZ.16 (D3 = A) — each row in ITS studio's zone (a master's list spans
   // studios), the abbreviation only where it differs from the viewer's.
   const viewerZone = viewerZoneOf(user)
@@ -115,6 +125,8 @@ export default async function ContractsAdminPage() {
           </div>
         )}
       />
+
+      <ContractsToCheck rows={toCheck} />
 
       {failed ? (
         <LoadProblem title="The contracts did not load" />

@@ -17,6 +17,7 @@ import { adminOrganizationIds } from '@/lib/org-admin'
 import { canManageContractsInOrg, canManageContractsSomewhere } from '@/lib/contract-gates'
 import { contractTemplateSchema } from '@/lib/schemas'
 import { validateBody } from '@/lib/validate'
+import { autoForRefusal } from '@/lib/contract-template-auto'
 
 export const runtime = 'nodejs'
 
@@ -36,7 +37,7 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
   // administer.
   let query = db
     .from('contract_templates')
-    .select('id, organization_id, name, description, body_markdown, variables_schema, employment_type, version, active, created_at, updated_at')
+    .select('id, organization_id, name, description, body_markdown, variables_schema, employment_type, auto_for, version, active, created_at, updated_at')
     .order('updated_at', { ascending: false })
 
   // C18 ORGROLE.1 — the orgs the caller ADMINISTERS (an org_admin grant), the
@@ -86,6 +87,8 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
     })
     .select()
     .single()
+  const refused = autoForRefusal(error)
+  if (refused) return refused
   if (error) {
     logError('contract-templates', 'template create failed', { orgId, err: error })
     return NextResponse.json({ success: false, error: 'Could not create the template. Try again.' }, { status: 500 })

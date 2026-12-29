@@ -5,6 +5,7 @@ import { getCurrentUser, assertLocationAccess, hasRoleAtLocation, hasRoleAtAnyLo
 import { listStaffForUser } from '@/lib/staff'
 import { validateBody } from '@/lib/validate'
 import { sendStaffWelcome } from '@/lib/staff-welcome'
+import { tellAdminsContractReady } from '@/lib/contract-queue'
 import {
   employmentTypeSchema, money, hours, days, realIsoDate, permissionsSchema,
   assignmentSchema, uuidLike,
@@ -307,6 +308,14 @@ export async function POST(request) {
     start: body.employment_start_date || null,
     replyTo: user.email,
   })
+
+  // ONBOARD.4 — never throws, and never holds up adding them.
+  if (home) {
+    await tellAdminsContractReady({
+      db, user, link: home, pay: body,
+      person: { id: newUserId, full_name: body.full_name, role: profileRole, employment_type: body.employment_type },
+    })
+  }
 
   // Fetch the complete profile. STAFFPROFILEPICK.1 — the named managed shape
   // (staff-fields.js): the caller is owner/master at the new person's studio.

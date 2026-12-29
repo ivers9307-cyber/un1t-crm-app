@@ -46,7 +46,7 @@ async function readList(res) {
 // built on the server from their studios. Each preview renders {{today}} in
 // the zone of the studio POST /api/contracts will issue at (issuingZone, the
 // route's own rule), so the preview shows the date the stored body gets.
-export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, locationZones = NO_ZONES }) {
+export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, locationZones = NO_ZONES, start = null }) {
   const router = useRouter()
   const [ask, askDialog] = useAsk()
   const [step, setStep] = useState(1)
@@ -61,10 +61,12 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
   // the old `profileId` string state did downstream — every derived
   // value below reduces to its old single-value form when there's
   // just one selected id.
-  const [profileIds, setProfileIds] = useState([])
+  const [profileIds, setProfileIds] = useState(start ? [start.profileId] : [])
   const [recipientFilter, setRecipientFilter] = useState('')
-  const [templateId, setTemplateId] = useState('')
+  const [templateId, setTemplateId] = useState(start?.templateId || '')
   const [vars, setVars] = useState({})
+  // The template the details above were last filled in for.
+  const [filledFor, setFilledFor] = useState(null)
   const [issuerSig, setIssuerSig] = useState(issuerName || '')
   const [busy, setBusy] = useState(false)
   const [pendingAction, setPendingAction] = useState(null) // 'issue' | 'draft' | null
@@ -101,7 +103,10 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
   // last is what actually unblocks the defaults-seeding effect below).
   // Consumed (nulled) the first time it's read so a later manual
   // template switch doesn't keep re-applying a stale prefill.
-  const pendingPrefillVarsRef = useRef(null)
+  const pendingPrefillVarsRef = useRef(start?.vars || null)
+  // ONBOARD.4 — opened for one person with the template already decided: go to
+  // the finished text, or to the details when something is still to be typed.
+  const jumpRef = useRef(!!start?.templateId)
 
   // CONTRACTS-EDIT.1 — per-contract body edit at step 3. null means
   // "untouched" (issue with the plain rendered preview); once set it
@@ -250,6 +255,7 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
     const prefillVars = pendingPrefillVarsRef.current
     pendingPrefillVarsRef.current = null
     setVars({ ...defaults, ...(prefillVars || {}) })
+    setFilledFor(template.id)
   }, [template, customVarDefs])
 
   // ONBOARD.2 — each person with the job they hold at the studio the contract
@@ -428,6 +434,13 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
     return true
   }
 
+  const canSkipDetails = !!template && !!recipient && filledFor === template.id && canAdvanceStep2()
+  useEffect(() => {
+    if (!jumpRef.current || !template || !recipient || filledFor !== template.id) return
+    jumpRef.current = false
+    setStep(canSkipDetails ? 3 : 2)
+  }, [template, recipient, filledFor, canSkipDetails])
+
   // CONTRACTS-DRAFT.1 — shared submit for both "Issue contract" and
   // "Save as draft"; the only difference is save_as_draft in the
   // payload (and there's never a warning to stash for a draft — the
@@ -559,7 +572,7 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
   const bulkTotal = results ? results.length : recipients.length
 
   return {
-    askDialog, step, setStep, lists, reloadLists, prefillNote,
+    start, askDialog, step, setStep, lists, reloadLists, prefillNote,
     filteredStaff, profileIds, setProfileIds, toggleRecipient, recipientFilter, setRecipientFilter,
     templateId, setTemplateId, template, eligibleTemplates, canAdvanceStep1,
     isBulk, recipients, recipient, customVarDefs, unmappedKeys, vars, setVar, canAdvanceStep2, goBack,

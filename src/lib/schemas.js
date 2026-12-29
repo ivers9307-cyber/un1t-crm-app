@@ -391,6 +391,8 @@ export const contractTemplateSchema = z.object({
   body_markdown: z.string().min(1).max(50_000),
   variables_schema: z.array(contractVariableDefSchema).max(50).default([]),
   employment_type: z.enum(['fte', 'contractor', 'both']).default('both'),
+  // ONBOARD.4 (mig 938) — the new starters it is used for without being picked.
+  auto_for: z.enum(['salary', 'hourly', 'contractor']).nullable().optional(),
   active: z.boolean().default(true),
 })
 
