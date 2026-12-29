@@ -34,6 +34,9 @@ import {
 } from '@/lib/assignment-changes'
 import { logWarn } from '@/lib/log'
 import { isTombstone } from '@/lib/staff-tombstone'
+import {
+  closeDoorsAfterLeaving, DOORS_OPEN_WARNING, doorsMayBeOn, doorsStillOnFrom, NOT_RECORDED, recordStudioDeparture,
+} from '@/lib/staff-archive'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -108,12 +111,19 @@ export async function POST(request) {
       }, { status: 409 })
     }
 
+    let stillOn
+    try {
+      stillOn = await doorsStillOnFrom(db, body.profile_id, body.location_id)
+    } catch (e) {
+      return NextResponse.json({ success: false, error: e.message }, { status: 503 })
+    }
     const { data: created, error: insertErr } = await db
       .from('profile_locations')
       .insert({
         profile_id: body.profile_id,
         location_id: body.location_id,
         role: body.role,
+        ...stillOn,
       })
       .select()
       .single()
@@ -204,6 +214,11 @@ export async function POST(request) {
       }
     }
 
+    // STAFFARCH.1 — they stay on the Archived tab of the studio they left.
+    const recorded = await recordStudioDeparture({ db, link: existing, actorId: user.id })
+    if (!recorded && doorsMayBeOn(existing)) {
+      return NextResponse.json({ success: false, error: NOT_RECORDED }, { status: 503 })
+    }
     const { error: delErr } = await db
       .from('profile_locations')
       .delete()
@@ -213,6 +228,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: delErr.message }, { status: 400 })
     }
 
+    const doors = await closeDoorsAfterLeaving({ db, id: body.profile_id, locationId: body.location_id })
     await logAssignmentChange(db, {
       actorId: user.id,
       targetProfileId: body.profile_id,
@@ -222,7 +238,7 @@ export async function POST(request) {
       after: null,
     })
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, doors_open: doors.open, ...(doors.open ? { warning: DOORS_OPEN_WARNING } : {}) })
   }
 
   // Unreachable due to the discriminated union, but defensive.

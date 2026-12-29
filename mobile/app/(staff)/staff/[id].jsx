@@ -2,7 +2,7 @@
 // via the SDK and shows their profile + per-studio assignments. No edit
 // controls (C2). Admin-gated like the list.
 import { useState, useEffect, useCallback } from 'react'
-import { View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
+import { Alert, View, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native'
 import { Text } from '../../../components/ui/Text'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useAuth } from '../../../lib/auth-context'
@@ -10,6 +10,8 @@ import { sdk } from '../../../lib/sdk'
 import { formatRole, formatEmploymentType } from '../../../lib/staff-format'
 import { Button, Notice, SectionTitle } from '../../../components/ui'
 import { canMobile } from '../../../lib/permissions'
+import { canArchiveAt } from '../../../lib/staff-archive'
+import ArchiveStaffModal from '../../../components/ArchiveStaffModal'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -43,6 +45,7 @@ export default function StaffDetail() {
   const [error, setError] = useState(null)
   const [resetting, setResetting] = useState(false)
   const [resetSent, setResetSent] = useState(false)
+  const [leaving, setLeaving] = useState(null) // STAFFARCH.1 — the studio they are being archived from
 
   const load = useCallback(async () => {
     setError(null)
@@ -91,9 +94,20 @@ export default function StaffDetail() {
                 {assignments.length === 0
                   ? <Text className="py-2 text-[15px] text-un1t-subtle">No studio assignments.</Text>
                   : assignments.map((pl, i) => (
-                      <View key={pl.location_id || i} className={`py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
-                        <Text className="text-row font-medium text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
-                        <Text className="mt-0.5 text-[15px] text-un1t-subtle">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
+                      <View key={pl.location_id || i} className={`flex-row items-center gap-3 py-3 ${i > 0 ? 'border-t border-un1t-border' : ''}`}>
+                        <View className="flex-1">
+                          <Text className="text-row font-medium text-un1t-text">{pl.locations?.name || pl.location_id}</Text>
+                          <Text className="mt-0.5 text-[15px] text-un1t-subtle">{formatRole(pl.role)}{pl.is_default ? ' · default' : ''}</Text>
+                        </View>
+                        {canArchiveAt(profile, staff, pl) && (
+                          <Button
+                            variant="quietDanger"
+                            size="sm"
+                            label="Archive"
+                            accessibilityLabel={`Archive from ${pl.locations?.name || 'this studio'}`}
+                            onPress={() => setLeaving({ id: pl.location_id, name: pl.locations?.name || 'this studio' })}
+                          />
+                        )}
                       </View>
                     ))}
               </View>
@@ -140,6 +154,20 @@ export default function StaffDetail() {
             </>
           )}
         </ScrollView>
+      )}
+      {leaving && staff && (
+        <ArchiveStaffModal
+          staff={staff}
+          studio={leaving}
+          onClose={() => setLeaving(null)}
+          onDone={(message) => {
+            setLeaving(null)
+            Alert.alert('Archived', message)
+            // They may have no studio left to show here: back to the list, which reloads.
+            if (router.canGoBack()) router.back()
+            else router.replace('/staff')
+          }}
+        />
       )}
     </View>
   )

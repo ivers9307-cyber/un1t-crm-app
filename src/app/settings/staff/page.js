@@ -2,7 +2,7 @@
 //
 // SETTINGS.4 split this out of the inline table on /settings so the
 // settings page stops being dominated by a 50-row roster table.
-// Search + status filter happen client-side via StaffSearchableList.
+// Search + filters happen client-side via StaffSearchableList.
 // Server fetches the full list (today small enough that pagination
 // isn't worth the complexity).
 
@@ -15,20 +15,49 @@ import Link from 'next/link'
 import LoadProblem from '@/components/LoadProblem'
 import NoteStrip from '@/components/NoteStrip'
 import SettingsPage from '@/components/settings/SettingsPage'
-import { buttonClasses } from '@/components/ui'
+import { Tabs, buttonClasses } from '@/components/ui'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
+import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
+import { archiveStudioIds, canArchiveStaffAt, listArchivedStaff } from '@/lib/staff-archive'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 
 export const dynamic = 'force-dynamic'
 
-export default async function StaffIndexPage() {
+const TABS = [
+  { id: 'active', label: 'Active', href: '/settings/staff' },
+  { id: 'archived', label: 'Archived', href: '/settings/staff?tab=archived' },
+]
+
+const addStaff = <Link href="/settings/staff/new" className={buttonClasses({ className: 'max-md:min-h-[44px]' })}>Add staff</Link>
+
+export default async function StaffIndexPage(props) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   if (!hasPermission(user, 'settings')) redirect('/')
 
   const db = createServerClient()
+
+  // STAFFARCH.1 — the archive is for owners and managers of a studio (and
+  // masters), and lists only the studios they run.
+  const archiveStudios = user.isMaster ? (user.locations || []).map(l => l.id) : archiveStudioIds(user)
+  const canSeeArchive = user.isMaster || archiveStudios.length > 0
+  const studios = (user.locations || []).map(({ id, name }) => ({ id, name }))
+  const tab = canSeeArchive && (await props?.searchParams)?.tab === 'archived' ? 'archived' : 'active'
+  const tabs = canSeeArchive ? <Tabs tabs={TABS} activeId={tab} label="Team members" className="mb-4" /> : null
+
+  if (tab === 'archived') {
+    const archive = await listArchivedStaff({ db, user })
+    return (
+      <SettingsPage wide title="Team members" context="People who no longer work at a studio. Their past shifts, pay and leave are kept." action={addStaff}>
+        {tabs}
+        {archive.ok ? (
+          <ArchivedStaffList rows={archive.data} studios={studios.filter(s => archiveStudios.includes(s.id))} canOpenProfiles={!!user.isMaster} />
+        ) : <LoadProblem title="The archive could not be loaded." />}
+      </SettingsPage>
+    )
+  }
 
   // 🔴 STAFF-LIST-SCOPE.1 — WHOSE roster is this, and WHAT of it may leave
   // the server?
@@ -51,7 +80,7 @@ export default async function StaffIndexPage() {
   // organisation's staff included — for anyone with `settings`. A caller now
   // sees the people they actually work with: master everyone, otherwise
   // anyone assigned to a location the caller is assigned to.
-  const STAFF_COLUMNS = 'id, full_name, email, role, active, profile_locations(location_id, locations(name))'
+  const STAFF_COLUMNS = 'id, full_name, email, role, active, profile_locations(location_id, role, locations(name))'
 
   let visibleIds = null // null = unrestricted (master)
   if (!user.isMaster) {
@@ -95,7 +124,8 @@ export default async function StaffIndexPage() {
       ? excludeNonPeople(db.from('profiles').select('id, active'))
       : { data: [] },
   ])
-  const staff = staffRes.data || []
+  // Leavers are on the Archived tab.
+  const staff = (staffRes.data || []).filter(s => s.active !== false)
   const devices = devicesRes.data || []
 
   // Verdicts computed server-side (one clock, shared lib) so the client
@@ -140,6 +170,15 @@ export default async function StaffIndexPage() {
     ])
   )
 
+  // Where the caller may archive each person from. The routes judge it again.
+  const studioNames = new Map(studios.map(s => [s.id, s.name]))
+  const archivableById = Object.fromEntries(staff.map(s => [
+    s.id,
+    (s.profile_locations || [])
+      .filter(l => canArchiveStaffAt(user, s, l.location_id, l.role))
+      .map(l => ({ id: l.location_id, name: l.locations?.name || studioNames.get(l.location_id) || 'this studio' })),
+  ]))
+
   // A failed read is never shown as "nobody", or as "No app" for everyone.
   const devicesFailed = !!(devicesRes.error || activeRes.error)
 
@@ -153,8 +192,9 @@ export default async function StaffIndexPage() {
           {user.isMaster ? 'across all locations.' : 'at your locations.'}
         </>
       )}
-      action={<Link href="/settings/staff/new" className={buttonClasses({ className: 'max-md:min-h-[44px]' })}>Add staff</Link>}
+      action={addStaff}
     >
+      {tabs}
       {devicesFailed && !staffRes.error && (
         <NoteStrip tone="apricot" className="mb-4">Couldn&apos;t load the phones people use, so the Device column is left out. Reload to try again.</NoteStrip>
       )}
@@ -169,6 +209,8 @@ export default async function StaffIndexPage() {
           verdictsById={verdictsById}
           permissionsById={permissionsById}
           targetVersion={targetVersion}
+          studios={studios}
+          archivableById={archivableById}
         />
       )}
     </SettingsPage>

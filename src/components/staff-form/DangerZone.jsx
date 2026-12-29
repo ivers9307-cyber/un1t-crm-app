@@ -26,7 +26,7 @@ export default function DangerZone({ staffId, staffName, isActive, callerIsMaste
     <FormSection title="Deactivate or delete">
       <p className={HINT}>
         {isActive
-          ? "Deactivating revokes all door access and prevents sign-in. Their history (shifts, contact events, audit log) stays intact, which is almost always what you want when someone leaves."
+          ? "Deactivating revokes all door access and prevents sign-in. Their history (shifts, contact events, audit log) stays intact, which is almost always what you want when someone leaves. If they still work at another studio, use Archive in the team list instead."
           : "This account is deactivated. Reactivate to restore access, or permanently delete (master only). Permanent delete removes their personal details, staff access, any admin role and upcoming shifts (their login is disabled too, unless the same account is also a gym member or event host); their past shifts (including any already started today), leave, invoices and reports stay under their name."}
       </p>
 
