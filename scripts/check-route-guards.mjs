@@ -73,6 +73,11 @@ const SESSION_GUARDS = [
   // returns null for staff/non-host users; every /api/host route 401s on null
   // and scopes all reads to host.id — verified in src/lib/host-auth.js. (HOST-PORTAL.1)
   'getCurrentHost(',
+  // HOSTAPP.1 — getHostSession (src/lib/app-host-auth.js) is getCurrentHost for a
+  // cookie session, or the host linked to the active staff member whose Bearer
+  // token was sent; null otherwise, and every caller 401s on null. Which routes
+  // may use it is held by tests/app-host-reach-guard.test.js.
+  'getHostSession(',
   // HOSTCHECKIN.1 — withHostAuth (src/lib/with-host-auth.js) calls getCurrentHost
   // and 401s on null before the handler runs; the route still scopes to host.id.
   'withHostAuth(',

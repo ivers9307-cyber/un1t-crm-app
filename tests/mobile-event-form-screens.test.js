@@ -53,6 +53,17 @@ describe('the event form on the phone (wiring)', () => {
     expect(PARTS).toMatch(/if \(opening\.current\) return\s+opening\.current = true/)
     expect(PARTS).toMatch(/finally \{\s+opening\.current = false/)
   })
+  // Two changes can arrive before the screen redraws: one built from the form
+  // on screen undoes the other (a typed time or a picked day vanished).
+  it('a change is made to the newest form, never to the one on screen', () => {
+    for (const code of [FORM, PARTS]) {
+      expect(code.match(/\bset\((?=\(f\) =>|addSession\))/g).length).toBeGreaterThan(5)
+      expect(code.replace(/\bconst set = /g, '')).not.toMatch(/\bset\((?!\(f\) =>|addSession\))/)
+      expect(code).not.toMatch(/\.\.\.form\b/)
+    }
+    expect(FORM).toMatch(/latest\.current = change\(before\)/)
+    expect(FORM).toMatch(/const now = latest\.current/)
+  })
   it('leaving with something typed asks first', () => {
     expect(FORM).toMatch(/usePreventRemove\(!savedId && \(dirty \|\| saving \|\| page !== null\)/)
   })

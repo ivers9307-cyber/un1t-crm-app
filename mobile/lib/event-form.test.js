@@ -55,6 +55,8 @@ describe('a new event', () => {
   })
   it('puts sessions in time order', () => {
     const f = addSession(filled())
+    // A change worked out from the session as it is now, not as it was drawn.
+    expect(updateSession(updateSession(f, f.sessions[1].key, { time: '9' }), f.sessions[1].key, (x) => ({ time: `${x.time}am` })).sessions[1].time).toBe('9am')
     const g = updateSession(f, f.sessions[1].key, { time: '8am' })
     expect(createBody(g, LOC).waves.map((w) => [w.start_time, w.display_order])).toEqual([['08:00', 0], ['10:00', 1]])
   })

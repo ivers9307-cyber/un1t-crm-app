@@ -217,6 +217,10 @@ const SCOPING_HELPERS = [
   // src/lib/host-auth.js — resolves session → host_users → event_hosts and
   // 401s for non-hosts; reads are scoped to host.id (HOST-PORTAL.1).
   'getCurrentHost(',
+  // HOSTAPP.1 — src/lib/app-host-auth.js: getCurrentHost for a cookie session,
+  // or the host_users link of the active staff member whose Bearer token was
+  // sent; null for anyone else, and reads are scoped to host.id the same way.
+  'getHostSession(',
   // src/app/api/invoices-inbox/_helpers.js — getCurrentUser + master/owner-
   // at-location + invoice fetched via its location (401/403/404).
   'loadInvoiceForUser(',
@@ -410,6 +414,9 @@ export const EXEMPT = {
   },
   'src/app/api/public/events/[slug]/calendar.ics/route.js': {
     race_events: 'CALENDAR.1 add-to-calendar file: race_events row resolved by published slug + active/published flags (the same row the public event page serves); reads one row, writes nothing, rate-limited per IP.',
+  },
+  'src/app/api/mobile/host-events/route.js': {
+    race_events: 'HOSTAPP.1 — "My events" in the staff app: every row is read with .eq(host_id) on the signed-in host (withHostAuth → getHostSession), never an id from the request; host events sit on a hidden anchor location, so host_id is their tenancy boundary (HOST-PORTAL.1). Reads only.',
   },
   'src/app/api/host/events/[id]/checkin/all/route.js': {
     race_checkins: 'HOSTCHECKIN.1 — a host checks in everyone on one entry of their OWN event. The registration is read by id and refused (404) unless its race_event_id is the URL event AND that event\'s host_id is the signed-in host (withHostAuth → getCurrentHost); host events sit on a hidden anchor location, so host_id is their tenancy boundary (HOST-PORTAL.1). The upsert writes only that registration\'s own team members, with the event\'s own location_id.',

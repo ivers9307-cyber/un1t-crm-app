@@ -165,8 +165,9 @@ export function addSession(form) {
   return { ...form, sessions: [...form.sessions, newSession(`s${n + 1}`, last?.places || '')] }
 }
 
+/** `patch` is what changed, or (session) => what changed. */
 export function updateSession(form, key, patch) {
-  return { ...form, sessions: form.sessions.map((s) => (s.key === key ? { ...s, ...patch } : s)) }
+  return { ...form, sessions: form.sessions.map((s) => (s.key === key ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s)) }
 }
 
 /**
