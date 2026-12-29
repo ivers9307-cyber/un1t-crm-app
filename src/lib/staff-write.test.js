@@ -685,6 +685,16 @@ describe('syncStaffAssignments — the saved door state is the real one (ONBOARD
     expect(res.unifiErrors.join(' ')).toMatch(/may be on/)
   })
 
+  it('turning off, or changing the linked user, with no readable door settings is never saved as done', async () => {
+    unifi.getLocationUnifiConfig.mockReturnValue({ configured: false })
+    for (const change of [{ unifi_door_access: false }, { unifi_door_access: true, unifi_user_id: 'u2' }]) {
+      const db = syncDb()
+      const res = await run(db, change, link())
+      expect(db.calls.updates[0].row).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u1' })
+      expect(res.unifiErrors.join(' ')).toMatch(/could not be turned off/)
+    }
+  })
+
   it('doors marked on with no UniFi user: a failed grant to a new one is taken back, or recorded', async () => {
     unifi.syncUnifiUserPolicyForRole.mockRejectedValue(new unifi.UnifiError('timed out'))
     const unlinked = link({ unifi_user_id: null })

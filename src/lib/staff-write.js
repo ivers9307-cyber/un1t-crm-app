@@ -415,16 +415,20 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
       unifiErrors.push('The studio could not be read, so door access was not changed. Save again to retry.')
     } else if (locationRow) {
       try {
-        // Linked to someone else in UniFi, or unlinked, while the doors were
-        // on: the old UniFi user keeps working doors unless they go first.
-        if (hadDoor && existing.unifi_user_id && existing.unifi_user_id !== unifiUserId) {
+        // Doors that were on go off first: when the toggle is off, and when a
+        // different UniFi user (or none) is linked, or the old one keeps a
+        // working door. No settings means nothing was turned off, and a failed
+        // settings read looks the same, so it is never saved as off.
+        const linkChanged = hadDoor && existing.unifi_user_id !== unifiUserId
+        if (hadDoor && existing.unifi_user_id && (!wantsDoor || linkChanged)) {
           const cfg = await getUnifiConfig(db, locationRow)
-          if (cfg.configured) {
-            await revokeUnifiUserPolicies(cfg, existing.unifi_user_id)
-            oldUserRevoked = true
+          if (!cfg.configured) {
+            throw new UnifiError(`${locationRow.name || 'This studio'}: their doors could not be turned off, because the door system is not set up or its settings could not be read.`)
           }
+          await revokeUnifiUserPolicies(cfg, existing.unifi_user_id)
+          oldUserRevoked = true
         }
-        unifiUserId = await applyDoorAccessChange({
+        if (wantsDoor || !oldUserRevoked || (linkChanged && unifiUserId)) unifiUserId = await applyDoorAccessChange({
           db,
           profile: targetBefore,
           location: locationRow,
