@@ -27,6 +27,7 @@ function makeDb({ profile, existing = null }) {
     if (q.table === 'profiles') return { data: profile, error: null }
     if (q.table === 'profile_locations' && q.action === 'select') return { data: existing, error: null }
     if (q.table === 'profile_locations') return { data: { profile_id: q.payload?.profile_id ?? LIVING, location_id: LOC, role: q.payload?.role }, error: null }
+    if (q.table === 'staff_studio_archive') return { data: null, error: null }
     if (q.table === 'assignment_change_log') return { data: null, error: null }
     throw new Error(`unexpected ${q.action} on ${q.table}`)
   })

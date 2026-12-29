@@ -11,7 +11,7 @@ import { sdk } from '../../../lib/sdk'
 import { formatRole } from '../../../lib/staff-format'
 import { canMobile } from '../../../lib/permissions'
 import { Avatar, Button, ListRow, Notice, Tabs } from '../../../components/ui'
-import { activeStaff, archivedLine, canSeeArchive } from '../../../lib/staff-archive'
+import { activeStaff, archivedLine, canSeeArchive, doorsAnswer } from '../../../lib/staff-archive'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { colors } from '../../../lib/colors'
 
@@ -47,6 +47,7 @@ export default function StaffDirectory() {
   const [archived, setArchived] = useState(null) // null = not loaded, never "nobody"
   const [archiveError, setArchiveError] = useState(null)
   const [restoring, setRestoring] = useState(null)
+  const [closing, setClosing] = useState(null) // the row whose doors are being turned off
   const busy = useRef(false)
 
   const load = useCallback(async () => {
@@ -71,13 +72,24 @@ export default function StaffDirectory() {
     const res = await sdk.staff.restore(row.profile_id, row.location_id)
     busy.current = false
     setRestoring(null)
-    if (res.success) Alert.alert('Restored', `${row.full_name} is back at ${row.location_name}. Door access stays off until someone turns it on.`)
+    if (res.success) Alert.alert('Restored', `${row.full_name} is back at ${row.location_name}. ${res.data?.doors_open ? 'Their doors were never turned off, so they are still on.' : 'Door access stays off until someone turns it on.'}`)
     else Alert.alert('Not restored', res.error || 'That did not work. Try again.')
+    load()
+  }
+  // Archiving someone again changes nothing but their doors: it is the retry.
+  async function closeDoors(row) {
+    if (busy.current) return
+    busy.current = true
+    setClosing(row.key)
+    const res = await sdk.staff.archive(row.profile_id, row.location_id)
+    busy.current = false
+    setClosing(null)
+    Alert.alert(...doorsAnswer(row, res))
     load()
   }
   const askRestore = (row) => Alert.alert(
     `Restore ${row.full_name} at ${row.location_name}?`,
-    'They can sign in again, with the role and permissions they had here. Door access stays off, and they are not put back on any shifts.',
+    `They can sign in again, with the role and permissions they had here. ${row.doors_open ? 'Their doors may still be on.' : 'Door access stays off.'} They are not put back on any shifts.`,
     [{ text: 'Cancel', style: 'cancel' }, { text: 'Restore', onPress: () => restore(row) }],
   )
 
@@ -140,10 +152,14 @@ export default function StaffDirectory() {
                     <>
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle">{formatRole(row.role)} · {row.location_name || 'No studio'}</Text>
                       <Text className="mt-0.5 text-[15px] text-un1t-subtle">{archivedLine(row)}</Text>
+                      {row.doors_open && <Text className="mt-0.5 text-[15px] font-semibold text-un1t-danger">Doors may still be on</Text>}
                     </>
                   )}
                   right={row.can_restore ? (
-                    <Button size="sm" variant="secondary" label="Restore" accessibilityLabel={`Restore ${row.full_name}`} loading={restoring === row.key} disabled={!!restoring} onPress={() => askRestore(row)} />
+                    <View className="gap-2">
+                      {row.doors_open && <Button size="sm" variant="secondary" label="Turn off doors" accessibilityLabel={`Turn off doors for ${row.full_name}`} loading={closing === row.key} disabled={!!restoring || !!closing} onPress={() => closeDoors(row)} />}
+                      <Button size="sm" variant="secondary" label="Restore" accessibilityLabel={`Restore ${row.full_name}`} loading={restoring === row.key} disabled={!!restoring || !!closing} onPress={() => askRestore(row)} />
+                    </View>
                   ) : null}
                 />
               ))}

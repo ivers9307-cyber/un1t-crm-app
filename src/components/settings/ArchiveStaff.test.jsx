@@ -74,4 +74,16 @@ describe('the Archived list', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/staff/s3/studios/a/restore', { method: 'POST' }))
     expect(await screen.findByText(/Gil Gone is back at North/)).toBeTruthy()
   })
+
+  it('doors that may still be on are flagged, and can be tried again', async () => {
+    fetch.mockResolvedValueOnce(answer({ success: true, data: { doors_open: true } })).mockResolvedValueOnce(answer({ success: true, data: { doors_open: false } }))
+    render(<ArchivedStaffList rows={[{ ...row, doors_open: true }]} studios={[NORTH]} />)
+    expect(screen.getAllByText('Doors may still be on').length).toBeGreaterThan(0)
+    const button = () => screen.getByRole('button', { name: 'Turn off doors for Gil Gone at North' })
+    fireEvent.click(button())
+    expect(await screen.findByText(/did not answer/)).toBeTruthy()
+    expect(fetch).toHaveBeenCalledWith('/api/staff/s3/studios/a/archive', { method: 'POST' })
+    fireEvent.click(button())
+    expect(await screen.findByText("Gil Gone's doors at North are off.")).toBeTruthy()
+  })
 })

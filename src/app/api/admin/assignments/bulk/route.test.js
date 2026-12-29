@@ -29,6 +29,7 @@ function makeDb({ tombstones = [GONE], profilesError = null } = {}) {
     }
     if (q.table === 'profile_locations' && q.action === 'select') return { data: null, error: null }
     if (q.table === 'profile_locations') return { data: { ...q.payload }, error: null }
+    if (q.table === 'staff_studio_archive') return { data: null, error: null }
     if (q.table === 'assignment_change_log') return { data: null, error: null }
     throw new Error(`unexpected ${q.action} on ${q.table}`)
   })
@@ -53,5 +54,23 @@ describe('POST /api/admin/assignments/bulk — a tombstone cannot be assigned', 
     const res = await POST(req({ action: 'upsert', role: 'owner', pairs: [{ profile_id: LIVING, location_id: LOC }] }))
     expect(res.status).toBe(500)
     expect(queriesOf(db, 'profile_locations', 'insert')).toEqual([])
+  })
+})
+
+// STAFFARCH.1 — invented ids. One door system that is down must not keep anyone in.
+describe('bulk delete', () => {
+  it('takes everyone off first, and only then turns doors off', async () => {
+    const order = []
+    const db = fakeDb((q) => {
+      if (q.table === 'profile_locations' && q.action === 'delete') order.push('delete')
+      if (q.table === 'staff_studio_archive' && q.action === 'select') order.push('doors')
+      if (q.table === 'profile_locations' && q.action === 'select') return { data: { profile_id: LIVING, location_id: LOC, role: 'staff' }, error: null }
+      return { data: null, error: null }
+    })
+    createServerClient.mockReturnValue(db)
+    const pair = { profile_id: LIVING, location_id: LOC }
+    const res = await POST(req({ action: 'delete', pairs: [pair, { ...pair, profile_id: GONE }] }))
+    expect(res.status).toBe(200)
+    expect(order).toEqual(['delete', 'delete', 'doors', 'doors'])
   })
 })

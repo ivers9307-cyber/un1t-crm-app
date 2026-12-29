@@ -8,12 +8,12 @@ vi.mock('@/lib/supabase', () => ({ createServerClient: () => h.db }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('@/lib/audit', () => ({ logAuditEvent: vi.fn(async () => ({})) }))
 vi.mock('@/lib/staff-login-access', () => ({ suspendStaffLogin: vi.fn(), restoreStaffLogin: vi.fn() }))
-vi.mock('@/lib/staff-write', () => ({ revokeDoorAccessForDeactivation: vi.fn() }))
+vi.mock('@/lib/unifi-access', () => ({ getUnifiConfig: vi.fn(async () => ({ configured: true })), revokeUnifiUserPolicies: vi.fn() }))
 
 import { GET, POST as archive } from './archive/route.js'
 import { POST as restore } from './restore/route.js'
 import { suspendStaffLogin, restoreStaffLogin } from '@/lib/staff-login-access'
-import { revokeDoorAccessForDeactivation } from '@/lib/staff-write'
+import { revokeUnifiUserPolicies } from '@/lib/unifi-access'
 import { logAuditEvent } from '@/lib/audit'
 
 const A = 'a0000000-0000-4000-8000-000000000001'
@@ -26,7 +26,15 @@ let rpc
 beforeEach(() => {
   vi.clearAllMocks()
   h.user = { id: 'me', full_name: 'Olive Owner', role: 'owner', isMaster: false, rolesByLocation: { [A]: 'owner', [B]: 'staff' }, locations: [{ id: A }, { id: B }], activeLocation: { id: B } }
-  rpc = vi.fn((a) => ({ already_archived: false, last_studio: true, removed_shifts: [SHIFT], cancelled_swaps: 1, dry_run: a.p_dry_run }))
+  // What the SQL does to the two tables, so the doors step has its row to read.
+  const leave = (a) => {
+    const t = h.db.tables
+    const i = t.profile_locations.findIndex((l) => l.profile_id === a.p_profile_id && l.location_id === a.p_location_id)
+    if (a.p_dry_run || i < 0) return
+    const [link] = t.profile_locations.splice(i, 1)
+    t.staff_studio_archive.push({ profile_id: link.profile_id, location_id: link.location_id, role: link.role, link })
+  }
+  rpc = vi.fn((a) => leave(a) || ({ already_archived: false, last_studio: true, removed_shifts: [SHIFT], cancelled_swaps: 1, dry_run: a.p_dry_run }))
   h.db = createFakeDb({
     tables: {
       locations: [{ id: A, name: 'North' }, { id: B, name: 'South' }],
@@ -36,14 +44,14 @@ beforeEach(() => {
         { id: 'p3', full_name: 'Else Where', role: 'staff', active: true, deleted_at: null, is_service_account: false },
       ],
       profile_locations: [
-        { id: 'l1', profile_id: 'p1', location_id: A, role: 'staff', unifi_door_access: true },
+        { id: 'l1', profile_id: 'p1', location_id: A, role: 'staff', unifi_door_access: true, unifi_user_id: 'u1' },
         { id: 'l2', profile_id: 'p2', location_id: A, role: 'owner' }, { id: 'l3', profile_id: 'p3', location_id: B, role: 'staff' },
       ],
       staff_studio_archive: [],
     },
     rpc: { archive_staff_at_studio: (a) => rpc(a), restore_staff_at_studio: () => ({ reactivated: true }) },
   })
-  revokeDoorAccessForDeactivation.mockResolvedValue(null)
+  revokeUnifiUserPolicies.mockResolvedValue(undefined)
   suspendStaffLogin.mockResolvedValue({ outcome: 'banned', ok: true, warning: null })
   restoreStaffLogin.mockResolvedValue({ outcome: 'restored', ok: true, error: null })
 })
@@ -53,13 +61,16 @@ describe('archive', () => {
     const res = await GET(req(), ctx('p1'))
     expect((await res.json()).data).toEqual({ last_studio: true, shifts: [{ date: '2027-01-04', start_time: '06:00:00', end_time: '09:00:00', name: 'Early' }] })
     expect(rpc.mock.calls.map(([a]) => a.p_dry_run)).toEqual([true])
-    expect(revokeDoorAccessForDeactivation).not.toHaveBeenCalled()
+    expect(revokeUnifiUserPolicies).not.toHaveBeenCalled()
   })
-  it('POST closes the doors, then archives, then blocks the login at the last studio', async () => {
+  it('POST cuts access, blocks the login at the last studio, then turns the doors off', async () => {
     const res = await archive(req(), ctx('p1'))
-    expect(await res.json()).toEqual({ success: true, data: { last_studio: true, removed_shifts: 1 } })
+    expect(await res.json()).toEqual({ success: true, data: { last_studio: true, removed_shifts: 1, doors_open: false } })
     expect(rpc.mock.calls.map(([a]) => a.p_dry_run)).toEqual([true, false])
-    expect(revokeDoorAccessForDeactivation.mock.invocationCallOrder[0]).toBeLessThan(suspendStaffLogin.mock.invocationCallOrder[0])
+    expect(rpc.mock.invocationCallOrder[1]).toBeLessThan(suspendStaffLogin.mock.invocationCallOrder[0])
+    expect(suspendStaffLogin.mock.invocationCallOrder[0]).toBeLessThan(revokeUnifiUserPolicies.mock.invocationCallOrder[0])
+    expect(revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u1')
+    expect(h.db.tables.staff_studio_archive[0].link).toMatchObject({ unifi_door_access: false, unifi_user_id: 'u1' })
     expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: 'profile.studio_archived', locationId: A }))
   })
   it('leaves the login alone when they still work somewhere else', async () => {
@@ -67,10 +78,26 @@ describe('archive', () => {
     await archive(req(), ctx('p1'))
     expect(suspendStaffLogin).not.toHaveBeenCalled()
   })
-  it('a door system that refuses stops everything', async () => {
-    revokeDoorAccessForDeactivation.mockResolvedValue({ status: 502, error: 'No door' })
-    expect((await archive(req(), ctx('p1'))).status).toBe(502)
-    expect(rpc.mock.calls.every(([a]) => a.p_dry_run)).toBe(true)
+  it('a door system that is down never keeps them in: access goes, it says so, and a repeat is the retry', async () => {
+    revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('offline'))
+    const res = await archive(req(), ctx('p1'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.data.doors_open).toBe(true)
+    expect(body.warning).toContain('doors may still be on')
+    expect(suspendStaffLogin).toHaveBeenCalled()
+    expect(h.db.tables.profile_locations.some((l) => l.profile_id === 'p1')).toBe(false)
+    expect(h.db.tables.staff_studio_archive[0].link.unifi_door_access).toBe(true)
+
+    rpc.mockImplementation(() => ({ already_archived: true, last_studio: true, removed_shifts: [], cancelled_swaps: 0 }))
+    expect((await (await archive(req(), ctx('p1'))).json()).data.doors_open).toBe(false)
+    expect(h.db.tables.staff_studio_archive[0].link.unifi_door_access).toBe(false)
+  })
+  it('an archive that failed leaves the doors alone', async () => {
+    const before = rpc.getMockImplementation()
+    rpc.mockImplementation((a) => { if (!a.p_dry_run) throw new Error('boom'); return before(a) })
+    await archive(req(), ctx('p1')).catch(() => {})
+    expect(revokeUnifiUserPolicies).not.toHaveBeenCalled()
   })
   it('404 for a stranger to the studio, 403 for a peer owner or a studio they do not own', async () => {
     expect((await archive(req(), ctx('p3'))).status).toBe(404)
@@ -84,8 +111,15 @@ describe('archive', () => {
 describe('restore', () => {
   beforeEach(() => { h.db.tables.staff_studio_archive.push({ profile_id: 'p3', location_id: A, role: 'staff', link: {} }) })
   it('brings them back and lifts the login block', async () => {
-    expect(await (await restore(req(), ctx('p3'))).json()).toEqual({ success: true, data: { reactivated: true } })
+    expect(await (await restore(req(), ctx('p3'))).json()).toEqual({ success: true, data: { reactivated: true, doors_open: false } })
     expect(restoreStaffLogin).toHaveBeenCalledWith(h.db, 'p3', { transition: true })
+  })
+  it('doors that never went off come back shown as on', async () => {
+    h.db.tables.staff_studio_archive[0].link = { unifi_door_access: true, unifi_user_id: 'u3' }
+    h.db.tables.profile_locations.push({ id: 'l4', profile_id: 'p3', location_id: A, role: 'staff', unifi_door_access: false })
+    revokeUnifiUserPolicies.mockRejectedValue(new Error('offline'))
+    expect((await (await restore(req(), ctx('p3'))).json()).data.doors_open).toBe(true)
+    expect(h.db.tables.profile_locations.find((l) => l.id === 'l4')).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u3' })
   })
   it('says so when they still cannot sign in', async () => {
     restoreStaffLogin.mockResolvedValue({ outcome: 'restore_failed', ok: false, error: 'cannot sign in yet' })

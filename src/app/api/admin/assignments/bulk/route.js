@@ -28,7 +28,7 @@ import {
   canRemoveSelfFromLastOwnerLocation,
 } from '@/lib/assignment-changes'
 import { isTombstone } from '@/lib/staff-tombstone'
-import { recordStudioDeparture } from '@/lib/staff-archive'
+import { closeDoorsAfterLeaving, doorsStillOnFrom, recordStudioDeparture } from '@/lib/staff-archive'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -67,6 +67,7 @@ export async function POST(request) {
 
   const db = createServerClient()
   const results = []
+  const left = []
 
   // STAFFDELETE.1 — a permanently deleted staff member keeps a profiles row (a
   // tombstone) and must never be given a studio role again. One read for the
@@ -107,6 +108,7 @@ export async function POST(request) {
               profile_id: pair.profile_id,
               location_id: pair.location_id,
               role: body.role,
+              ...await doorsStillOnFrom(db, pair.profile_id, pair.location_id),
             })
             .select()
             .single()
@@ -192,6 +194,7 @@ export async function POST(request) {
         results.push({ pair: pairKey, outcome: 'failed', reason: delErr.message })
         continue
       }
+      left.push(pair)
       await logAssignmentChange(db, {
         actorId: user.id,
         targetProfileId: pair.profile_id,
@@ -205,6 +208,10 @@ export async function POST(request) {
       results.push({ pair: pairKey, outcome: 'failed', reason: e?.message || 'exception' })
     }
   }
+
+  // Doors last and together: one that does not answer must not keep the next
+  // person's access on while it times out.
+  await Promise.all(left.map((p) => closeDoorsAfterLeaving({ db, id: p.profile_id, locationId: p.location_id })))
 
   // Summary counts to make UI feedback easy.
   const summary = results.reduce((acc, r) => {

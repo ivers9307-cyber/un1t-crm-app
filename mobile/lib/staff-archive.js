@@ -36,6 +36,13 @@ export function archivedLine(row) {
   return `Archived ${day}${row.archived_by ? ` by ${row.archived_by}` : ''}`
 }
 
+/** The alert's title and words after "Turn off doors". */
+export function doorsAnswer(row, res) {
+  if (!res.success) return ['Doors not turned off', res.error || 'That did not work. Try again.']
+  if (res.data?.doors_open) return ['Doors may still be on', `The door system at ${row.location_name} did not answer. Try again later, or turn them off in UniFi.`]
+  return ['Doors are off', `${row.full_name}'s doors at ${row.location_name} are off.`]
+}
+
 /** What to say once it is done. */
 export function archivedMessage(name, studio, data, warning) {
   const n = data?.removed_shifts || 0

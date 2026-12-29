@@ -251,13 +251,19 @@ export async function DELETE(request, props) {
   // Defence in depth: the deactivate flow already revoked door access. A UniFi
   // failure does not stop the delete — the UniFi user is keyed on its own id
   // and the door flags are about to be deleted with profile_locations.
-  for (const link of profile.profile_locations || []) {
+  // STAFFARCH.1 — doors left on at a studio they were archived from count too:
+  // the delete clears that record.
+  const { data: left, error: leftError } = await db.from('staff_studio_archive').select('link, locations(id, name, settings)').eq('profile_id', id)
+  if (leftError) console.warn('[permanent-delete] could not read their archived studios:', leftError.message)
+  const doorsLeftOn = []
+  for (const link of [...(profile.profile_locations || []), ...(left || []).map((a) => ({ ...a.link, locations: a.locations }))]) {
     if (!link.unifi_door_access || !link.unifi_user_id || !link.locations) continue
     const cfg = await getUnifiConfig(db, link.locations)
     if (!cfg.configured) continue
     try {
       await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
     } catch (e) {
+      doorsLeftOn.push(link.locations.name)
       console.warn(`[permanent-delete] unifi revoke failed at ${link.locations.name}:`, e instanceof UnifiError ? e.message : e?.message || e)
     }
   }
@@ -281,6 +287,7 @@ export async function DELETE(request, props) {
   const auth = await finishTombstoneAuth(db, id)
   const disposition = auth.disposition
   const warnings = [...auth.warnings]
+  if (doorsLeftOn.length > 0) warnings.push(`Their doors may still be on at ${doorsLeftOn.join(' and ')}. Remove them in UniFi.`)
 
   try {
     const bucket = db.storage.from('branding')

@@ -5,7 +5,7 @@
 // the previously-inline behavior exactly; the characterization tests
 // pin it.
 
-import { recordStudioDeparture } from '@/lib/staff-archive'
+import { doorsStillOnFrom, recordStudioDeparture } from '@/lib/staff-archive'
 import { OWNER_ASSIGNABLE_ROLES, MASTER_ASSIGNABLE_ROLES } from '@/lib/schemas'
 import { diffPermissionsBlob, hydratePermissions, mergeTemplates } from '@shared/permissions'
 import { splitCompFromProfilePatch, upsertCompensationForProfile, getCompensationForProfile } from '@/lib/profile-compensation'
@@ -330,20 +330,25 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
   // 1. Revoke + delete rows that are no longer in the desired set.
   for (const link of (targetBefore.profile_locations || [])) {
     if (desiredIds.has(link.location_id)) continue
+    let doorsOff = !link.unifi_door_access
+    let doorsError = null
     if (link.unifi_door_access && link.unifi_user_id && link.locations) {
       // INTEG-A2 dual-read: registry row first, legacy settings.unifi otherwise.
       const cfg = await getUnifiConfig(db, link.locations)
       if (cfg.configured) {
         try {
           await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
+          doorsOff = true
         } catch (e) {
-          const msg = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
-          unifiErrors.push(`${link.locations.name}: ${msg}`)
+          // Their access goes all the same. The archived link keeps the UniFi
+          // user, so the Archived tab can show it and try again.
+          doorsError = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
         }
       }
     }
     // STAFFARCH.1 — they stay on the Archived tab of the studio they left.
-    await recordStudioDeparture({ db, link: { ...link, profile_id: id }, actorId })
+    const recorded = await recordStudioDeparture({ db, link: { ...link, profile_id: id, unifi_door_access: !doorsOff }, actorId })
+    if (doorsError) unifiErrors.push(`${link.locations.name}: they no longer have access, but their doors may still be on. Turn them off ${recorded ? 'from the Archived tab' : 'in UniFi'}. (${doorsError})`)
     await db.from('profile_locations')
       .delete()
       .eq('profile_id', id)
@@ -421,7 +426,9 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         .eq('profile_id', id)
         .eq('location_id', a.location_id)
     } else {
-      await db.from('profile_locations').insert(row)
+      const stillOn = wantsDoor ? null : await doorsStillOnFrom(db, id, a.location_id)
+      if (stillOn) unifiErrors.push('Their doors were never turned off when they left, so they are shown as on. Turn them off and save.')
+      await db.from('profile_locations').insert({ ...row, ...stillOn })
     }
   }
 

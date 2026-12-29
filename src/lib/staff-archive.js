@@ -5,6 +5,10 @@
 // restore_staff_at_studio change the database in one transaction; this module
 // does what SQL cannot (doors, login), judges the caller, and lists the archive.
 //
+// Leaving cuts CRM access at once, even when the door system does not answer.
+// The archived link then still says unifi_door_access: true, which means "their
+// doors may still be on", until closeDoorsAfterLeaving has turned them off.
+//
 // Someone deactivated (profiles.active = false) keeps their links, so each of
 // those studios is listed as archived too.
 import { ADMIN_ROLES } from '@/lib/schemas'
@@ -12,6 +16,7 @@ import { hasRoleAtLocation } from '@/lib/role-at-location'
 import { getUserLocationIds } from '@/lib/auth'
 import { canEditStaffMember } from '@/lib/staff-access'
 import { excludeNonPeople, isTombstone, isServiceAccount } from '@/lib/staff-tombstone'
+import { getUnifiConfig, revokeUnifiUserPolicies } from '@/lib/unifi-access'
 import { logError } from '@/lib/log'
 
 /** The studios whose archive the caller may see: owner or manager there. */
@@ -31,7 +36,52 @@ export function canArchiveStaffAt(user, { id, role }, locationId, roleThere) {
   return canEditStaffMember(user, { id, role, locationIds: [locationId] })
 }
 
-/** Keep a record of a link another screen is about to delete. Never throws. */
+/** Does this link say its UniFi user may still open doors? */
+export function doorsMayBeOn(link) {
+  return link?.unifi_door_access === true && !!link.unifi_user_id
+}
+
+/**
+ * Turn off the doors of someone already archived at a studio, and record it.
+ * Safe to call again: that is the retry. Never throws, because their access is
+ * already gone and an open door must be reported, not hidden behind an error.
+ * @returns {Promise<{ open: boolean }>}
+ */
+export async function closeDoorsAfterLeaving({ db, id, locationId }) {
+  try {
+    const { data: row, error } = await db.from('staff_studio_archive').select('link, locations(id, name, settings)')
+      .eq('profile_id', id).eq('location_id', locationId).maybeSingle()
+    if (error) throw error
+    if (!row || !doorsMayBeOn(row.link)) return { open: false }
+    const cfg = await getUnifiConfig(db, row.locations)
+    if (!cfg.configured) return { open: true }
+    await revokeUnifiUserPolicies(cfg, row.link.unifi_user_id)
+    const { error: saveError } = await db.from('staff_studio_archive')
+      .update({ link: { ...row.link, unifi_door_access: false } })
+      .eq('profile_id', id).eq('location_id', locationId)
+    // The doors are off; the list goes on saying they may not be, and a retry is harmless.
+    if (saveError) logError('staff-archive', 'doors are off but that could not be recorded', { profileId: id, locationId, err: saveError })
+    return { open: false }
+  } catch (err) {
+    logError('staff-archive', 'could not turn off the doors of someone who left', { profileId: id, locationId, err })
+    return { open: true }
+  }
+}
+
+/**
+ * Someone is coming back to a studio whose doors never went off. A new link
+ * clears the archive row (mig 934), so read this BEFORE adding one and put it
+ * on the link: the switch then shows what is true and can be turned off.
+ */
+export async function doorsStillOnFrom(db, id, locationId) {
+  const { data, error } = await db.from('staff_studio_archive').select('link')
+    .eq('profile_id', id).eq('location_id', locationId).maybeSingle()
+  if (error) logError('staff-archive', 'could not check for doors left on', { profileId: id, locationId, err: error })
+  return doorsMayBeOn(data?.link) ? { unifi_door_access: true, unifi_user_id: data.link.unifi_user_id } : null
+}
+
+/** Keep a record of a link another screen is about to delete. `link` says
+ * whether its doors may still be on. Never throws: answers whether it was saved. */
 export async function recordStudioDeparture({ db, link, actorId }) {
   // `locations` is the joined studio row, settings included: never stored.
   const { locations: _studio, ...row } = link
@@ -41,8 +91,10 @@ export async function recordStudioDeparture({ db, link, actorId }) {
       archived_at: new Date().toISOString(), archived_by: actorId,
     }, { onConflict: 'profile_id,location_id' })
     if (error) throw error
+    return true
   } catch (err) {
     logError('staff-archive', 'could not record that a person left a studio', { profileId: row.profile_id, locationId: row.location_id, err })
+    return false
   }
 }
 
@@ -89,7 +141,7 @@ export async function listArchivedStaff({ db, user }) {
   const mine = archiveStudioIds(user)
   if (!user.isMaster && mine.length === 0) return { ok: true, data: [] }
 
-  let archiveQuery = db.from('staff_studio_archive').select('profile_id, location_id, role, archived_at, archived_by')
+  let archiveQuery = db.from('staff_studio_archive').select('profile_id, location_id, role, link, archived_at, archived_by')
   if (!user.isMaster) archiveQuery = archiveQuery.in('location_id', mine)
   const [archiveRes, inactiveRes] = await Promise.all([
     archiveQuery.order('archived_at', { ascending: false }).order('profile_id'),
@@ -113,11 +165,12 @@ export async function listArchivedStaff({ db, user }) {
   const row = (person, locationId, role, rest) => ({
     key: `${person.id}:${locationId || 'none'}`,
     profile_id: person.id, full_name: person.full_name, role, location_id: locationId,
-    location_name: studios.get(locationId)?.name || null, timezone: studios.get(locationId)?.timezone || null, ...rest,
+    location_name: studios.get(locationId)?.name || null, timezone: studios.get(locationId)?.timezone || null,
+    doors_open: false, ...rest,
     can_restore: !!locationId && canArchiveStaffAt(user, person, locationId, role),
   })
   const rows = archived.filter((a) => people.has(a.profile_id)).map((a) => row(people.get(a.profile_id), a.location_id, a.role, {
-    archived_at: a.archived_at, archived_by: people.get(a.archived_by)?.full_name || null,
+    archived_at: a.archived_at, archived_by: people.get(a.archived_by)?.full_name || null, doors_open: doorsMayBeOn(a.link),
   }))
   const seen = new Set(archived.map((a) => a.profile_id))
 

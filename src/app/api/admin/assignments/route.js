@@ -34,7 +34,7 @@ import {
 } from '@/lib/assignment-changes'
 import { logWarn } from '@/lib/log'
 import { isTombstone } from '@/lib/staff-tombstone'
-import { recordStudioDeparture } from '@/lib/staff-archive'
+import { closeDoorsAfterLeaving, doorsStillOnFrom, recordStudioDeparture } from '@/lib/staff-archive'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -115,6 +115,7 @@ export async function POST(request) {
         profile_id: body.profile_id,
         location_id: body.location_id,
         role: body.role,
+        ...await doorsStillOnFrom(db, body.profile_id, body.location_id),
       })
       .select()
       .single()
@@ -216,6 +217,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: delErr.message }, { status: 400 })
     }
 
+    await closeDoorsAfterLeaving({ db, id: body.profile_id, locationId: body.location_id })
     await logAssignmentChange(db, {
       actorId: user.id,
       targetProfileId: body.profile_id,

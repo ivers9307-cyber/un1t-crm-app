@@ -1,12 +1,13 @@
 // STAFFARCH.1 — take one person off one studio.
 //   GET   a dry run: the shifts they would come off, and whether it is their
 //         last studio (then their login is blocked too). Changes nothing.
-//   POST  does it. Doors first: a door system that refuses stops everything, so
-//         nobody is left out of the rota with a working door.
+//   POST  does it: CRM access and shifts first, then sign-in, then the doors. A
+//         door system that does not answer never keeps anyone in: the answer
+//         says the doors may still be on, the Archived tab goes on saying so,
+//         and calling this again is the retry.
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
-import { archiveErrorAnswer, canArchiveStaffAt, loadStaffAtStudio } from '@/lib/staff-archive'
-import { revokeDoorAccessForDeactivation } from '@/lib/staff-write'
+import { archiveErrorAnswer, canArchiveStaffAt, closeDoorsAfterLeaving, loadStaffAtStudio } from '@/lib/staff-archive'
 import { suspendStaffLogin } from '@/lib/staff-login-access'
 import { logAuditEvent } from '@/lib/audit'
 import { logError } from '@/lib/log'
@@ -53,21 +54,20 @@ export const POST = withAuth(OPTIONS, async ({ user, db, locationId, params, req
 
   let result = plan
   if (!plan.already_archived) {
-    const doors = await revokeDoorAccessForDeactivation({ db, links: [target.link], outcome: 'They were not archived.' })
-    if (doors) return fail(doors)
     const { data, error } = await run(db, { id, locationId, actorId: user.id }, false)
     if (error) {
       logError('staff-archive', 'archive failed', { profileId: id, locationId, err: error })
-      // Their doors are closed already, so the record must say so.
-      const { error: flagErr } = await db.from('profile_locations')
-        .update({ unifi_door_access: false }).eq('profile_id', id).eq('location_id', locationId)
-      if (flagErr) logError('staff-archive', 'could not clear the door flag', { profileId: id, locationId, err: flagErr })
       return fail(archiveErrorAnswer(error.message))
     }
     result = data
   }
   // Only once the account is closed, and again on a repeat press: that is the retry.
   const login = result.last_studio ? await suspendStaffLogin(db, id) : null
+  const doors = await closeDoorsAfterLeaving({ db, id, locationId })
+  const warning = [
+    login?.warning,
+    doors.open && 'The door system did not answer, so their doors may still be on. Try again from the Archived tab.',
+  ].filter(Boolean).join(' ')
 
   await logAuditEvent({
     category: 'business', action: 'profile.studio_archived',
@@ -76,13 +76,13 @@ export const POST = withAuth(OPTIONS, async ({ user, db, locationId, params, req
     locationId,
     details: {
       last_studio: result.last_studio, removed_shifts: result.removed_shifts.length,
-      cancelled_swaps: result.cancelled_swaps, login: login?.outcome || null, repeated: result.already_archived,
+      cancelled_swaps: result.cancelled_swaps, login: login?.outcome || null, doors_open: doors.open, repeated: result.already_archived,
     },
     request,
   })
   return NextResponse.json({
     success: true,
-    data: { last_studio: result.last_studio, removed_shifts: result.removed_shifts.length },
-    ...(login?.warning ? { warning: login.warning } : {}),
+    data: { last_studio: result.last_studio, removed_shifts: result.removed_shifts.length, doors_open: doors.open },
+    ...(warning ? { warning } : {}),
   })
 })

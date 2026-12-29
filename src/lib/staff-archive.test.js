@@ -43,7 +43,7 @@ const seed = () => createFakeDb({ tables: {
     { id: 'l2', profile_id: 'p2', location_id: 'a', role: 'manager' }, { id: 'l3', profile_id: 'p2', location_id: 'b', role: 'staff' },
   ],
   staff_studio_archive: [
-    { profile_id: 'p1', location_id: 'a', role: 'head_coach', link: {}, archived_at: '2026-12-20T10:00:00Z', archived_by: 'me' },
+    { profile_id: 'p1', location_id: 'a', role: 'head_coach', link: { unifi_door_access: true, unifi_user_id: 'u1' }, archived_at: '2026-12-20T10:00:00Z', archived_by: 'me' },
     { profile_id: 'p1', location_id: 'c', role: 'staff', link: {}, archived_at: '2026-12-21T10:00:00Z', archived_by: null },
   ],
   audit_events: [
@@ -59,6 +59,8 @@ describe('listArchivedStaff', () => {
       ['Una Usual', 'manager', 'North', 'Mel Master', true],
     ])
     expect(JSON.stringify(data)).not.toContain('@')
+    expect(data.map((r) => r.doors_open)).toEqual([true, false])
+    expect(JSON.stringify(data)).not.toContain('u1')
   })
   it('a master sees every studio, and people with no studio at all, but never a deleted one', async () => {
     const { data } = await listArchivedStaff({ db: seed(), user: master })
@@ -81,7 +83,7 @@ it('recordStudioDeparture never stores the joined studio, and never throws', asy
   await recordStudioDeparture({ db, actorId: 'me', link: { profile_id: 'p1', location_id: 'a', role: 'staff', permissions: { x: true }, locations: { settings: { secret: 1 } } } })
   expect(db.tables.staff_studio_archive[0]).toMatchObject({ role: 'staff', archived_by: 'me', link: { permissions: { x: true } } })
   expect(JSON.stringify(db.tables.staff_studio_archive)).not.toContain('secret')
-  await recordStudioDeparture({ db: { from() { throw new Error('x') } }, actorId: 'me', link: {} })
+  expect(await recordStudioDeparture({ db: { from() { throw new Error('x') } }, actorId: 'me', link: {} })).toBe(false)
 })
 
 it('archiveErrorAnswer: known refusals in words, database text never', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { activeStaff, archivedLine, archivedMessage, canArchiveAt, canSeeArchive, shiftLine } from './staff-archive.js'
+import { activeStaff, archivedLine, archivedMessage, canArchiveAt, canSeeArchive, doorsAnswer, shiftLine } from './staff-archive.js'
 
 const owner = { id: 'me', role: 'staff', rolesByLocation: { a: 'owner', b: 'staff' } }
 const coach = { id: 'p', role: 'staff', active: true }
@@ -33,4 +33,11 @@ it('the words', () => {
   expect(archivedLine({ archived_at: '2026-12-29T23:30:00Z', timezone: 'Europe/Dublin', archived_by: 'Olive Owner' })).toBe('Archived 29 Dec 2026 by Olive Owner')
   expect(archivedLine({ archived_at: null })).toBe('Date not recorded')
   expect(archivedMessage('Sam', 'North', { removed_shifts: 1 }, null)).toBe('Sam is archived at North. 1 shift now needs cover.')
+})
+
+it('says plainly whether the doors went off', () => {
+  const row = { full_name: 'Sam', location_name: 'North' }
+  expect(doorsAnswer(row, { success: true, data: { doors_open: false } })[0]).toBe('Doors are off')
+  expect(doorsAnswer(row, { success: true, data: { doors_open: true } })[0]).toBe('Doors may still be on')
+  expect(doorsAnswer(row, { success: false, error: 'No.' })).toEqual(['Doors not turned off', 'No.'])
 })

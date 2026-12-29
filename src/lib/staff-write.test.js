@@ -493,7 +493,7 @@ describe('applyDoorAccessChange', () => {
 })
 
 // A db mock for profile_locations delete/update/insert. Records calls.
-function syncDb() {
+function syncDb(archived = null) {
   const calls = { deletes: [], updates: [], inserts: [], archived: [] }
   return {
     calls,
@@ -502,6 +502,7 @@ function syncDb() {
         delete: () => ({ eq: (k1, v1) => ({ eq: (k2, v2) => { calls.deletes.push([v1, v2]); return Promise.resolve({ error: null }) } }) }),
         update: (row) => ({ eq: (k1, v1) => ({ eq: (k2, v2) => { calls.updates.push({ row, where: [v1, v2] }); return Promise.resolve({ error: null }) } }) }),
         insert: (row) => { calls.inserts.push(row); return Promise.resolve({ error: null }) },
+        select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: archived, error: null }) }) }) }),
         upsert: (row) => { calls.archived.push(row); return Promise.resolve({ error: null }) },
       }
     },
@@ -529,8 +530,43 @@ describe('syncStaffAssignments', () => {
     expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u9')
     expect(db.calls.deletes).toEqual([['p1', 'gone']])
     // STAFFARCH.1 — they show on the Archived tab.
-    expect(db.calls.archived).toEqual([expect.objectContaining({ profile_id: 'p1', location_id: 'gone' })])
+    expect(db.calls.archived).toEqual([expect.objectContaining({ profile_id: 'p1', location_id: 'gone', link: expect.objectContaining({ unifi_door_access: false }) })])
     expect(res.unifiErrors).toEqual([])
+  })
+
+  it('a door system that is down never keeps them at the studio: the archive says the doors may be on', async () => {
+    unifi.revokeUnifiUserPolicies.mockRejectedValue(new Error('offline'))
+    const db = syncDb()
+    const res = await syncStaffAssignments({
+      db, id: 'p1', desired: [], desiredIds: new Set(), existingByLocation: {},
+      targetBefore: { id: 'p1', profile_locations: [{ location_id: 'gone', unifi_door_access: true, unifi_user_id: 'u9', locations: { name: 'Old' } }] },
+    })
+    expect(db.calls.deletes).toEqual([['p1', 'gone']])
+    expect(db.calls.archived[0].link).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u9' })
+    expect(res.unifiErrors[0]).toContain('Archived tab')
+  })
+
+  it('and when that could not be saved either, access still goes and the message points to UniFi', async () => {
+    unifi.revokeUnifiUserPolicies.mockRejectedValue(new Error('offline'))
+    const db = syncDb()
+    const from = db.from
+    db.from = (t) => ({ ...from(t), upsert: async () => ({ error: { message: 'down' } }) })
+    const res = await syncStaffAssignments({
+      db, id: 'p1', desired: [], desiredIds: new Set(), existingByLocation: {},
+      targetBefore: { id: 'p1', profile_locations: [{ location_id: 'gone', unifi_door_access: true, unifi_user_id: 'u9', locations: { name: 'Old' } }] },
+    })
+    expect(db.calls.deletes).toEqual([['p1', 'gone']])
+    expect(res.unifiErrors[0]).toMatch(/^Old: .*in UniFi/)
+  })
+
+  it('someone added back while their old doors are still on is shown with them on', async () => {
+    const db = syncDb({ link: { unifi_door_access: true, unifi_user_id: 'u9' } })
+    const res = await syncStaffAssignments({
+      db, id: 'p1', targetBefore: { id: 'p1', profile_locations: [] }, existingByLocation: {},
+      desired: [{ location_id: 'back', role: 'staff', unifi_door_access: false }], desiredIds: new Set(['back']),
+    })
+    expect(db.calls.inserts[0]).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u9' })
+    expect(res.unifiErrors).toHaveLength(1)
   })
 
   it('does NOT revoke when the deleted row had no door access', async () => {

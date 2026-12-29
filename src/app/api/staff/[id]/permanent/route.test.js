@@ -50,12 +50,13 @@ const authUpdate = (authError) => async (_id, attrs) => {
   return { data: {}, error }
 }
 
-function makeDb({ profile = PROFILE, rpcData = SUMMARY, rpcError = null, contact = null, hostUser = null, identityError = null, authError = null, recordError = null } = {}) {
+function makeDb({ profile = PROFILE, rpcData = SUMMARY, rpcError = null, contact = null, hostUser = null, identityError = null, authError = null, recordError = null, leftStudios = [] } = {}) {
   const db = fakeDb((q) => {
     if (q.table === 'profiles' && q.action === 'select') return { data: profile, error: profile ? null : { message: 'no rows' } }
     // The ONLY profiles write this route makes: recording the finished login step.
     if (q.table === 'profiles' && q.action === 'update') return { data: recordError ? null : [{ id: ID }], error: recordError }
     if (q.table === 'contacts') return { data: contact, error: identityError }
+    if (q.table === 'staff_studio_archive') return { data: leftStudios, error: null }
     if (q.table === 'host_users') return { data: hostUser, error: identityError }
     if (q.table === 'assignment_change_log' && q.action === 'insert') return { data: null, error: null }
     throw new Error(`unexpected ${q.action} on ${q.table}`)
@@ -181,6 +182,18 @@ describe('DELETE /api/staff/[id]/permanent — the tombstone', () => {
     const body = await (await DELETE(req(), props)).json()
     expect(body.success).toBe(true)
     expect(body.warning).toContain('gotrue down')
+  })
+
+  it('doors left on at a studio they were archived from are tried, and a failure is a warning', async () => {
+    const unifi = await import('@/lib/unifi-access')
+    unifi.getUnifiConfig.mockResolvedValueOnce({ configured: true })
+    unifi.revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('offline'))
+    const db = makeDb({ leftStudios: [{ link: { unifi_door_access: true, unifi_user_id: 'u7' }, locations: { id: 'loc-2', name: 'Studio Two' } }] })
+    createServerClient.mockReturnValue(db)
+    const body = await (await DELETE(req(), props)).json()
+    expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u7')
+    expect(body.success).toBe(true)
+    expect(body.warning).toContain('Studio Two')
   })
 
   it('records role history WITHOUT the email, after the function succeeded', async () => {
