@@ -115,3 +115,29 @@ describe('POST /api/invoices-inbox/[id]/quality-reject — flagged rows a person
     expect(db.tables.invoices_queue[0].status).toBe('extracted')
   })
 })
+
+// CONTRINV.1 — a rejection by accounts used to end on the queue row: the
+// contractor was never told and could not send another invoice for the month.
+describe("rejecting a contractor's invoice sends it back to them", () => {
+  const contractorRow = { source_type: 'contractor_invoice', source_contractor_invoice_id: 'ci1' }
+  const withInvoice = (status, extra) => {
+    seed(status, LOC_A, { ...contractorRow, ...extra })
+    db.tables.contractor_invoices = [{ id: 'ci1', contractor_id: 'c1', location_id: LOC_A, status: 'awaiting_accountant_review', period_start: '2026-10-01', invoice_amount: 800 }]
+  }
+  beforeEach(() => getCurrentUser.mockResolvedValue(owner(LOC_A)))
+
+  it.each([['data-reject', data, 'extracted', {}], ['quality-reject', quality, 'quality_approved', { review_reasons: ['unreadable'] }]])('%s', async (_n, mod, status, extra) => {
+    withInvoice(status, extra)
+    expect((await call(mod, 'Wrong total')).status).toBe(200)
+    expect(db.tables.contractor_invoices[0]).toMatchObject({ status: 'declined', decline_reason: 'Wrong total' })
+  })
+
+  it('says it was not rejected when the invoice cannot be written, and leaves the row to try again', async () => {
+    withInvoice('extracted')
+    db.errors.contractor_invoices = { update: { message: 'secret detail' } }
+    const res = await call(data)
+    expect(res.status).toBe(500)
+    expect(JSON.stringify(await res.json())).not.toContain('secret detail')
+    expect(db.tables.invoices_queue[0].status).toBe('extracted')
+  })
+})

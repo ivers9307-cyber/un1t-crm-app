@@ -69,6 +69,13 @@ export const TEAM_ACTIONS = {
     reasonLabel: 'Reason for the contractor',
     reasonRequired: true,
     approve: (item) => call(item, `/api/invoices/${item.id}/approve`),
+    // CONTRINV.1 — a third answer: approved, but with nothing sent to accounts.
+    other: {
+      label: 'Already paid',
+      confirm: 'Mark this invoice as already paid? The contractor is told it is approved, and nothing goes to accounts or Xero.',
+      run: (item) => call(item, `/api/invoices/${item.id}/already-paid`),
+      doneText: 'Marked as already paid. No bill was sent to Xero.',
+    },
     decline: (item, reason) => call(item, `/api/invoices/${item.id}/decline`, { body: { reason: orNull(reason) } }),
     approvedText: 'Approved. It goes to the accountant queue.',
     declinedText: 'Declined. The contractor has been told.',

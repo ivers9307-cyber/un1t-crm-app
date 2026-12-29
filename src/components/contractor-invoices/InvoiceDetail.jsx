@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { periodLabel } from '@/lib/contractor-invoices'
 import { Button, EmptyState, Field, Loading, SidePanel } from '@/components/ui'
+import { startingRejectReason } from '@/lib/contractor-invoice-words'
 import { INPUT } from '../field-classes'
 import { CARD_LINK, CARD_NOTE, PANEL_BUTTONS } from '../approvals/card-styles'
 import { RosterCheckNotes } from '../RosterCheckNotes'
@@ -46,19 +47,20 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
   }, [invoiceId, loadPdf])
   useEffect(() => { load() }, [load])
 
-  async function approve() {
-    setActionState('working')
+  // 'approve' sends it on to accounts; 'already-paid' ends here, with no bill.
+  async function approve(path = 'approve') {
+    setActionState(path === 'approve' ? 'working' : 'working-paid')
     setError(null)
     setWarnings([])
     try {
-      const res = await fetch(`/api/invoices/${invoiceId}/approve`, { method: 'POST' })
+      const res = await fetch(`/api/invoices/${invoiceId}/${path}`, { method: 'POST' })
       const j = await res.json()
-      if (!res.ok || !j.success) throw new Error(j.error || `Approve failed (${res.status})`)
+      if (!res.ok || !j.success) throw new Error(j.error || `That did not go through (${res.status})`)
       if (j.warnings?.length) setWarnings(j.warnings)
       onChanged?.()
       await load()
     } catch (e) {
-      setError(e.message || 'Approve failed')
+      setError(e.message || 'That did not go through')
     } finally {
       setActionState('idle')
     }
@@ -107,14 +109,28 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
     }
   }
 
-  const working = actionState === 'working'
+  const working = actionState === 'working' || actionState === 'working-paid'
+  const comparison = data?.review_comparison?.primary?.comparison
   const canDecide = reviewerMode && data?.status === 'submitted'
   // Contractor self-revoke: only the owner of the invoice while it's still
   // pending review.
   const canRevoke = !reviewerMode && data?.status === 'submitted' && data.viewer_role === 'self'
 
   let footer = null
-  if (canDecide && (actionState === 'confirming-decline' || (working && reason.trim()))) {
+  if (canDecide && (actionState === 'confirming-paid' || actionState === 'working-paid')) {
+    footer = (
+      <div className="space-y-3 border-t border-un1t-border pt-4">
+        <p className="text-sm text-un1t-text">
+          Mark this invoice as already paid? The contractor is told it is approved. Nothing goes to
+          accounts or Xero, and this cannot be undone here.
+        </p>
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" variant="secondary" disabled={working} onClick={() => setActionState('idle')}>Cancel</Button>
+          <Button type="button" loading={working} onClick={() => approve('already-paid')}>Yes, already paid</Button>
+        </div>
+      </div>
+    )
+  } else if (canDecide && (actionState === 'confirming-decline' || (working && reason.trim()))) {
     footer = (
       <div className="space-y-3 border-t border-un1t-border pt-4">
         {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
@@ -144,9 +160,12 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
       <div className="space-y-3 border-t border-un1t-border pt-4">
         {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
         <div className="flex gap-2">
-          <Button type="button" variant="secondary" disabled={working} onClick={() => { setError(null); setActionState('confirming-decline') }}>Decline</Button>
-          <Button type="button" className="flex-1" loading={working} onClick={approve}>{working ? 'Approving…' : 'Approve & forward to Xero'}</Button>
+          <Button type="button" variant="secondary" disabled={working} onClick={() => { setError(null); setReason((r) => r || startingRejectReason(comparison)); setActionState('confirming-decline') }}>Decline</Button>
+          <Button type="button" className="flex-1" loading={working} onClick={() => approve()}>{working ? 'Approving…' : 'Approve & forward to Xero'}</Button>
         </div>
+        <Button type="button" variant="ghost" className="w-full" disabled={working} onClick={() => { setError(null); setActionState('confirming-paid') }}>
+          Already paid
+        </Button>
       </div>
     )
   } else if (canRevoke) {
@@ -211,15 +230,19 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
               <p className="text-sm text-un1t-subtle">
                 Approved {timeAgo(data.approved_at)}
                 {data.reviewer?.full_name ? ` by ${data.reviewer.full_name}` : ''}.
-                {data.xero_synced_at ? ' Forwarded to Xero.' : ' Xero forward pending. Retry from a refresh of this page.'}
+                {data.already_paid_at && ' Already paid outside the CRM, so no bill was sent to Xero.'}
+                {data.xero_synced_at && ' Forwarded to Xero.'}
               </p>
             )}
             {data.status === 'declined' && data.decline_reason && (
               <div className={CARD_NOTE.bad}><strong>Reason:</strong> {data.decline_reason}</div>
             )}
+            {data.status === 'declined' && data.viewer_role === 'self' && (
+              <p className="text-sm text-un1t-subtle">Close this and use the form on this page to send a corrected invoice for the same month.</p>
+            )}
             {data.status === 'revoked' && (
               <p className="text-sm text-un1t-subtle">
-                Revoked by the contractor {timeAgo(data.revoked_at)}.
+                {data.viewer_role === 'self' ? 'You withdrew this' : 'Revoked by the contractor'} {timeAgo(data.revoked_at)}.
                 A fresh submission can be made for the same period.
               </p>
             )}
@@ -236,6 +259,7 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
           {reviewerMode && data.review_comparison && (
             <ReviewComparison comparison={data.review_comparison} invoiced={Number(data.invoice_amount)} zone={zone} />
           )}
+          {reviewerMode && data.rate_note && <p className={CARD_NOTE.warn}>{data.rate_note}</p>}
           {reviewerMode && <RosterCheckNotes data={data} />}
 
           {data.notes && (
