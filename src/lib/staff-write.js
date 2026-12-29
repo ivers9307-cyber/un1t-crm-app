@@ -451,7 +451,8 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         // too, record the doors as on with the user id, so they can be seen
         // and turned off. Doors that were on already stay as they were.
         const inDoubt = e?.doorsInDoubtFor
-        if (inDoubt && !doorOn && !(await takeBackDoors(db, locationRow, inDoubt, { profileId: id, locationId: a.location_id }))) {
+        const alreadyRecorded = doorOn && existing.unifi_user_id === inDoubt
+        if (inDoubt && !alreadyRecorded && !(await takeBackDoors(db, locationRow, inDoubt, { profileId: id, locationId: a.location_id }))) {
           doorOn = true
           unifiUserId = inDoubt
           unifiErrors.push(`${locationRow.name || 'This studio'}: their doors may be on, so they are shown as on. Save again, or turn them off.`)

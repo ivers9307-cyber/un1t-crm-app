@@ -685,6 +685,26 @@ describe('syncStaffAssignments — the saved door state is the real one (ONBOARD
     expect(res.unifiErrors.join(' ')).toMatch(/may be on/)
   })
 
+  it('doors marked on with no UniFi user: a failed grant to a new one is taken back, or recorded', async () => {
+    unifi.syncUnifiUserPolicyForRole.mockRejectedValue(new unifi.UnifiError('timed out'))
+    const unlinked = link({ unifi_user_id: null })
+    await run(syncDb(), { unifi_door_access: true }, unlinked)
+    expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'new-user')
+
+    unifi.revokeUnifiUserPolicies.mockRejectedValue(new unifi.UnifiError('timed out'))
+    const db = syncDb()
+    await run(db, { unifi_door_access: true }, unlinked)
+    expect(db.calls.updates[0].row).toMatchObject({ unifi_door_access: true, unifi_user_id: 'new-user' })
+  })
+
+  it('a role change that fails leaves doors that were already on alone', async () => {
+    unifi.syncUnifiUserPolicyForRole.mockRejectedValue(new unifi.UnifiError('timed out'))
+    const db = syncDb()
+    await run(db, { unifi_door_access: true }, link())
+    expect(unifi.revokeUnifiUserPolicies).not.toHaveBeenCalled()
+    expect(db.calls.updates[0].row).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u1' })
+  })
+
   it('a door given for a row that could not be saved is taken back; an existing one is left', async () => {
     const failing = () => {
       const db = dbWithStudio({ data: { id: LOC, name: 'Alpha' }, error: null })
