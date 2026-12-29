@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  chatDayLabel, chatItems, dayTime, durationLabel, rowLabel, rowPreview, rowTimeLabel, snoozeUntilLabel,
+  chatDayLabel, chatItems, closedChatText, dayTime, durationLabel, handledLine, rowLabel, rowPreview, rowTimeLabel, snoozeUntilLabel,
 } from './inbox-row-text'
 
 const H = 3600_000
@@ -101,5 +101,24 @@ describe('snoozeUntilLabel', () => {
   it('weekday, day, month and time in the studio zone', () => {
     expect(snoozeUntilLabel('2026-11-27T09:00:00Z', 'Europe/Dublin')).toBe('Fri 27 Nov, 09:00')
     expect(snoozeUntilLabel('2026-11-27T09:00:00Z', 'America/New_York')).toBe('Fri 27 Nov, 04:00')
+  })
+})
+
+describe('the open chat', () => {
+  it('says who has it', () => {
+    expect(handledLine({ ...wa, staff_owned_since: ago(H), handled_by_name: 'Sam' })).toBe('Sam is handling this')
+    expect(handledLine({ ...wa, staff_owned_since: ago(H) })).toBe('A coach is handling this')
+    expect(handledLine({ ...wa, handoff_requested_at: ago(H) })).toBe('Not assigned')
+    expect(handledLine({ ...wa, agent_paused_at: ago(H) })).toBe('Mia is paused')
+    expect(handledLine({ ...wa })).toBe('Mia is handling this')
+    expect(handledLine({ ...wa, resolved_at: ago(H) })).toBe('Done')
+  })
+  it('says when the customer last wrote, from their newest message', () => {
+    const messages = [
+      { direction: 'inbound', sent_at: ago(20 * 24 * H) }, { direction: 'inbound', sent_at: ago(7 * 24 * H) },
+      { direction: 'outbound', sent_at: ago(H) },
+    ]
+    expect(closedChatText({ firstName: 'Leo', messages, nowMs: NOW })).toBe('Leo last wrote 7 days ago. When they reply, you can type freely again.')
+    expect(closedChatText({ firstName: 'Leo', messages: [], nowMs: NOW })).toBe('When they reply, you can type freely again.')
   })
 })

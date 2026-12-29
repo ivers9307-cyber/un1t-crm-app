@@ -1,41 +1,23 @@
 // WhatsApp conversation thread — message list + composer.
 //
-// iOS Messages-style bubbles: the customer on the left in grey; on the
-// right Mia in mint and the team in green (bubbleLook). Sticky composer at the bottom; sends
-// either a text (when within the 24h window) or a template (anytime,
-// chosen from a sheet).
+// Drawn as the web draws it (MSGLIST.1): MessageBubble, ChatHeader and
+// ChatComposer. A message goes as text within the 24-hour window, or as a
+// template at any time, chosen from a sheet.
 //
 // The thread loads via the web /api/whatsapp/conversations/[id] GET
 // (getThread) — one call for conversation + messages + booking-Flow
 // availability, and it resets unread_count server-side (THREAD-M.1;
 // previously three direct Supabase reads + a mark-read update).
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { Fragment, useEffect, useState, useCallback, useRef } from 'react'
 import {
   View, ScrollView, Pressable, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { Text, TextInput } from '../../../components/ui/Text'
-import { useLocalSearchParams, useRouter, Stack } from 'expo-router'
+import { useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
-// Explicit headerLeft so the back chevron is always visible — see the
-// note in pipeline/[dealId].jsx for why this isn't auto-rendered.
-function BackHeaderLeft({ router, label = 'Inbox' }) {
-  return (
-    <Pressable
-      onPress={() => router.back()}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className="min-h-[44px] flex-row items-center -ml-1"
-    >
-      <Ionicons name="chevron-back" size={26} color={colors.accent} />
-      <Text className="text-row font-medium text-un1t-accent">{label}</Text>
-    </Pressable>
-  )
-}
 import { useAuth } from '../../../lib/auth-context'
 import {
   getThread, isWindowOpen, sendText, sendTemplate, listTemplates,
@@ -44,7 +26,7 @@ import {
 } from '../../../lib/whatsapp-api'
 import { listConversationApprovals } from '../../../lib/inbox-approvals-api'
 import { sendWarningsNotice } from '../../../lib/wa-send-warnings'
-import { needsReply, needsMiaHelp } from '../../../lib/inbox'
+import { needsMiaHelp } from '../../../lib/inbox'
 import { threadLocationId } from '../../../lib/wa-thread-location'
 import { locationZoneResolver } from '../../../lib/studio-zone'
 import { mergeTimeline } from 'shared/approval-cards'
@@ -53,7 +35,11 @@ import {
   bodyVariableSlots, templateSendBlock, SEND_BLOCK_TEXT,
   initialTemplateValues, renderTemplatePreview, buildTemplateSend, templateHeaderMedia,
 } from 'shared/wa-template-send'
-import MessageBubble from '../../../components/MessageBubble'
+import { chatItems, closedChatText, replyTimeLeft } from 'shared/inbox-row-text'
+import MessageBubble, { ChatDay } from '../../../components/MessageBubble'
+import ChatComposer from '../../../components/ChatComposer'
+import ChatMenu from '../../../components/ChatMenu'
+import { chatHeaderOptions } from '../../../components/ChatHeader'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
 import Button from '../../../components/ui/Button'
@@ -61,10 +47,10 @@ import ListRow from '../../../components/ui/ListRow'
 import { colors } from '../../../lib/colors'
 import { createNewestOnly, isNearEnd, keepSame } from 'shared/live-rows'
 import { useLiveRows } from '../../../lib/use-live-rows'
+import { useNow } from '../../../lib/use-now'
 
 export default function Conversation() {
   const { conversationId } = useLocalSearchParams()
-  const router = useRouter()
   const { activeLocation } = useAuth()
   const { locations } = useAuth()
   const insets = useSafeAreaInsets()
@@ -82,6 +68,9 @@ export default function Conversation() {
   const [chosenTemplate, setChosenTemplate] = useState(null)
   const [templateValues, setTemplateValues] = useState({})
   const [resolving, setResolving] = useState(false)
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const nowMs = useNow()
   const [feedback, setFeedback] = useState({})
   // FLOW-SEND — whether this location has the booking Flow configured
   // (comes back on the thread GET, same as web).
@@ -224,15 +213,15 @@ export default function Conversation() {
     refresh()
   }
 
-  // Mark the conversation handled. Server-side this also re-arms Mia on
-  // a handed-off thread (AGENT-REARM.1) — the ✓ is "hand it back".
-  async function resolve() {
+  // Done: server-side this also re-arms Mia on a handed-over chat
+  // (AGENT-REARM.1). `resolved` false opens a finished chat again.
+  async function setDone(resolved) {
     if (resolving) return
     setResolving(true)
-    const res = await resolveConversation(conversationId, true, locationId)
+    const res = await resolveConversation(conversationId, resolved, locationId)
     setResolving(false)
     if (!res.success) {
-      Alert.alert('Couldn’t resolve', res.error || 'Unknown error')
+      Alert.alert(resolved ? 'Couldn’t mark it done' : 'Couldn’t reopen it', res.error || 'Unknown error')
       return
     }
     refresh()
@@ -348,6 +337,19 @@ export default function Conversation() {
     || 'Conversation'
   // {{1}}'s guess is the contact's first name only, as the web inbox makes it.
   const contactFirstName = conv?.contacts?.first_name || null
+  // The chat's own studio, as every call here, never the active one.
+  const zone = locationZoneResolver({ locations })(locationId)
+  // Same gating as the web: cards when the studio has any (C4), the booking form
+  // when it is set up AND the sender is a linked contact (FLOW-SEND).
+  const extras = [
+    { key: 'template', label: 'Template', icon: 'document-text-outline', onPress: pickTemplate },
+    ...(cardSets?.length ? [{ key: 'cards', label: 'Cards', icon: 'images-outline', busy: sendingCardSet, onPress: () => setShowCardSets(true) }] : []),
+    ...(flowAvailable && conv?.contact_id ? [{ key: 'flow', label: 'Booking form', icon: 'calendar-outline', busy: sendingFlow, onPress: sendFlow }] : []),
+  ]
+  const moreItems = [
+    ...(conv?.resolved_at ? [{ key: 'reopen', label: 'Open this chat again', icon: 'arrow-undo-outline', busy: resolving, onPress: () => setDone(false) }] : []),
+    { key: 'block', label: conv?.is_blocked ? 'Unblock this sender' : 'Block this sender', icon: 'ban-outline', busy: blocking, onPress: toggleBlocked },
+  ]
 
   return (
     <KeyboardAvoidingView
@@ -358,49 +360,12 @@ export default function Conversation() {
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
-        options={{
-          title: name,
-          headerLeft: () => <BackHeaderLeft router={router} label="Messages" />,
-          headerRight: conv
-            ? () => (
-                <View className="flex-row items-center">
-                  {/* WA-BLOCK — red when blocked (tap to unblock) */}
-                  <Pressable
-                    onPress={toggleBlocked}
-                    disabled={blocking}
-                    accessibilityRole="button"
-                    accessibilityLabel={conv.is_blocked ? 'Unblock this sender' : 'Block this sender'}
-                    accessibilityState={{ disabled: blocking, busy: blocking }}
-                    className="w-[44px] h-[44px] items-center justify-center"
-                  >
-                    {blocking
-                      ? <ActivityIndicator size="small" color={colors.accent} />
-                      : (
-                        <Ionicons
-                          name={conv.is_blocked ? 'ban' : 'ban-outline'}
-                          size={22}
-                          color={conv.is_blocked ? colors.danger : colors.subtle}
-                        />
-                      )}
-                  </Pressable>
-                  {!conv.resolved_at && (needsReply(conv) || needsMiaHelp(conv)) && (
-                    <Pressable
-                      onPress={resolve}
-                      disabled={resolving}
-                      accessibilityRole="button"
-                      accessibilityLabel="Mark handled"
-                      accessibilityState={{ disabled: resolving, busy: resolving }}
-                      className="w-[44px] h-[44px] items-center justify-center"
-                    >
-                      {resolving
-                        ? <ActivityIndicator size="small" color={colors.accent} />
-                        : <Ionicons name="checkmark-circle-outline" size={26} color={colors.accent} />}
-                    </Pressable>
-                  )}
-                </View>
-              )
-            : undefined,
-        }}
+        options={chatHeaderOptions({
+          conv, name, resolving,
+          onSnooze: () => setSnoozeOpen(true),
+          onDone: () => setDone(true),
+          onMore: () => setMoreOpen(true),
+        })}
       />
 
       {loading ? (
@@ -409,45 +374,32 @@ export default function Conversation() {
         </View>
       ) : (
         <>
-          {/* INBOXFOLLOW.4 — who has the thread, and Snooze. The zone is
-              the thread's own studio (locationId, as every call here), never
-              the active one. */}
           <ThreadFollowupBar
             conv={conv}
-            channel="wa"
-            zone={locationZoneResolver({ locations })(locationId)}
+            zone={zone}
             snooze={body => snoozeConversation(conversationId, body, locationId)}
             onChanged={refresh}
+            open={snoozeOpen}
+            onClose={() => setSnoozeOpen(false)}
           />
+          <ChatMenu open={moreOpen} onClose={() => setMoreOpen(false)} title={name} items={moreItems} />
 
-          {/* Agent handoff banner — Mia escalated this thread and is
-              muted until a human resolves it. */}
           {needsMiaHelp(conv) && (
-            <View className="bg-tone-apricot px-4 py-2 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={18} color={colors.tone.apricot.ink} />
-              <Text className="text-[13px] text-tone-apricot-ink flex-1 mx-2">
-                Mia handed this to the team. Reply below, then mark it handled to put her back on duty.
+            <View className="bg-tone-rose px-4 py-2.5 flex-row items-center">
+              <Ionicons name="hand-left-outline" size={18} color={colors.tone.rose.ink} />
+              <Text className="flex-1 text-[14px] text-tone-rose-ink ml-2">
+                Mia asked for a person. Reply, then press Done to put her back on.
               </Text>
-              <Button size="sm" label="Mark handled" loading={resolving} onPress={resolve} />
             </View>
           )}
 
           {/* WA-BLOCK state chip — the sender is blocked at Meta; no
-              messages can be exchanged until unblocked (header ban icon). */}
+              messages can be exchanged until unblocked (More in the header). */}
           {conv?.is_blocked && (
             <View className="bg-tone-rose px-4 py-2.5 flex-row items-center">
               <Ionicons name="ban" size={18} color={colors.tone.rose.ink} />
               <Text className="flex-1 text-[13px] text-tone-rose-ink ml-2">
                 Sender blocked. Messages can’t be exchanged with this number.
-              </Text>
-            </View>
-          )}
-
-          {/* Window status banner */}
-          {!windowOpen && (
-            <View className="bg-tone-apricot px-4 py-2.5">
-              <Text className="text-[13px] text-tone-apricot-ink">
-                24-hour window closed. Send an approved template to re-open.
               </Text>
             </View>
           )}
@@ -460,103 +412,45 @@ export default function Conversation() {
             onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
             onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >
-            {mergeTimeline(messages, approvals).map(item => (
-              item.kind === 'approval' ? (
-                <ThreadApprovalCard
-                  key={item.key}
-                  request={item.request}
-                  contactFirstName={contactFirstName}
-                  onDecided={merged => { setApprovals(p => p.map(r => (r.id === merged.id ? merged : r))); refresh() }}
-                  onPrefillComposer={t => setText(t)}
-                />
-              ) : (
-                <MessageBubble
-                  key={item.key}
-                  msg={item.message}
-                  myRating={feedback[item.message.id] || null}
-                  onRate={rate}
-                  onReact={react}
-                  reactingId={reactingId}
-                  channel="whatsapp"
-                />
-              )
+            {chatItems(mergeTimeline(messages, approvals), { nowMs, zone }).map(item => (
+              <Fragment key={item.key}>
+                {item.day ? <ChatDay>{item.day}</ChatDay> : null}
+                {item.kind === 'approval' ? (
+                  <ThreadApprovalCard
+                    request={item.request}
+                    contactFirstName={contactFirstName}
+                    onDecided={merged => { setApprovals(p => p.map(r => (r.id === merged.id ? merged : r))); refresh() }}
+                    onPrefillComposer={t => setText(t)}
+                  />
+                ) : (
+                  <MessageBubble
+                    msg={item.message}
+                    by={item.by}
+                    first={item.first}
+                    sender={item.sender}
+                    zone={zone}
+                    myRating={feedback[item.message.id] || null}
+                    onRate={rate}
+                    onReact={react}
+                    reactingId={reactingId}
+                    channel="whatsapp"
+                  />
+                )}
+              </Fragment>
             ))}
           </ScrollView>
 
-          {/* Composer — bottom padding accounts for the home-indicator
-              safe area when the keyboard is closed, but collapses to 8
-              when the keyboard is open (KeyboardAvoidingView replaces
-              the inset). */}
-          <View
-            className="border-t border-un1t-border bg-un1t-bg px-3 pt-2"
-            style={{ paddingBottom: Math.max(insets.bottom, 8) }}
-          >
-            {/* Composer extras — same gating as web: card sets show when
-                the location has any configured (C4), the booking Flow
-                when it's configured AND the sender is a linked contact
-                (FLOW-SEND). Both are in-session sends → window-open only. */}
-            {windowOpen && ((Array.isArray(cardSets) && cardSets.length > 0) || (flowAvailable && conv?.contact_id)) && (
-              <View className="flex-row flex-wrap items-center gap-2 mb-2">
-                {Array.isArray(cardSets) && cardSets.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    label={sendingCardSet ? 'Sending cards…' : 'Send cards'}
-                    icon={<Ionicons name="images-outline" size={18} color={sendingCardSet ? colors.disabledText : colors.accent} />}
-                    onPress={() => setShowCardSets(true)}
-                    disabled={sendingCardSet}
-                  />
-                )}
-                {flowAvailable && conv?.contact_id && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    label={sendingFlow ? 'Sending…' : 'Send booking Flow'}
-                    icon={<Ionicons name="calendar-outline" size={18} color={sendingFlow ? colors.disabledText : colors.accent} />}
-                    onPress={sendFlow}
-                    disabled={sendingFlow}
-                  />
-                )}
-              </View>
-            )}
-            <View className="flex-row items-end">
-              <Pressable
-                onPress={pickTemplate}
-                accessibilityRole="button"
-                accessibilityLabel="Choose a template"
-                className="w-[44px] h-[44px] rounded-full bg-un1t-control items-center justify-center mr-2 active:bg-un1t-control-hover"
-              >
-                <Ionicons name="document-text-outline" size={20} color={colors.accent} />
-              </Pressable>
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                multiline
-                placeholder={windowOpen ? 'Message…' : 'Send a template instead'}
-                placeholderTextColor={colors.subtle}
-                editable={windowOpen}
-                accessibilityLabel="Message"
-                className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-row text-un1t-text max-h-32"
-                textAlignVertical="top"
-              />
-              <Pressable
-                onPress={send}
-                disabled={!text.trim() || !windowOpen || sending}
-                accessibilityRole="button"
-                accessibilityLabel="Send message"
-                accessibilityState={{ disabled: !text.trim() || !windowOpen || sending, busy: sending }}
-                className={`w-[44px] h-[44px] rounded-full ml-2 items-center justify-center ${
-                  text.trim() && windowOpen && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
-                }`}
-              >
-                {sending ? (
-                  <ActivityIndicator color={colors.disabledText} />
-                ) : (
-                  <Ionicons name="arrow-up" size={20} color={text.trim() && windowOpen ? colors.bg : colors.disabledText} />
-                )}
-              </Pressable>
-            </View>
-          </View>
+          <ChatComposer
+            text={text}
+            onChangeText={setText}
+            onSend={send}
+            sending={sending}
+            firstName={contactFirstName}
+            timeLeft={replyTimeLeft({ ...conv, _ch: 'wa' }, nowMs)}
+            extras={extras}
+            closedText={windowOpen ? null : closedChatText({ firstName: contactFirstName, messages, nowMs })}
+            onTemplate={pickTemplate}
+          />
 
           {/* Templates picker (modal-ish overlay) */}
           {showTemplates && (

@@ -8,7 +8,7 @@
 // classes.
 
 import {
-  channelKeyOf, needsReply, needsMiaHelp, hasPendingApproval, windowState, isSnoozed, returnReason,
+  channelKeyOf, needsReply, needsMiaHelp, handledBy, hasPendingApproval, windowState, isSnoozed, returnReason,
 } from './inbox-queues.js'
 import { addDaysISO, dayStrIn, formatInZone, resolveZone } from './zoned-time.js'
 
@@ -110,7 +110,8 @@ export function chatDayLabel(iso, nowMs, zone) {
  * MSGLIST.1 — a chat's items as they are drawn: a day line above the first item
  * of each day, and the sender's name only above the first of a run.
  * @param {{ key: string, kind: string, message?: object, ts?: string }[]} items  oldest first (mergeTimeline)
- * @returns the same items, each with `day` (or null) and `sender` (or null)
+ * @returns the same items, each with `day` (or null), `first` (of a run by one
+ *   person) and `sender` (or null)
  *   sender: { name, by: 'you' | 'colleague' | 'mia' | 'studio' }; null on the customer's
  */
 export function chatItems(items, { nowMs, zone }) {
@@ -127,7 +128,7 @@ export function chatItems(items, { nowMs, zone }) {
     const key = m ? (sender ? `${sender.by}:${sender.name}` : 'customer') : null
     const first = newDay || key !== lastSender
     lastSender = key
-    return { ...item, day: newDay ? chatDayLabel(iso, nowMs, z) : null, by: sender?.by ?? null, sender: first ? sender : null }
+    return { ...item, day: newDay ? chatDayLabel(iso, nowMs, z) : null, by: sender?.by ?? null, first, sender: first ? sender : null }
   })
 }
 
@@ -146,4 +147,27 @@ export function rowPreview(conv) {
   const text = (conv?.last_message_preview || '').trim() || 'No text'
   if (conv?.last_message_direction !== 'outbound') return text
   return conv.last_sender ? `${conv.last_sender}: ${text}` : text
+}
+
+// Under the customer's name in an open chat. `handled_by_name` is the server's
+// first name for the person who has it (null when none is known).
+export function handledLine(conv) {
+  if (!conv) return ''
+  if (conv.resolved_at) return 'Done'
+  const state = handledBy(conv, channelKeyOf(conv))
+  if (state === 'paused') return 'Mia is paused'
+  if (state === 'unclaimed') return 'Not assigned'
+  if (state === 'person') return `${conv.handled_by_name || 'A coach'} is handling this`
+  return 'Mia is handling this'
+}
+
+// What stands in for the message box once WhatsApp's 24 hours are over.
+export const CLOSED_CHAT_TITLE = 'Send a template to restart this chat'
+export function closedChatText({ firstName, messages, nowMs }) {
+  const again = 'When they reply, you can type freely again.'
+  const last = [...(messages || [])].reverse().find((m) => m.direction === 'inbound')
+  const at = last ? new Date(last.sent_at || last.created_at).getTime() : NaN
+  if (!Number.isFinite(at)) return again
+  const ago = durationLabel(nowMs - at)
+  return `${firstName || 'They'} last wrote ${ago} ago. ${again}`
 }
