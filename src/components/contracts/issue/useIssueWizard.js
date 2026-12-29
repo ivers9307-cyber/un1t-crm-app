@@ -27,6 +27,7 @@ const LOCATION_VAR_PREVIEW = {
   location_phone: '[location phone]',
   location_email: '[location email]',
   company_name: '[company name]',
+  legal_entity_name: '[contracting company]',
 }
 
 const NO_ZONES = Object.freeze({})
@@ -305,8 +306,9 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
   // below so they only show up when relevant.
   const templateUsesLocationVars = useMemo(() => {
     if (!template) return false
+    if (start?.locationVars && start.templateId === template.id) return false
     return extractPlaceholders(template.body_markdown).some((k) => LOCATION_VAR_KEYS.includes(k))
-  }, [template])
+  }, [template, start])
 
   // CONTRACTS-BULK.1 — one rendered preview per selected recipient
   // (custom `vars` are shared; profile auto-fills are per-recipient).
@@ -322,10 +324,11 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
       text: renderTemplate(template.body_markdown, {
         ...profileVariables(r, { zone: issuingZone(r, template, { locationOrgs, locationZones }) }),
         ...LOCATION_VAR_PREVIEW,
+        ...(start?.profileId === r.id && start.templateId === template.id ? start.locationVars : null),
         ...vars,
       }),
     }))
-  }, [template, titled, vars, locationOrgs, locationZones])
+  }, [template, titled, vars, locationOrgs, locationZones, start])
 
   // Back-compat: the single-recipient preview. previews[0] is exactly
   // what the old `preview` memo produced when there was one recipient

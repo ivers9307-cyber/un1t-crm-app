@@ -8,7 +8,7 @@ import ContractIssueWizard from './ContractIssueWizard'
 
 const staff = [{ id: 'p', full_name: 'Robin Vale', email: 'r@example.test', employment_type: 'fte', profile_locations: [{ location_id: 'a' }] }]
 const templates = [{
-  id: 't', name: 'Salaried', version: 1, organization_id: 'o', employment_type: 'fte', active: true, body_markdown: 'Starts {{start_date}}, paid {{pay_day}}',
+  id: 't', name: 'Salaried', version: 1, organization_id: 'o', employment_type: 'fte', active: true, body_markdown: 'With {{legal_entity_name}}. Starts {{start_date}}, paid {{pay_day}}',
   variables_schema: [{ key: 'start_date', label: 'Start', type: 'date', required: true }, { key: 'pay_day', label: 'Pay day', type: 'text', required: true }],
 }]
 beforeEach(() => vi.stubGlobal('fetch', vi.fn(async (url) => ({
@@ -19,8 +19,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const open = (start) => render(<ContractIssueWizard issuerName="Sam Lee" locationOrgs={{ a: 'o' }} start={{ profileId: 'p', name: 'Robin Vale', words: '', vars: {}, templateId: null, ...start }} />)
 
 it('goes straight to the finished text when nothing is missing, and sends nothing by itself', async () => {
-  open({ templateId: 't', vars: { start_date: '2027-03-01', pay_day: 'Friday' } })
-  expect(await screen.findByText(/Starts 2027-03-01, paid Friday/)).toBeTruthy()
+  open({ templateId: 't', vars: { start_date: '2027-03-01', pay_day: 'Friday' }, locationVars: { legal_entity_name: 'Example Ltd' } })
+  expect(await screen.findByText(/With Example Ltd. Starts 2027-03-01, paid Friday/)).toBeTruthy()
   expect(fetch.mock.calls.every(([url]) => url !== '/api/contracts')).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: /Issue contract/ }))
   await waitFor(() => expect(fetch.mock.calls.at(-1)[0]).toBe('/api/contracts'))

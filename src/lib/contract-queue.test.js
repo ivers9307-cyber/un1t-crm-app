@@ -4,6 +4,7 @@ import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('@/lib/postmark', () => ({ sendEmail: vi.fn(async () => ({ MessageID: 'm' })) }))
+vi.mock('@/lib/location-branding', () => ({ getLocationBranding: vi.fn(async () => ({ companyName: 'X' })) }))
 vi.mock('@/lib/app-url', () => ({ getAppUrl: () => 'https://crm.example.test' }))
 vi.mock('@/lib/contracting-entity', () => ({ getContractingEntity: vi.fn(async () => ({ label: 'Example Ltd (trading as X)', entityName: 'Example Ltd' })) }))
 import { sendEmail } from '@/lib/postmark'
@@ -44,7 +45,8 @@ describe('loadContractsToCheck', () => {
 describe('loadContractStart', () => {
   const start = (user, profileId) => loadContractStart({ db, user, profileId, nowMs: Date.parse('2027-02-20T10:00:00Z') })
   it('gives the rule\'s template and what the CRM knows', async () => {
-    expect(await start(admin, 'ready')).toEqual({ profileId: 'ready', name: 'Person ready', templateId: 't1', words: '', vars: { start_date: '2027-03-01', employer_name: 'Example Ltd' } })
+    expect(await start(admin, 'ready')).toEqual({ profileId: 'ready', name: 'Person ready', templateId: 't1', words: '', vars: { start_date: '2027-03-01', employer_name: 'Example Ltd' },
+      locationVars: { location_name: 'Studio a', location_address: 'a Road', company_name: 'X', legal_entity_name: 'Example Ltd (trading as X)' } })
   })
   it('without a template, only the person and why', async () => {
     expect(await start(admin, 'gap')).toMatchObject({ templateId: null, vars: {}, words: 'Add their start date first' })

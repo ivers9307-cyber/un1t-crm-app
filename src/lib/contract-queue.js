@@ -5,10 +5,11 @@
 import { selectAllByKeys } from '@/lib/select-all'
 import { getCompensationForProfiles } from '@/lib/profile-compensation'
 import { loadActiveLinks } from '@/lib/staff-start-leave'
-import { issuingLocationLink } from '@/lib/contracts'
+import { issuingLocationLink, locationVariables } from '@/lib/contracts'
 import { contractPlan, knownDetails, planLink } from '@/lib/contract-rules'
 import { canManageContractsInOrg } from '@/lib/contract-gates'
 import { getContractingEntity } from '@/lib/contracting-entity'
+import { getLocationBranding } from '@/lib/location-branding'
 import { dayStrIn, zoneOfLocation } from '@/lib/location-time'
 import { sendEmail } from '@/lib/postmark'
 import { getAppUrl } from '@/lib/app-url'
@@ -61,7 +62,7 @@ export async function loadContractsToCheck({ db, organizationId }) {
  * caller may send a contract to. `contractId` = they already have one.
  */
 export async function loadContractStart({ db, user, profileId, nowMs = Date.now() }) {
-  const links = (await loadActiveLinks(db, 'profile_id', [profileId], ', is_default, location:locations!location_id(id, name, address, timezone, organization_id)'))
+  const links = (await loadActiveLinks(db, 'profile_id', [profileId], ', is_default, location:locations!location_id(id, name, address, phone, email, timezone, organization_id)'))
     .filter((l) => canManageContractsInOrg(user, l.location?.organization_id || null))
   const link = issuingLocationLink({ profile_locations: links }, null)
   if (!link) return null
@@ -75,15 +76,18 @@ export async function loadContractStart({ db, user, profileId, nowMs = Date.now(
   const plan = contractPlan({ person: link.profiles, role: link.role, pay: theirPay, templates: rules[studio.organization_id] })
   const start = { profileId, name: link.profiles.full_name, templateId: plan.template?.id || null, vars: {}, words: plan.kind === 'ready' ? '' : plan.words }
   if (!plan.template) return start
+  const branding = await getLocationBranding(db, studio.id)
   const [{ data: template, error }, entity] = await Promise.all([
     db.from('contract_templates').select('id, body_markdown, variables_schema').eq('id', plan.template.id).maybeSingle(),
-    getContractingEntity(db, { organizationId: studio.organization_id, locationId: studio.id }),
+    getContractingEntity(db, { organizationId: studio.organization_id, locationId: studio.id, branding }),
   ])
   if (error || !template) throw new Error('the template could not be read')
   start.vars = knownDetails({
     template, start: theirPay?.employment_start_date, today: dayStrIn(nowMs, zoneOfLocation(studio)),
     employer: entity?.entityName, studio, signer: user.full_name,
   })
+  // What POST /api/contracts fills in itself, so the preview is the real text.
+  start.locationVars = locationVariables({ location: studio, branding, entity })
   return start
 }
 
