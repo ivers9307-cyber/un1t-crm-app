@@ -10,6 +10,8 @@ import { isActiveOrgAdmin } from '@/lib/org-admin'
 import { canEditStaffMember, mapProfileLocationToAssignment } from '@/lib/staff-access'
 import { isTombstone } from '@/lib/staff-tombstone'
 import { loadStaffFormLocations } from '@/lib/staff-form-locations'
+import { loadDoorReasons } from '@/lib/staff-start-leave'
+import { logError } from '@/lib/log'
 import { STAFF_EDITOR_SELECT, pickStaffEditorProfile } from '@/lib/staff-fields'
 
 export const dynamic = 'force-dynamic'
@@ -156,6 +158,10 @@ export default async function EditStaffPage(props) {
     ? staffFormLocations.locations.map(l => l.id)
     : ownedByCaller
 
+  // ONBOARD.2 — why doors should wait. Extra: unread, the switch works as before.
+  const doorReasons = await loadDoorReasons(db, profileRes.data, profileRes.data.profile_locations, staffFormLocations.locations)
+    .catch((err) => { logError('settings-staff', 'door notes could not be read', { profileId: params.id, err }); return {} })
+
   // STAFFPROFILEPICK.1 — only what StaffForm reads, plus the two values this
   // page computes. The raw links stay here; the form gets the mapped
   // assignments (which carry each studio's UniFi user link for the picker).
@@ -192,6 +198,7 @@ export default async function EditStaffPage(props) {
         organizations={orgsRes?.data || []}
         orgAdminOrgIds={(orgGrantsRes?.data || []).map(g => g.organization_id)}
         canSeeDevices={isActiveOrgAdmin(user)}
+        doorReasons={doorReasons}
         employmentDates={{
           start: datesRes?.data?.employment_start_date || '',
           end: datesRes?.data?.employment_end_date || '',

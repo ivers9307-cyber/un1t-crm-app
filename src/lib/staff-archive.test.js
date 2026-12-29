@@ -40,7 +40,7 @@ const seed = () => createFakeDb({ tables: {
   ],
   profile_locations: [
     { id: 'l1', profile_id: 'p1', location_id: 'b', role: 'staff' },
-    { id: 'l2', profile_id: 'p2', location_id: 'a', role: 'manager' }, { id: 'l3', profile_id: 'p2', location_id: 'b', role: 'staff' },
+    { id: 'l2', profile_id: 'p2', location_id: 'a', role: 'manager', unifi_door_access: true, unifi_user_id: 'u2' }, { id: 'l3', profile_id: 'p2', location_id: 'b', role: 'staff' },
   ],
   staff_studio_archive: [
     { profile_id: 'p1', location_id: 'a', role: 'head_coach', link: { unifi_door_access: true, unifi_user_id: 'u1' }, archived_at: '2026-12-20T10:00:00Z', archived_by: 'me' },
@@ -52,6 +52,10 @@ const seed = () => createFakeDb({ tables: {
 } })
 
 describe('listArchivedStaff', () => {
+  it('a deactivated person whose doors did not go off is marked, at that studio only (ONBOARD.2)', async () => {
+    const { data } = await listArchivedStaff({ db: seed(), user: master })
+    expect(data.filter((r) => r.profile_id === 'p2').map((r) => [r.location_id, r.doors_open]).sort()).toEqual([['a', true], ['b', false]])
+  })
   it('an owner sees their own studio only: archived people and deactivated ones', async () => {
     const { data } = await listArchivedStaff({ db: seed(), user: owner })
     expect(data.map((r) => [r.full_name, r.role, r.location_name, r.archived_by, r.can_restore])).toEqual([
@@ -59,7 +63,7 @@ describe('listArchivedStaff', () => {
       ['Una Usual', 'manager', 'North', 'Mel Master', true],
     ])
     expect(JSON.stringify(data)).not.toContain('@')
-    expect(data.map((r) => r.doors_open)).toEqual([true, false])
+    expect(data.map((r) => r.doors_open)).toEqual([true, true])
     expect(JSON.stringify(data)).not.toContain('u1')
   })
   it('a master sees every studio, and people with no studio at all, but never a deleted one', async () => {

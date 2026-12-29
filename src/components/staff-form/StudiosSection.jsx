@@ -4,13 +4,14 @@ import AcDeviceAllowlistPicker from '../AcDeviceAllowlistPicker'
 import FormSection from '../FormSection'
 import DoorAllowlistPicker from './DoorAllowlistPicker'
 import UnifiUserPicker from './UnifiUserPicker'
-import { FULL, HINT, SwitchRow, TOUCH, WARN_BOX } from './parts'
+import { FULL, HINT, NOTE_BOX, Pills, SwitchRow, TOUCH, WARN_BOX } from './parts'
+import { JOB_POSITIONS, jobTitleOf } from '@/lib/job-positions'
 import { ROLE_LABELS } from './role-labels'
 
 // One block per studio: the role there, the default, doors, attendance and AC.
 export default function StudiosSection({
   addAssignment, addableLocations, allowedRoles, editableAssignments, form, isEdit,
-  locations, readOnlyAssignments, removeAssignment, updateAssignment,
+  locations, pickPosition, readOnlyAssignments, removeAssignment, updateAssignment, doorReasons,
 }) {
   return (
     <FormSection
@@ -26,6 +27,8 @@ export default function StudiosSection({
               <StudioBlock
                 key={a.location_id} a={a} loc={loc} allowedRoles={allowedRoles} isEdit={isEdit}
                 onRemove={() => removeAssignment(a.location_id)}
+                onPosition={(key) => pickPosition(a.location_id, key)}
+                doorReasons={doorReasons?.[a.location_id] || []}
                 update={(patch) => updateAssignment(a.location_id, patch)}
               />
             )
@@ -73,7 +76,7 @@ export default function StudiosSection({
   )
 }
 
-function StudioBlock({ a, loc, allowedRoles, isEdit, onRemove, update }) {
+function StudioBlock({ a, loc, allowedRoles, doorReasons, isEdit, onPosition, onRemove, update }) {
   // Both flags come from the server (loadStaffFormLocations). AC units have
   // nothing to do with the UniFi doors, so each picker has its own gate.
   const doors = loc.unifi_configured === true
@@ -93,7 +96,15 @@ function StudioBlock({ a, loc, allowedRoles, isEdit, onRemove, update }) {
         </Button>
       </div>
 
-      <Field id={`role-${a.location_id}`} label="Role at this studio">
+      {/* ONBOARD.2 — the job fills in the access below; each part can be changed. */}
+      <Pills
+        id={`position-${a.location_id}`} label="Position" value={a.position}
+        options={JOB_POSITIONS.filter(p => allowedRoles.includes(p.role)).map(p => ({ value: p.key, label: p.label }))}
+        onPick={onPosition}
+      />
+      {a.position && <PositionResult a={a} loc={loc} doors={doors} managerDoors={isManagerRole} />}
+
+      <Field id={`role-${a.location_id}`} label="App access at this studio">
         {(p) => (
           <select {...p} value={a.role} onChange={e => update({ role: e.target.value })} className={FULL}>
             {allowedRoles.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
@@ -115,7 +126,8 @@ function StudioBlock({ a, loc, allowedRoles, isEdit, onRemove, update }) {
               ? (isManagerRole ? 'Manager access (main + physio + office)' : 'Staff access (main + physio)')
               : 'UniFi not configured for this location'}
             warning={!doors && a.unifi_door_access
-              ? `UniFi not configured for ${loc.name}. Set it up in Location settings before enabling door access.` : null}
+              ? `UniFi not configured for ${loc.name}. Set it up in Location settings before enabling door access.`
+              : doors && doorReasons.length > 0 ? `${a.unifi_door_access ? 'Check this' : 'Not ready yet'}: ${doorReasons.join(' ')}` : null}
             checked={!!a.unifi_door_access} disabled={!doors}
             title={!doors ? `Configure UniFi for ${loc.name} first` : undefined}
             onChange={() => update({ unifi_door_access: !a.unifi_door_access })}
@@ -164,5 +176,28 @@ function StudioBlock({ a, loc, allowedRoles, isEdit, onRemove, update }) {
         />
       )}
     </div>
+  )
+}
+
+// What the position gives, said before anything is saved.
+function PositionResult({ a, loc, doors, managerDoors }) {
+  const ac = !loc.ac_configured ? 'None connected'
+    : Array.isArray(a.ac_device_ids) ? (a.ac_device_ids.length ? `${a.ac_device_ids.length} chosen` : 'Off')
+      : managerDoors ? 'On' : 'Off, unless this studio gives it to the role'
+  const rows = [
+    ['Contract', jobTitleOf(a.position)],
+    ['App access', a.position === 'cleaner' && a.role === 'staff' ? 'Own shifts, leave and contract only' : ROLE_LABELS[a.role] || a.role],
+    ['Doors', !doors ? 'No doors connected' : `${managerDoors ? 'Main, physio and office' : 'Main and physio'}${a.unifi_door_access ? '' : ', once you turn them on'}`],
+    ['Air con', ac],
+  ]
+  return (
+    <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 ${NOTE_BOX}`}>
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt>{k}</dt>
+          <dd className="font-medium text-un1t-text">{v}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

@@ -10,7 +10,8 @@
 // doors may still be on", until closeDoorsAfterLeaving has turned them off.
 //
 // Someone deactivated (profiles.active = false) keeps their links, so each of
-// those studios is listed as archived too.
+// those studios is listed as archived too, and a link that still says
+// unifi_door_access: true means the same there: their doors may still be on.
 import { ADMIN_ROLES } from '@/lib/schemas'
 import { hasRoleAtLocation } from '@/lib/role-at-location'
 import { getUserLocationIds } from '@/lib/auth'
@@ -46,7 +47,58 @@ export function doorsMayBeOn(link) {
 }
 
 /**
+ * Turn off the doors of someone whose account is already closed, studio by
+ * studio, and record each one that UniFi confirmed (ONBOARD.2). A door that did
+ * not go off keeps its flag on the link: that is the record the Archived tab
+ * shows and retries. Never throws, for the reason below.
+ * @param {object[]} links  profile_locations rows with their studio joined (id, name, settings)
+ * @returns {Promise<{ links: object[], openAt: { id: string, name: string }[] }>}
+ *   the links as they now stand, and the studios whose doors may still be on
+ */
+export async function closeDoorsOfInactive({ db, id, links }) {
+  const out = []
+  const openAt = []
+  for (const link of links || []) {
+    if (!link.unifi_door_access) { out.push(link); continue }
+    if (doorsMayBeOn(link) && !(await doorsTurnedOff(db, link, id))) {
+      openAt.push({ id: link.location_id, name: link.locations?.name || 'one studio' })
+      out.push(link)
+      continue
+    }
+    const { error } = await db.from('profile_locations').update({ unifi_door_access: false })
+      .eq('profile_id', id).eq('location_id', link.location_id)
+    // The doors are off; the list goes on saying they may not be, and a retry is harmless.
+    if (error) logError('staff-archive', 'doors are off but that could not be recorded', { profileId: id, locationId: link.location_id, err: error })
+    out.push({ ...link, unifi_door_access: false })
+  }
+  return { links: out, openAt }
+}
+
+async function doorsTurnedOff(db, link, id) {
+  try {
+    if (!link.locations) throw new Error('the studio could not be read')
+    const cfg = await getUnifiConfig(db, link.locations)
+    // They hold a UniFi user, so there were doors here once. No settings now
+    // (taken out, or not readable) confirms nothing.
+    if (!cfg.configured) throw new Error('the door system is not set up, or its settings could not be read')
+    await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
+    return true
+  } catch (err) {
+    logError('staff-archive', 'could not turn off the doors of someone whose account is closed', { profileId: id, locationId: link.location_id, err })
+    return false
+  }
+}
+
+/** What to tell the person who closed the account, or null. */
+export function doorsOpenWarning(openAt) {
+  if (!openAt?.length) return null
+  return `Their access to the CRM and the app has ended, but the door system at ${openAt.map((s) => s.name).join(' and ')} did not confirm, so their doors may still be on. Try again, or use "Turn off doors" on the Archived tab in Team members.`
+}
+
+/**
  * Turn off the doors of someone already archived at a studio, and record it.
+ * Someone deactivated has no archive row: their own link holds the record, and
+ * is used only while their account is closed.
  * Safe to call again: that is the retry. Never throws, because their access is
  * already gone and an open door must be reported, not hidden behind an error.
  * @returns {Promise<{ open: boolean }>}
@@ -56,7 +108,8 @@ export async function closeDoorsAfterLeaving({ db, id, locationId }) {
     const { data: row, error } = await db.from('staff_studio_archive').select('link, locations(id, name, settings)')
       .eq('profile_id', id).eq('location_id', locationId).maybeSingle()
     if (error) throw error
-    if (!row || !doorsMayBeOn(row.link)) return { open: false }
+    if (!row) return await closeDoorsOnInactiveLink({ db, id, locationId })
+    if (!doorsMayBeOn(row.link)) return { open: false }
     const cfg = await getUnifiConfig(db, row.locations)
     if (!cfg.configured) return { open: true }
     await revokeUnifiUserPolicies(cfg, row.link.unifi_user_id)
@@ -70,6 +123,17 @@ export async function closeDoorsAfterLeaving({ db, id, locationId }) {
     logError('staff-archive', 'could not turn off the doors of someone who left', { profileId: id, locationId, err })
     return { open: true }
   }
+}
+
+async function closeDoorsOnInactiveLink({ db, id, locationId }) {
+  const [person, link] = await Promise.all([
+    db.from('profiles').select('active').eq('id', id).maybeSingle(),
+    db.from('profile_locations').select('*, locations(id, name, settings)').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
+  ])
+  if (person.error || link.error) throw person.error || link.error
+  if (person.data?.active !== false || !link.data) return { open: false }
+  const { openAt } = await closeDoorsOfInactive({ db, id, links: [link.data] })
+  return { open: openAt.length > 0 }
 }
 
 /**
@@ -130,7 +194,7 @@ export function archiveErrorAnswer(message) {
  */
 export async function loadStaffAtStudio(db, id, locationId) {
   const [profileRes, linkRes, archiveRes] = await Promise.all([
-    db.from('profiles').select('id, full_name, role, active, deleted_at, is_service_account').eq('id', id).maybeSingle(),
+    db.from('profiles').select('id, full_name, email, role, active, employment_type, deleted_at, is_service_account').eq('id', id).maybeSingle(),
     db.from('profile_locations').select('*, locations(*)').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
     db.from('staff_studio_archive').select('role').eq('profile_id', id).eq('location_id', locationId).maybeSingle(),
   ])
@@ -154,7 +218,7 @@ export async function listArchivedStaff({ db, user }) {
   if (!user.isMaster) archiveQuery = archiveQuery.in('location_id', mine)
   const [archiveRes, inactiveRes] = await Promise.all([
     archiveQuery.order('archived_at', { ascending: false }).order('profile_id'),
-    excludeNonPeople(db.from('profiles').select('id, full_name, role, profile_locations(location_id, role)'))
+    excludeNonPeople(db.from('profiles').select('id, full_name, role, profile_locations(location_id, role, unifi_door_access, unifi_user_id)'))
       .eq('active', false).order('full_name'),
   ])
   const archived = archiveRes.data || []
@@ -192,7 +256,7 @@ export async function listArchivedStaff({ db, user }) {
   for (const p of inactive) {
     const rest = left.get(p.id) || { archived_at: null, archived_by: null }
     if (p.links.length === 0) rows.push(row(p, null, p.role, rest))
-    for (const l of p.links) rows.push(row(p, l.location_id, l.role, rest))
+    for (const l of p.links) rows.push(row(p, l.location_id, l.role, { ...rest, doors_open: doorsMayBeOn(l) }))
   }
   rows.sort((a, b) => String(b.archived_at || '').localeCompare(String(a.archived_at || '')) || String(a.full_name).localeCompare(String(b.full_name)))
   return { ok: true, data: rows }

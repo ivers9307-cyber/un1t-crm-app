@@ -22,10 +22,11 @@ async function ask(url, options) {
 /**
  * @param {{ id: string, full_name: string }} person
  * @param {{ id: string, name: string }[]} studios  where the caller may archive them
+ * @param {boolean} [leaving]  opened by Finish leaving: the same act, in those words
  * @param {string} [startAt]  the studio the list is filtered to
  * @param {(message: string) => void} onDone
  */
-export default function ArchiveStaffDialog({ person, studios, startAt, onClose, onDone }) {
+export default function ArchiveStaffDialog({ person, studios, startAt, leaving = false, onClose, onDone }) {
   const [studioId, setStudioId] = useState(studios.some((s) => s.id === startAt) ? startAt : studios.length === 1 ? studios[0].id : '')
   const [plan, setPlan] = useState(null) // { studioId, last_studio, shifts } or { studioId, error }
   const [busy, setBusy] = useState(false)
@@ -62,8 +63,8 @@ export default function ArchiveStaffDialog({ person, studios, startAt, onClose, 
   return (
     <ConfirmDialog
       open
-      title={studio ? `Archive ${person.full_name} from ${studio.name}?` : `Archive ${person.full_name}`}
-      confirmLabel={canGo ? `Archive from ${studio.name}` : 'Archive'}
+      title={leaving ? `Finish leaving: ${person.full_name}` : studio ? `Archive ${person.full_name} from ${studio.name}?` : `Archive ${person.full_name}`}
+      confirmLabel={leaving ? 'Finish leaving now' : canGo ? `Archive from ${studio.name}` : 'Archive'}
       danger
       busy={busy}
       error={error || ready?.error}

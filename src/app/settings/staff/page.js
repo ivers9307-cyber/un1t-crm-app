@@ -16,9 +16,12 @@ import LoadProblem from '@/components/LoadProblem'
 import NoteStrip from '@/components/NoteStrip'
 import SettingsPage from '@/components/settings/SettingsPage'
 import { Tabs, buttonClasses } from '@/components/ui'
+import StaffNeedsYou from '@/components/settings/StaffNeedsYou'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
 import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
 import { archiveStudioIds, canArchiveStaffAt, listArchivedStaff } from '@/lib/staff-archive'
+import { loadStaffNeeds } from '@/lib/staff-start-leave'
+import { logError } from '@/lib/log'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
@@ -179,6 +182,12 @@ export default async function StaffIndexPage(props) {
       .map(l => ({ id: l.location_id, name: l.locations?.name || studioNames.get(l.location_id) || 'this studio' })),
   ]))
 
+  // ONBOARD.2 — doors ready to turn on, and people leaving. Owners and masters.
+  const needs = canSeeArchive ? await loadStaffNeeds({ db, user }).catch((err) => {
+    logError('settings-staff', 'the "Needs you" list could not be read', { err })
+    return null
+  }) : []
+
   // A failed read is never shown as "nobody", or as "No app" for everyone.
   const devicesFailed = !!(devicesRes.error || activeRes.error)
 
@@ -195,6 +204,9 @@ export default async function StaffIndexPage(props) {
       action={addStaff}
     >
       {tabs}
+      {needs === null
+        ? <NoteStrip className="mb-4">Couldn&apos;t check who is starting or leaving. Reload to try again.</NoteStrip>
+        : <StaffNeedsYou rows={needs} />}
       {devicesFailed && !staffRes.error && (
         <NoteStrip tone="apricot" className="mb-4">Couldn&apos;t load the phones people use, so the Device column is left out. Reload to try again.</NoteStrip>
       )}

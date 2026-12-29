@@ -7,6 +7,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, waitFor, act, screen, within } from '@testing-library/react'
 import { WEB_PERMISSIONS, MOBILE_PERMISSIONS, hydratePermissions, diffPermissionsBlob } from '@shared/permissions'
 import StaffForm from './StaffForm.jsx'
+import { positionPermissions } from '@/lib/job-positions'
 
 const push = vi.fn()
 const refresh = vi.fn()
@@ -24,7 +25,7 @@ const LOCATIONS = [
 const ROLES = ['owner', 'manager', 'head_coach', 'staff', 'reception']
 
 const at = (location_id, role, over = {}) => ({
-  location_id, role, is_default: true, unifi_door_access: false, unifi_user_id: null,
+  location_id, role, position: null, is_default: true, unifi_door_access: false, unifi_user_id: null,
   unifi_door_ids: [], ac_device_ids: null, geofence_exempt: false, permissions: {}, ...over,
 })
 const person = (over = {}) => ({
@@ -140,12 +141,11 @@ describe('StaffForm: opened and saved without a change', () => {
     expect(sent.permissions).toEqual(hydratePermissions(null, 'staff', { email: false, races: false, mobile: { orders: true } }))
   })
 
-  it('contractor: the hourly rate, and no salary fields or dates', async () => {
+  it('contractor: the hourly rate and dates, and no salary fields', async () => {
     const { save } = draw({ staff: person({ employment_type: 'contractor', annual_salary: null, hourly_rate: 25.5, contracted_hours_per_week: null, annual_leave_entitlement: null }), employmentDates: { start: '2026-01-05', end: '', loadFailed: false } })
     const { body } = await save()
     expect(body).toMatchObject({ ...NO_PAY, employment_type: 'contractor', hourly_rate: 25.5 })
-    expect(body).not.toHaveProperty('employment_start_date')
-    expect(body).not.toHaveProperty('employment_end_date')
+    expect(body).toMatchObject({ employment_start_date: '2026-01-05', employment_end_date: null })
   })
 
   it('ONBOARD.1 — an employee paid by the hour: the rate and their hours, no salary', async () => {
@@ -271,6 +271,25 @@ describe('StaffForm: one change sends one change', () => {
     expect((await save()).body).toEqual(want)
   })
 
+  it('a position: Head coach takes the role; Cleaner cuts the switches down, and Coach gives them back', async () => {
+    const { save } = draw({ staff: base() })
+    await act(async () => { fireEvent.click(button('Head coach', 0)) })
+    await act(async () => { fireEvent.click(button('Cleaner', 0)) })
+    expect(screen.getByText('Own shifts, leave and contract only')).toBeTruthy()
+    const [first, second] = (await save()).body.assignments
+    expect(first).toMatchObject({ position: 'cleaner', role: 'staff' })
+    expect(first.permissions).toEqual(positionPermissions('cleaner', 'staff', hydratePermissions(null, 'staff')))
+    expect(second).toEqual(untouched().assignments[1])
+  })
+
+  it('naming the job of someone already here keeps the switches they have', async () => {
+    const { save } = draw({ staff: person({ assignments: [at(A, 'staff', { permissions: { orders: true } })] }) })
+    await act(async () => { fireEvent.click(button('Coach', 0)) })
+    const [sent] = (await save()).body.assignments
+    expect(sent.position).toBe('coach')
+    expect(sent.permissions).toEqual(hydratePermissions({ orders: true }, 'staff'))
+  })
+
   it('a new employment type only re-reads permissions where the studio set them by type', async () => {
     const roleTemplates = { [B]: { manager: { contractor: { orders: false } } } }
     const { save } = draw({ staff: person({ assignments: [at(A, 'staff', { permissions: { orders: true } }), at(B, 'manager', { is_default: false, permissions: { email: false } })] }), roleTemplates })
@@ -293,6 +312,14 @@ describe('StaffForm: one change sends one change', () => {
     want.assignments[0] = { ...want.assignments[0], unifi_door_access: true, is_default: false }
     want.assignments[1] = { ...want.assignments[1], geofence_exempt: true, is_default: true }
     expect((await save()).body).toEqual(want)
+  })
+
+  it('says what a job gives before saving, and why doors should wait, without locking the switch', async () => {
+    draw({ staff: person({ assignments: [at(A, 'staff', { position: 'coach' }), at(B, 'staff', { is_default: false, position: 'coach' })] }), doorReasons: { [A]: ['They have no signed contract.'] } })
+    expect(screen.getByText('Main and physio, once you turn them on')).toBeTruthy()
+    expect(screen.getByText('No doors connected')).toBeTruthy()
+    expect(screen.getByText('Not ready yet: They have no signed contract.')).toBeTruthy()
+    expect(toggleFor('Door access', 0).disabled).toBe(false)
   })
 
   it('a studio without door hardware cannot be given door access', () => {

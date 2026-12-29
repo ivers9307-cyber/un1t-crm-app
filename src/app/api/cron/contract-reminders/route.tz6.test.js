@@ -15,6 +15,7 @@ vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
 // Each arm reports which studios its isDue says are at their slot this tick.
 const dueOf = (opts) => ['loc-dub', 'loc-ny'].filter((id) => opts?.isDue?.(id))
 vi.mock('@/lib/roster-runway-notify', () => ({ runRosterRunwayAlerts: vi.fn(async (_db, opts) => ({ locations: dueOf(opts).length, due: dueOf(opts) })) }))
+vi.mock('@/lib/staff-leaving-run', () => ({ runStaffLeaving: vi.fn(async () => ({ ok: false, outcome: {} })) })) // its own block, or its own test file
 vi.mock('@/lib/qualification-digest', () => ({ runQualificationDigest: vi.fn(async (_db, opts) => ({ organizations: dueOf(opts).length, due: dueOf(opts) })) }))
 vi.mock('@/lib/supabase', async () => {
   const { withSlotTables } = await import('@/lib/cron-daily-slot.test-helpers')

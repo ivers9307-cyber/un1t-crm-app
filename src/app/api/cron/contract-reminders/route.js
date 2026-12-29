@@ -61,6 +61,7 @@ import { logWarn, logError } from '@/lib/log'
 import { gateDailySlot, slotFor, slotTickStampable } from '@/lib/cron-daily-slot'
 import { runRosterRunwayAlerts } from '@/lib/roster-runway-notify'
 import { runQualificationDigest } from '@/lib/qualification-digest'
+import { runStaffLeaving } from '@/lib/staff-leaving-run'
 import {
   ROSTER_RUNWAY_HEARTBEAT, runwayArmHealthy,
   QUALIFICATION_DIGEST_HEARTBEAT, qualificationDigestArmHealthy,
@@ -160,6 +161,16 @@ export const GET = defineCron({ heartbeat: 'contract-reminders' }, async ({ db }
   const armsFaulted = runwayArm.faulted || qualificationArm.faulted
   // The arm rows this tick stamps, whatever the contract half does next.
   const arms = [runwayArm.arm, qualificationArm.arm].filter(Boolean)
+  // ONBOARD.2 — third arm, every hour and on no daily slot: doors go off once
+  // somebody's last day is over where they work (src/lib/staff-leaving-run.js).
+  // Its own row, stamped only when every door that had to go off did.
+  try {
+    const leaving = await runStaffLeaving(db, { nowMs })
+    if (leaving.ok) arms.push({ heartbeat: 'staff-leaving', outcome: leaving.outcome })
+    else logError(MODULE, 'staff leaving arm did not finish; the next run tries again', leaving.outcome)
+  } catch (err) {
+    logError(MODULE, 'staff leaving arm threw', { err })
+  }
 
   try {
     return { ...(await runContractHalf(db, now, nowMs, { runway, runwayArmFailed, qualifications, qualificationArmFailed, armsFaulted })), arms }

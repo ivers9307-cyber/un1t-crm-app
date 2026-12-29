@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite'
 
 const read = (p) => readFileSync(path.resolve(import.meta.dirname, '..', p), 'utf8')
 const MIG = read('supabase/migrations/934_staff_studio_archive.sql')
+const MIG_935 = read('supabase/migrations/935_staff_job_position.sql') // adds position, and recreates the restore
 const MIG_080 = read('supabase/migrations/080_assignment_audit_and_master_guard.sql')
 const MASTER_GUARD = MIG_080.slice(
   MIG_080.indexOf('CREATE OR REPLACE FUNCTION private.guard_at_least_one_master()'),
@@ -54,7 +55,7 @@ const shift = async (who, at, date, start = '18:00', { roster = 'pub', arrived =
   return (await one('INSERT INTO shift_assignments (block_id, profile_id, arrived_at) VALUES ($1,$2,$3) RETURNING id', [b.id, who, arrived])).id
 }
 
-beforeAll(async () => { db = new PGlite(); await db.exec(SCHEMA); await db.exec(MIG); await db.exec(MIG) }) // twice: re-runnable
+beforeAll(async () => { db = new PGlite(); await db.exec(SCHEMA); await db.exec(MIG); await db.exec(MIG); await db.exec(MIG_935); await db.exec(MIG_935) }) // twice: re-runnable
 afterAll(() => db.close())
 beforeEach(async () => {
   await db.exec(`TRUNCATE profile_organizations, staff_attendance_events, shift_swap_requests, roster_change_log, staff_studio_archive, shift_assignments, shift_blocks, profile_locations, rosters CASCADE;
@@ -143,6 +144,13 @@ describe('restore_staff_at_studio', () => {
     expect(await all('SELECT 1 FROM staff_studio_archive')).toEqual([])
   })
 
+  it('gives the job back too, and refuses one that is not on the list (mig 935)', async () => {
+    await db.query("UPDATE profile_locations SET position='studio_manager' WHERE profile_id=$1 AND location_id=$2", [SAM, A])
+    await archive(SAM, A); await restore(SAM, A)
+    expect((await one('SELECT position p FROM profile_locations WHERE profile_id=$1 AND location_id=$2', [SAM, A])).p).toBe('studio_manager')
+    await expect(db.query("UPDATE profile_locations SET position='boss' WHERE profile_id=$1", [SAM])).rejects.toThrow(/position_check/)
+  })
+
   it('reactivates someone who had left every studio, at that studio only', async () => {
     await archive(SAM, A); await archive(SAM, B)
     expect(await restore(SAM, B)).toEqual({ reactivated: true })
@@ -179,9 +187,9 @@ describe('around it', () => {
   it('every profile_locations column is one the restore knows about', () => {
     const cols = JSON.parse(read('supabase/schema/snapshot.json')).relations.profile_locations.columns.map((c) => c[0])
     expect(cols.length).toBeGreaterThan(10)
-    const from = MIG.indexOf('v_link := jsonb_populate_record')
-    const body = MIG.slice(from, MIG.indexOf('WHERE id = v_link.id;', from))
-    for (const c of cols) expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
+    const from = MIG_935.indexOf('v_link := jsonb_populate_record')
+    const body = MIG_935.slice(from, MIG_935.indexOf('WHERE id = v_link.id;', from))
+    for (const c of [...cols, 'position']) expect(body, c).toMatch(new RegExp(`\\b${c}\\b`))
   })
 
   it('no client role can run either function', async () => {

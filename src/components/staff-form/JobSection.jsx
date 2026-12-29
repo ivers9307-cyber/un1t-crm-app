@@ -1,7 +1,6 @@
 import { proratedEntitlementDays } from '@/lib/leave-prorata'
 import FormSection from '../FormSection'
-import { chipClasses } from '../field-classes'
-import { NOTE_BOX, TextField, WARN_BOX } from './parts'
+import { NOTE_BOX, Pills, TextField, WARN_BOX } from './parts'
 
 const TYPES = [
   { value: 'fte', label: 'Employee' },
@@ -11,27 +10,6 @@ const PAY_BASES = [
   { value: 'salary', label: 'Salary' },
   { value: 'hourly', label: 'Hourly' },
 ]
-
-function Pills({ id, label, options, value, onPick }) {
-  return (
-    <>
-      <p id={id} className="mb-1.5 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">{label}</p>
-      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
-        {options.map(opt => (
-          <button
-            key={opt.value}
-            type="button"
-            aria-pressed={value === opt.value}
-            onClick={() => onPick(opt.value)}
-            className={chipClasses(value === opt.value)}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
-    </>
-  )
-}
 
 // Employment type, dates, leave and pay.
 export default function JobSection({ employmentDates, form, setForm }) {
@@ -48,6 +26,25 @@ export default function JobSection({ employmentDates, form, setForm }) {
           </p>
         )}
       </div>
+
+      {/* Everyone has these (ONBOARD.2): doors wait for the start date, and
+          leaving is planned from the last day. */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          id="employment_start_date" type="date" label="Start date"
+          value={form.employment_start_date} disabled={datesLocked} onChange={set('employment_start_date')}
+        />
+        <TextField
+          id="employment_end_date" type="date" label={<>Last day <span className="font-normal text-un1t-subtle">(if leaving)</span></>}
+          value={form.employment_end_date} min={form.employment_start_date || undefined} disabled={datesLocked}
+          onChange={set('employment_end_date')}
+        />
+      </div>
+      {datesLocked && (
+        <p role="alert" className="rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink">
+          Start and leaving dates could not be loaded, so they are locked for this save. Reload to edit them.
+        </p>
+      )}
 
       {form.employment_type === 'fte' ? (
         <>
@@ -74,22 +71,6 @@ export default function JobSection({ employmentDates, form, setForm }) {
           {form.pay_basis !== 'hourly' && form.annual_salary && form.contracted_hours_per_week > 0 && (
             <p className={NOTE_BOX}>
               Effective hourly rate: <strong className="font-semibold text-un1t-text">€{(Number(form.annual_salary) / (Number(form.contracted_hours_per_week) * 52)).toFixed(2)}</strong>/hr
-            </p>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              id="employment_start_date" type="date" label="Start date"
-              value={form.employment_start_date} disabled={datesLocked} onChange={set('employment_start_date')}
-            />
-            <TextField
-              id="employment_end_date" type="date" label={<>Last day <span className="font-normal text-un1t-subtle">(if leaving)</span></>}
-              value={form.employment_end_date} min={form.employment_start_date || undefined} disabled={datesLocked}
-              onChange={set('employment_end_date')}
-            />
-          </div>
-          {datesLocked && (
-            <p role="alert" className="rounded-lg bg-tone-rose px-3 py-2 text-sm text-tone-rose-ink">
-              Start and leaving dates could not be loaded, so they are locked for this save. Reload to edit them.
             </p>
           )}
           {(() => {

@@ -13,7 +13,7 @@ import { recalcAllowancesForYears } from '@/lib/time-off-leave'
 import { yearsTouchedByDates } from '@/lib/leave-prorata'
 import { allowanceYearIn } from '@/lib/allowance-year'
 import { logError } from '@/lib/log'
-import { readActiveConnections } from '@/lib/connection-registry'
+import { positionOf } from '@/lib/job-positions'
 import {
   getUnifiConfig, findOrCreateUnifiUser,
   syncUnifiUserPolicyForRole, revokeUnifiUserPolicies, UnifiError,
@@ -185,8 +185,11 @@ export async function sparsifyAssignmentPermissions({ db, assignments, employmen
  *     [] = empty allowlist, array = exactly those, omit leaves the DB
  *     value unchanged (key omitted).
  *   - geofence_exempt (mig 463): boolean (non-true coerces to false),
- *     omit leaves the DB value unchanged (key omitted). */
-export function buildAssignmentRow({ id, assignment, wantsDoor, unifiUserId, syncedAt }) {
+ *     omit leaves the DB value unchanged (key omitted).
+ *   - position (mig 935): omit leaves it, unless the role moved away from the
+ *     one that job has (the phone sends a role and no job): then it is cleared,
+ *     so a contract never prints a job they no longer do. */
+export function buildAssignmentRow({ id, assignment, wantsDoor, unifiUserId, syncedAt, priorPosition = null }) {
   const a = assignment
   return {
     profile_id: id,
@@ -197,6 +200,8 @@ export function buildAssignmentRow({ id, assignment, wantsDoor, unifiUserId, syn
     unifi_synced_at: syncedAt,
     unifi_user_id: unifiUserId,
     permissions: a.permissions || {},
+    ...(Object.prototype.hasOwnProperty.call(a, 'position') ? { position: a.position || null }
+      : priorPosition?.position && a.role !== priorPosition.role && positionOf(priorPosition.position)?.role !== a.role ? { position: null } : {}),
     ...(Object.prototype.hasOwnProperty.call(a, 'geofence_exempt')
       ? { geofence_exempt: a.geofence_exempt === true } : {}),
     ...(Object.prototype.hasOwnProperty.call(a, 'unifi_door_ids')
@@ -276,65 +281,19 @@ export async function applyStaffProfileWrite({ db, id, body, actorId, extraPatch
   return { ok: true, profileWritten }
 }
 
-// ── ACTIVEUSER.1 — the DOOR side of "deactivate", shared by both writers ─────
-// DELETE /api/staff/[id] always revoked UniFi door policies and cleared the
-// door flags; PUT { active:false } (the form's Active toggle) did neither, so
-// "deactivated" meant two different things depending on which control was
-// pressed. Both now call these two, with DELETE's semantics.
-
-/** Revoke every UniFi door policy the person holds. Runs BEFORE anything is
- * written: on the first failure it answers `{ status: 502, error }` and the
- * caller must return it having written NOTHING — better than silently leaving
- * an ex-employee with working doors. Null means every revoke went through. */
-export async function revokeDoorAccessForDeactivation({ db, links, outcome = 'Profile not deactivated.' }) {
-  for (const link of links || []) {
-    if (!link.unifi_door_access || !link.unifi_user_id || !link.locations) continue
-    // INTEG-A2 dual-read: registry row first, legacy settings.unifi otherwise.
-    const cfg = await getUnifiConfig(db, link.locations)
-    if (!cfg.configured) {
-      // A studio with no door system has nothing to turn off. Settings that
-      // could not be read look the same, and there the doors may be on.
-      const { error } = await readActiveConnections(db, link.locations.id, ['unifi'])
-      if (!error) continue
-      return {
-        status: 502,
-        error: `Could not read the door settings at ${link.locations.name}, so their doors may still be on. ${outcome}`,
-      }
-    }
-    try {
-      await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
-    } catch (e) {
-      const msg = e instanceof UnifiError ? e.message : `UniFi revoke failed: ${e.message || e}`
-      return {
-        status: 502,
-        error: `Could not revoke UniFi door access at ${link.locations.name} — ${msg}. ${outcome}`,
-      }
-    }
-  }
-  return null
-}
-
-/** Clear every per-location door flag so anyone reading
- * profile_locations.unifi_door_access sees the deactivation at once. The
- * policies are already revoked at UniFi by now, so a failure here is a stale
- * FLAG, not an open door: logged, never a reason to fail the deactivation. */
-export async function clearLocationDoorFlags({ db, id }) {
-  const { error } = await db
-    .from('profile_locations')
-    .update({ unifi_door_access: false })
-    .eq('profile_id', id)
-  if (error) logError('staff-write', 'could not clear door flags on deactivate', { profileId: id, err: error })
-  return { error: error || null }
-}
-
 /** Sync a staff member's profile_locations to the desired-state list:
  * (1) revoke door policies + delete rows no longer desired, (2) insert
  * new / update existing rows with per-row UniFi door sync. Returns the
  * aggregated { unifiErrors } (the route surfaces them as a 502 without
  * rolling back the DB writes — they're independent per-location). Pure
  * mirror of the route's two inline loops. Uses applyDoorAccessChange +
- * buildAssignmentRow (same module) and the @/lib/unifi-access helpers. */
-export async function syncStaffAssignments({ db, id, targetBefore, desired, desiredIds, existingByLocation, actorId = null }) {
+ * buildAssignmentRow (same module) and the @/lib/unifi-access helpers.
+ *
+ * `freezeDoors` (ONBOARD.2) is for a save that leaves the account closed: its
+ * doors were dealt with by closeDoorsOfInactive, so a kept studio's door state
+ * is carried over as it stands, never given and never asked for again. A Set of
+ * studio ids freezes only those. */
+export async function syncStaffAssignments({ db, id, targetBefore, desired, desiredIds, existingByLocation, actorId = null, freezeDoors = false }) {
   const unifiErrors = []
 
   // 1. Revoke + delete rows that are no longer in the desired set.
@@ -377,6 +336,7 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
   for (const a of desired) {
     const existing = existingByLocation[a.location_id]
     const wantsDoor = !!a.unifi_door_access
+    const frozen = !!existing && (freezeDoors === true || (freezeDoors instanceof Set && freezeDoors.has(a.location_id)))
 
     // STAFFARCH.1 — back at a studio whose doors never went off. The new row
     // clears that record, so it must carry the door, or not be added at all.
@@ -430,14 +390,18 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
     let locationRow = existing?.locations || null
     let locationUnread = false
     const leaveOn = !!stillOn && !wantsDoor
-    if (!locationRow && !leaveOn && (wantsDoor || hadDoor)) {
+    if (!locationRow && !leaveOn && !frozen && (wantsDoor || hadDoor)) {
       const { data, error } = await db.from('locations').select('id, name, settings').eq('id', a.location_id).maybeSingle()
       locationRow = data || null
       locationUnread = !!error || !data
       if (locationUnread) logError('staff-write', 'could not read a studio to change its doors', { profileId: id, locationId: a.location_id, err: error })
     }
 
-    if (leaveOn) {
+    if (frozen) {
+      doorOn = hadDoor
+      if (hadDoor) unifiUserId = prior.unifi_user_id
+      syncedAt = prior.unifi_synced_at ?? null
+    } else if (leaveOn) {
       doorOn = true
       syncedAt = null
       unifiErrors.push('Their doors were never turned off when they left, so they are shown as on. Turn them off and save.')
@@ -507,6 +471,7 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
       wantsDoor: doorOn,
       unifiUserId,
       syncedAt,
+      priorPosition: existing,
     })
 
     const { error: rowError } = existing

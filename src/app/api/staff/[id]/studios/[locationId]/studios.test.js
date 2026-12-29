@@ -99,6 +99,15 @@ describe('archive', () => {
     await archive(req(), ctx('p1')).catch(() => {})
     expect(revokeUnifiUserPolicies).not.toHaveBeenCalled()
   })
+  it('someone deactivated is not archived again: only their doors and login are retried (ONBOARD.2)', async () => {
+    h.db.tables.profiles[0].active = false
+    const res = await archive(req(), ctx('p1'))
+    expect((await res.json()).data).toEqual({ last_studio: true, removed_shifts: 0, doors_open: false })
+    expect(rpc).not.toHaveBeenCalled()
+    expect(revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u1')
+    expect(h.db.tables.profile_locations.find((l) => l.id === 'l1')).toMatchObject({ unifi_door_access: false, unifi_user_id: 'u1' })
+    expect(h.db.tables.staff_studio_archive).toEqual([])
+  })
   it('404 for a stranger to the studio, 403 for a peer owner or a studio they do not own', async () => {
     expect((await archive(req(), ctx('p3'))).status).toBe(404)
     expect((await archive(req(), ctx('p2'))).status).toBe(403)

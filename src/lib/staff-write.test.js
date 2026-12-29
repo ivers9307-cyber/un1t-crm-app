@@ -423,7 +423,7 @@ describe('buildAssignmentRow', () => {
 })
 
 import { applyDoorAccessChange } from './staff-write.js'
-import { revokeDoorAccessForDeactivation, syncStaffAssignments } from './staff-write.js'
+import { syncStaffAssignments } from './staff-write.js'
 
 vi.mock('@/lib/unifi-access', () => {
   class UnifiError extends Error {}
@@ -665,14 +665,6 @@ describe('syncStaffAssignments — door-access safety paths (C2b.2b-ii review)',
     expect(db.calls.deletes).toEqual([['p1', 'gone']])
     expect(db.calls.archived[0].link.unifi_door_access).toBe(true)
     expect(res.unifiErrors[0]).toMatch(/doors may still be on/)
-  })
-
-  it('deactivating stops when the door settings could not be read, and goes on when the studio has none', async () => {
-    unifi.getLocationUnifiConfig.mockReturnValue({ configured: false })
-    const links = [{ unifi_door_access: true, unifi_user_id: 'u1', locations: { id: 'loc-1', name: 'Alpha' } }]
-    const registry = (answer) => { const q = { select: () => q, eq: () => q, in: async () => answer }; return { from: () => q } }
-    expect(await revokeDoorAccessForDeactivation({ db: registry({ data: null, error: { message: 'down' } }), links })).toMatchObject({ status: 502 })
-    expect(await revokeDoorAccessForDeactivation({ db: registry({ data: [], error: null }), links })).toBeNull()
   })
 
   it('a studio row that could not be saved is reported', async () => {
