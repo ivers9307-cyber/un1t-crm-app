@@ -1,5 +1,5 @@
 // EVENTFORM.APP — the event form's smaller pages: photo, member price,
-// sessions and emails. Each is given the form and one `set(next)`; the words
+// sessions and emails. Each is given the form and one `set((form) => form)`; the words
 // and rules are lib/event-form.js.
 import { useRef, useState } from 'react'
 import { Alert, Image, Platform, Pressable, Switch, View } from 'react-native'
@@ -9,9 +9,10 @@ import { Text, TextInput } from './ui/Text'
 import Button from './ui/Button'
 import Field from './ui/Field'
 import Notice from './ui/Notice'
+import ChoiceChips from './ChoiceChips'
 import { earlyTimeHint, timeOnBlur } from '../lib/availability-form'
 import {
-  EVENT_EMAILS, addSession, canRemoveSession, emailState, formWords, parseEuros, priceWords, removeSession, updateSession,
+  addSession, canAddSession, canRemoveSession, chooseVenue, emailState, emailsOf, formWords, parseEuros, priceWords, removeSession, updateSession,
 } from '../lib/event-form'
 import { colors } from '../lib/colors'
 
@@ -35,7 +36,7 @@ export function SessionFields({ session, words, errors, timeLabel, name = '', on
           <Input
             value={session.time}
             onChangeText={(time) => onChange({ time })}
-            onBlur={() => onChange({ time: timeOnBlur(session.time) })}
+            onBlur={() => onChange((s) => ({ time: timeOnBlur(s.time) }))}
             placeholder="10:00"
             keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
             autoCorrect={false}
@@ -49,7 +50,7 @@ export function SessionFields({ session, words, errors, timeLabel, name = '', on
           <Input
             value={session.places}
             onChangeText={(places) => onChange({ places })}
-            placeholder="No limit"
+            placeholder={words.placesEmpty}
             keyboardType="number-pad"
             invalid={Boolean(errors?.places)}
             accessibilityLabel={[name, words.places].filter(Boolean).join(', ')}
@@ -57,6 +58,39 @@ export function SessionFields({ session, words, errors, timeLabel, name = '', on
         </Field>
       </View>
       {hint ? <Text className="mt-1 text-[13px] text-tone-apricot-ink">{hint}</Text> : null}
+    </View>
+  )
+}
+
+/** HOSTAPP.1 — where a host's event is held: one of the studios, or a place they type. */
+export function VenueFields({ form, set, studios, locked, error }) {
+  const { venue } = form
+  const type = (patch) => set((f) => ({ ...f, venue: { ...f.venue, ...patch } }))
+  const picked = studios.find((s) => s.id === venue.studioId)
+  if (locked && venue.studioId) {
+    return (
+      <Field label="Where it is held" hint="The studio is fixed. Ask the studio to change it." className="mb-5">
+        <Text className="text-row text-un1t-text">{picked?.name || venue.name}</Text>
+      </Field>
+    )
+  }
+  return (
+    <View className="mb-5">
+      <Field label="Where it is held" error={error} className="mb-3">
+        {studios.length > 0 && !locked ? (
+          <ChoiceChips
+            options={[...studios.map((s) => ({ key: s.id, label: s.name })), { key: 'other', label: 'Somewhere else' }]}
+            value={venue.studioId || 'other'}
+            onChange={(key) => set((f) => chooseVenue(f, studios.find((s) => s.id === key) || null))}
+          />
+        ) : null}
+      </Field>
+      {venue.studioId ? null : (
+        <>
+          <Input value={venue.name} onChangeText={(name) => type({ name })} placeholder="Name of the place" accessibilityLabel="Name of the place" invalid={Boolean(error)} className="mb-2" />
+          <Input value={venue.address} onChangeText={(address) => type({ address })} placeholder="Address, if people need it" accessibilityLabel="Address of the place" />
+        </>
+      )}
     </View>
   )
 }
@@ -90,7 +124,7 @@ export function PhotoPage({ form, set }) {
     const options = { mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7, allowsEditing: false }
     const r = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options)
     const a = r.canceled ? null : r.assets?.[0]
-    if (a) set({ ...form, photo: { url, picked: { uri: a.uri, name: a.fileName || 'photo.jpg', mimeType: a.mimeType || 'image/jpeg' } } })
+    if (a) set((f) => ({ ...f, photo: { url: f.photo.url, picked: { uri: a.uri, name: a.fileName || 'photo.jpg', mimeType: a.mimeType || 'image/jpeg' } } }))
   }
 
   return (
@@ -106,7 +140,7 @@ export function PhotoPage({ form, set }) {
       <Text className="mb-4 text-[15px] text-un1t-subtle">It sits at the top of the public page and in the link people share. A wide photo works best.</Text>
       <Button variant="secondary" size="lg" label="Choose from photos" onPress={() => pick(false)} className="mb-2" icon={<Ionicons name="images-outline" size={18} color={colors.text} />} />
       <Button variant="secondary" size="lg" label="Take a photo" onPress={() => pick(true)} className="mb-2" icon={<Ionicons name="camera-outline" size={18} color={colors.text} />} />
-      {shown ? <Button variant="quietDanger" size="lg" label="Remove photo" onPress={() => set({ ...form, photo: { url: null, picked: null } })} /> : null}
+      {shown ? <Button variant="quietDanger" size="lg" label="Remove photo" onPress={() => set((f) => ({ ...f, photo: { url: null, picked: null } }))} /> : null}
     </View>
   )
 }
@@ -120,7 +154,7 @@ export function MemberPage({ form, set, errors }) {
         <Switch
           style={{ alignSelf: 'center' }}
           value={form.memberOn}
-          onValueChange={(memberOn) => set({ ...form, memberOn })}
+          onValueChange={(memberOn) => set((f) => ({ ...f, memberOn }))}
           trackColor={{ false: colors.menuText, true: colors.accent }}
           thumbColor={colors.bg}
           ios_backgroundColor={colors.border}
@@ -129,7 +163,7 @@ export function MemberPage({ form, set, errors }) {
       </View>
       {form.memberOn ? (
         <Field label="Member price per person (€)" error={errors.member} hint={Number.isNaN(everyone) ? null : everyone > 0 ? `Everyone else pays ${priceWords(everyone)}.` : 'It is free for everyone else.'}>
-          {(p) => <Input {...p} value={form.memberPrice} onChangeText={(memberPrice) => set({ ...form, memberPrice })} placeholder="What members pay" keyboardType="decimal-pad" invalid={Boolean(errors.member)} />}
+          {(p) => <Input {...p} value={form.memberPrice} onChangeText={(memberPrice) => set((f) => ({ ...f, memberPrice }))} placeholder="What members pay" keyboardType="decimal-pad" invalid={Boolean(errors.member)} />}
         </Field>
       ) : null}
       <Text className="mt-4 text-[15px] text-un1t-subtle">Members are recognised by the email they book with.</Text>
@@ -150,31 +184,31 @@ export function SessionsPage({ form, set, errors }) {
             <View className="mb-1 min-h-[44px] flex-row items-center justify-between">
               <Text className="flex-1 text-row font-semibold text-un1t-text">{name}</Text>
               {canRemoveSession(form, s) ? (
-                <Pressable onPress={() => set(removeSession(form, s.key))} accessibilityRole="button" accessibilityLabel={`Remove ${name}`} className="-mr-2 h-[44px] w-[44px] items-center justify-center active:opacity-60">
+                <Pressable onPress={() => set((f) => removeSession(f, s.key))} accessibilityRole="button" accessibilityLabel={`Remove ${name}`} className="-mr-2 h-[44px] w-[44px] items-center justify-center active:opacity-60">
                   <Ionicons name="trash-outline" size={20} color={colors.danger} />
                 </Pressable>
               ) : null}
             </View>
-            <SessionFields session={s} words={words} errors={errors.sessions?.[s.key]} timeLabel="Start" name={name} onChange={(patch) => set(updateSession(form, s.key, patch))} />
+            <SessionFields session={s} words={words} errors={errors.sessions?.[s.key]} timeLabel="Start" name={name} onChange={(patch) => set((f) => updateSession(f, s.key, patch))} />
             {s.booked > 0 ? (
               <Text className="mt-2 text-[13px] text-un1t-subtle">{`${s.booked} ${s.booked === 1 ? 'booking' : 'bookings'}. Move or cancel ${s.booked === 1 ? 'it' : 'them'} before you remove this ${words.noun}.`}</Text>
             ) : null}
           </View>
         )
       })}
-      <Button variant="secondary" size="lg" label={words.addSession} onPress={() => set(addSession(form))} icon={<Ionicons name="add" size={20} color={colors.text} />} />
+      {canAddSession(form) ? <Button variant="secondary" size="lg" label={words.addSession} onPress={() => set(addSession)} icon={<Ionicons name="add" size={20} color={colors.text} />} /> : null}
     </View>
   )
 }
 
 export function EmailsPage({ form, set, errors }) {
-  const [open, setOpen] = useState(EVENT_EMAILS[0].key)
-  const change = (key, patch) => set({ ...form, emails: { ...form.emails, [key]: { ...form.emails[key], ...patch } } })
+  const [open, setOpen] = useState(emailsOf(form)[0].key)
+  const change = (key, patch) => set((f) => ({ ...f, emails: { ...f.emails, [key]: { ...f.emails[key], ...patch } } }))
   return (
     <View>
       <Text className="mb-3 text-[15px] text-un1t-subtle">Leave these empty to send the usual wording. The event&apos;s details are always included.</Text>
       {errors.emails ? <Notice tone="rose" className="mb-3">{errors.emails}</Notice> : null}
-      {EVENT_EMAILS.map(({ key, label, when, hint }, i) => {
+      {emailsOf(form).map(({ key, label, when, hint }, i) => {
         const mail = form.emails[key]
         const isOpen = open === key
         return (

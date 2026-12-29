@@ -10,7 +10,7 @@ import Modal from './ui/Modal'
 import Notice from './ui/Notice'
 import SectionTitle from './ui/SectionTitle'
 import { saleCard, saleConfirmLines, saveErrorText, setupRows, warningText } from '../lib/event-form'
-import { updateEvent } from '../lib/event-form-api'
+import { publishMyEvent, updateEvent } from '../lib/event-form-api'
 import { colors } from '../lib/colors'
 
 export function EventSaleCard({ setup, today, pageUrl, locationId, onChanged }) {
@@ -27,7 +27,7 @@ export function EventSaleCard({ setup, today, pageUrl, locationId, onChanged }) 
     setBusy(true)
     setError(null)
     try {
-      const res = await updateEvent(setup.id, { active: true }, { locationId })
+      const res = setup.mine ? await publishMyEvent(setup.id) : await updateEvent(setup.id, { active: true }, { locationId })
       if (res?.success !== true) { setError(saveErrorText(res)); return }
       setWarning(warningText(res))
       setAsking(false)

@@ -67,7 +67,7 @@ export const GET = withHostAuth(async ({ host, db, params }) => {
     return NextResponse.json({ success: false, error: 'Could not load the list. Try again.' }, { status: 500 })
   }
   return NextResponse.json({ success: true, data: doorListAnswer(roster) })
-})
+}, { app: true })
 
 export const POST = withHostAuth(async ({ session, host, db, request, params }) => {
   if (session.impersonatedBy) return viewAs()
@@ -94,7 +94,7 @@ export const POST = withHostAuth(async ({ session, host, db, request, params }) 
     return NextResponse.json({ success: false, error: 'Could not check them in. Try again.' }, { status: 500 })
   }
   return NextResponse.json({ success: true, data: checkinAnswer(r, written) })
-})
+}, { app: true })
 
 export const DELETE = withHostAuth(async ({ session, host, db, request, params }) => {
   if (session.impersonatedBy) return viewAs()
@@ -117,4 +117,4 @@ export const DELETE = withHostAuth(async ({ session, host, db, request, params }
     return NextResponse.json({ success: false, error: 'Could not undo that. Try again.' }, { status: 500 })
   }
   return NextResponse.json({ success: true, data: { checked_in: false } })
-})
+}, { app: true })

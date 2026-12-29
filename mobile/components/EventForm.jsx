@@ -21,7 +21,7 @@ import SectionTitle from './ui/SectionTitle'
 import BackHeaderLeft from './BackHeaderLeft'
 import ChoiceChips from './ChoiceChips'
 import MonthCalendar from './MonthCalendar'
-import { EmailsPage, FIELD, Input, LongInput, MemberPage, PhotoPage, SessionFields, SessionsPage } from './EventFormParts'
+import { EmailsPage, FIELD, Input, LongInput, MemberPage, PhotoPage, SessionFields, SessionsPage, VenueFields } from './EventFormParts'
 import {
   FORM_KINDS, detailSummaries, firstProblemPage, formErrors, formWords, isFormDirty, sizeOptions, toggleSize, updateSession,
 } from '../lib/event-form'
@@ -63,10 +63,12 @@ function SizeChips({ form, onToggle }) {
  * @param {string} [props.today]        the studio's day: the first a new event can have
  * @param {string|null} [props.note]    said at the top (people have booked)
  * @param {string} props.saveLabel
+ * @param {{ id: string, name: string, address: string|null }[]} [props.studios]  a host's event: where it may be held
+ * @param {boolean} [props.studioLocked]  a host's event: its studio can no longer change
  * @param {string} props.backHref       where Cancel goes with nothing to go back to
  * @param {(id: string) => void} props.onSaved
  */
-export default function EventForm({ initial, id = null, locationId, today, note = null, saveLabel, backHref, onSaved }) {
+export default function EventForm({ initial, id = null, locationId, today, note = null, saveLabel, studios = [], studioLocked = false, backHref, onSaved }) {
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const scroll = useRef(null)
@@ -76,6 +78,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   const inFlight = useRef(false)
   const [original] = useState(initial)
   const [form, setForm] = useState(initial)
+  const latest = useRef(initial)
   const [page, setPage] = useState(null)
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [checked, setChecked] = useState(false) // problems show once Save was pressed
@@ -90,12 +93,18 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   const first = form.sessions[0]
   const dirty = isFormDirty(form, original)
 
-  const set = (next) => {
+  // Takes a change, (form) => form, and never a finished form: two changes can
+  // arrive before the screen redraws (autocorrect ending a word as a day is
+  // pressed, a photo picked while a field settles), and a form built from the
+  // one on screen would undo the first of them.
+  const set = (change) => {
     if (inFlight.current) return
+    const before = latest.current
     // Everything was right before this change: a new empty session is not red
     // until Save is pressed again.
-    if (checked && !firstProblemPage(formErrors(form), form)) setChecked(false)
-    setForm(next)
+    if (checked && !firstProblemPage(formErrors(before), before)) setChecked(false)
+    latest.current = change(before)
+    setForm(latest.current)
     setError(null)
   }
 
@@ -127,8 +136,9 @@ export default function EventForm({ initial, id = null, locationId, today, note 
 
   async function save() {
     if (inFlight.current) return
+    const now = latest.current
     setChecked(true)
-    const problems = firstProblemPage(formErrors(form), form)
+    const problems = firstProblemPage(formErrors(now), now)
     if (problems) {
       openPage(problems === 'main' ? null : problems, { top: true })
       setError('Check the parts marked in red.')
@@ -139,9 +149,9 @@ export default function EventForm({ initial, id = null, locationId, today, note 
     setError(null)
     let out
     try {
-      const at = { locationId }
+      const at = { locationId, mine: Boolean(now.mine) }
       out = await saveEventForm({
-        form, original: id ? original : null, id, locationId,
+        form: now, original: id ? original : null, id, locationId,
         calls: {
           create: (body) => createEvent(body, at),
           update: (eventId, body) => updateEvent(eventId, body, at),
@@ -162,7 +172,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
 
   const Page = page ? PAGES[page] : null
   const title = page ? { photo: 'Photo', member: 'Member price', sessions: words.sessionsTitle, emails: 'Emails' }[page] : id ? 'Edit event' : 'New event'
-  const rows = [['photo', 'Photo'], ['member', 'Member price'], ['sessions', words.sessionsTitle], ['emails', 'Emails']]
+  const rows = [['photo', 'Photo'], ...(form.mine ? [] : [['member', 'Member price']]), ['sessions', words.sessionsTitle], ['emails', 'Emails']]
   const rowError = { member: errors.member, emails: errors.emails, sessions: form.sessions.length > 1 && errors.sessions ? 'Something here needs fixing.' : null }
 
   return (
@@ -183,11 +193,11 @@ export default function EventForm({ initial, id = null, locationId, today, note 
             {note ? <Notice tone="apricot" className="mb-4">{note}</Notice> : null}
             {id ? null : (
               <Field label="Type" className="mb-5">
-                <ChoiceChips options={KIND_OPTIONS} value={form.kind} onChange={(kind) => set({ ...form, kind })} />
+                <ChoiceChips options={KIND_OPTIONS} value={form.kind} onChange={(kind) => set((f) => ({ ...f, kind }))} />
               </Field>
             )}
             <Field label="Name" error={errors.name} className="mb-5">
-              {(p) => <Input {...p} value={form.name} onChangeText={(name) => set({ ...form, name })} placeholder="What people will see" invalid={Boolean(errors.name)} returnKeyType="done" />}
+              {(p) => <Input {...p} value={form.name} onChangeText={(name) => set((f) => ({ ...f, name }))} placeholder="What people will see" invalid={Boolean(errors.name)} returnKeyType="done" />}
             </Field>
             <Field label="Date" error={errors.date} className="mb-5">
               <Pressable
@@ -204,23 +214,24 @@ export default function EventForm({ initial, id = null, locationId, today, note 
               </Pressable>
               {calendarOpen ? (
                 <View className="mt-2">
-                  <MonthCalendar single startDate={form.date || null} endDate={form.date || null} minDate={id ? undefined : today} onChange={({ start }) => { set({ ...form, date: start }); setCalendarOpen(false) }} />
+                  <MonthCalendar single startDate={form.date || null} endDate={form.date || null} minDate={id ? undefined : today} onChange={({ start }) => { set((f) => ({ ...f, date: start })); setCalendarOpen(false) }} />
                 </View>
               ) : null}
             </Field>
             <View className="mb-5">
-              <SessionFields session={first} words={words} errors={errors.sessions?.[first.key]} timeLabel={words.time} onChange={(patch) => set(updateSession(form, first.key, patch))} />
+              <SessionFields session={first} words={words} errors={errors.sessions?.[first.key]} timeLabel={words.time} onChange={(patch) => set((f) => updateSession(f, first.key, patch))} />
             </View>
+            {form.mine ? <VenueFields form={form} set={set} studios={studios} locked={studioLocked} error={errors.venue} /> : null}
             <Field label="Price per person (€)" error={errors.price} className="mb-5">
-              {(p) => <Input {...p} value={form.price} onChangeText={(price) => set({ ...form, price })} placeholder="Free" keyboardType="decimal-pad" invalid={Boolean(errors.price)} />}
+              {(p) => <Input {...p} value={form.price} onChangeText={(price) => set((f) => ({ ...f, price }))} placeholder="Free" keyboardType="decimal-pad" invalid={Boolean(errors.price)} />}
             </Field>
             {race ? (
               <Field label="People in a team" hint="Choose every size you allow." error={errors.sizes} className="mb-5">
-                <SizeChips form={form} onToggle={(n) => set(toggleSize(form, n))} />
+                <SizeChips form={form} onToggle={(n) => set((f) => toggleSize(f, n))} />
               </Field>
             ) : null}
             <Field label="Description" error={errors.description} className="mb-6">
-              {(p) => <LongInput {...p} value={form.description} onChangeText={(description) => set({ ...form, description })} placeholder="What happens, who it is for, what to bring" />}
+              {(p) => <LongInput {...p} value={form.description} onChangeText={(description) => set((f) => ({ ...f, description }))} placeholder="What happens, who it is for, what to bring" />}
             </Field>
             <SectionTitle className="mb-1">More details</SectionTitle>
             {rows.map(([key, label], i) => (

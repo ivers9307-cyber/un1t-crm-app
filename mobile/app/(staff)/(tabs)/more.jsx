@@ -57,6 +57,7 @@ export default function More() {
     activeLocation,
     setActiveLocationId,
     impersonatingFrom,
+    host,
   } = useAuth()
   // Master gate — when impersonating, the visible profile.role is the
   // target's, so also check impersonatingFrom (the underlying caller
@@ -233,7 +234,8 @@ export default function More() {
   // list (all kinds). Race rows open the race-day control board; non-race
   // rows open the event detail → check-in. Gated by the `races` permission
   // (kept as the internal key for the whole multi-kind events feature).
-  if (canMobile(profile, 'races', activeLocation)) {
+  // HOSTAPP.1 — also for someone who runs events themselves (a linked host).
+  if (canMobile(profile, 'races', activeLocation) || host?.id) {
     tiles.push({ key: 'events', icon: 'calendar-outline', label: 'Events', onPress: () => router.push('/events') })
   }
   // W2 — CCF Autos car-import tracker (read-only). Off by default; master

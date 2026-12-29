@@ -1,4 +1,5 @@
-// GET loads the host's own event for the edit form; PUT applies edits.
+// GET loads the host's own event for the edit form; PUT applies edits (every
+// field) and PATCH applies only the fields it names (the staff app).
 // host_id === session.host.id or 404. (HOST-PORTAL.3)
 // HOSTAUTOPUB.1 — an edit never changes the status: a published event stays
 // published whatever changes (the re-review transition is gone).
@@ -12,6 +13,8 @@
 // refunds their own entries one at a time from the attendee list, never by deleting an event.)
 import { NextResponse } from 'next/server'
 import { getCurrentHost } from '@/lib/host-auth'
+import { getHostSession } from '@/lib/app-host-auth'
+import { hostEventFormInitial } from '@/lib/host-event-form-initial'
 import { createServerClient } from '@/lib/supabase'
 import { HostEventSchema, studioUseGrew, studioHoursGrowth, studioChangesFromInput } from '@/lib/host-events'
 import { eventSlug, uniqueEventSlug, shouldRederiveSlug } from '@/lib/event-slug'
@@ -56,20 +59,64 @@ export async function GET(_request, props) {
   return NextResponse.json({ success: true, data: { ...rest, sessions: sessionsFromWaves(waves) } })
 }
 
-export async function PUT(request, props) {
+// Where a save starts: a signed-in host and the JSON they sent.
+async function readSave(request, props, session) {
   const params = await props.params
-  const session = await getCurrentHost()
-  if (!session) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
+  if (!session) return { response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) }
+  try {
+    return { id: params.id, body: await request.json() }
+  } catch {
+    return { response: NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 }) }
+  }
+}
 
-  let body
-  try { body = await request.json() } catch { return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 }) }
+const invalid = (parsed) => NextResponse.json({ success: false, error: 'Invalid event', issues: parsed.error.issues }, { status: 400 })
+const notFound = () => NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
+
+export async function PUT(request, props) {
+  const session = await getCurrentHost()
+  const { id, body, response } = await readSave(request, props, session)
+  if (response) return response
   const parsed = HostEventSchema.safeParse(body)
-  if (!parsed.success) return NextResponse.json({ success: false, error: 'Invalid event', issues: parsed.error.issues }, { status: 400 })
-  const input = parsed.data
+  if (!parsed.success) return invalid(parsed)
 
   const db = createServerClient()
-  const current = await loadOwn(db, session, params.id)
-  if (!current) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
+  const current = await loadOwn(db, session, id)
+  if (!current) return notFound()
+  return saveEvent(db, session, current, parsed.data)
+}
+
+// The keys an event holds that a PATCH does not repeat for the caller: PUT
+// leaves each of these alone when the body does not name it.
+const LEFT_ALONE = ['series_id', 'venue_location_id', 'phone_required']
+const asIso = (value) => (value ? new Date(value).toISOString() : null)
+
+// HOSTAPP.1 — PATCH: only what changed, from the staff app. The phone does not
+// draw every field (early bird prices, sign-up questions, the booking window),
+// so the rest is the event's own, filled in here and saved by the PUT's rules.
+export async function PATCH(request, props) {
+  const session = await getHostSession()
+  const { id, body, response } = await readSave(request, props, session)
+  if (response) return response
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 })
+
+  const db = createServerClient()
+  const current = await loadOwn(db, session, id)
+  if (!current) return notFound()
+  const { non_member_fee_cents: price, ...stored } = hostEventFormInitial(current)
+  for (const key of LEFT_ALONE) delete stored[key]
+  const parsed = HostEventSchema.safeParse({
+    ...stored,
+    ticket_price_cents: price ?? 0,
+    registration_opens_at: asIso(stored.registration_opens_at),
+    registration_closes_at: asIso(stored.registration_closes_at),
+    ...body,
+  })
+  if (!parsed.success) return invalid(parsed)
+  return saveEvent(db, session, current, parsed.data)
+}
+
+async function saveEvent(db, session, current, input) {
   // HOSTSERIES.1 — a series id from the body must be this host's own.
   if (input.series_id) {
     const owns = await hostOwnsSeries(db, { seriesId: input.series_id, hostId: session.host.id })
