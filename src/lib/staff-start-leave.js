@@ -29,7 +29,7 @@ export const needsContract = (person, role) => person?.employment_type === 'fte'
  */
 export function doorReasons({ person, role, organizationId, facts, today }) {
   const out = []
-  if (needsContract(person, role) && !facts.signed.some((c) => c.organization_id === organizationId)) out.push('They have no signed contract.')
+  if (needsContract(person, role) && !facts.onPaper?.includes(organizationId) && !facts.signed.some((c) => c.organization_id === organizationId)) out.push('They have no signed contract.')
   if (facts.start && facts.start > today) out.push(`They start on ${staffDay(facts.start)}.`)
   if (facts.end && facts.end < today) out.push(`Their last day was ${staffDay(facts.end)}, so the doors would turn off again by themselves.`)
   const photo = photoReason(facts.photo)
@@ -65,12 +65,12 @@ export async function loadStartLeaveFacts(db, ids) {
     selectAllByKeys(ids, (keys, from, to) => db.from('contracts')
       .select('id, profile_id, organization_id, signed_at').in('profile_id', keys).eq('status', 'signed').order('id').range(from, to)),
     selectAllByKeys(ids, (keys, from, to) => db.from('staff_setups')
-      .select('profile_id, photo_state').in('profile_id', keys).order('profile_id').range(from, to)),
+      .select('profile_id, photo_state, paper_contract_org_ids').in('profile_id', keys).order('profile_id').range(from, to)),
   ])
   const out = new Map(ids.map((id) => [id, { ...NO_FACTS, signed: [] }]))
   for (const d of dates) Object.assign(out.get(d.profile_id), { start: d.employment_start_date || null, end: d.employment_end_date || null })
   for (const c of contracts) out.get(c.profile_id).signed.push(c)
-  for (const s of setups) out.get(s.profile_id).photo = s.photo_state ?? null
+  for (const s of setups) Object.assign(out.get(s.profile_id), { photo: s.photo_state ?? null, onPaper: s.paper_contract_org_ids || [] })
   return out
 }
 

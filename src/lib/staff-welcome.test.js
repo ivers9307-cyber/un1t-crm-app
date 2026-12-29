@@ -47,6 +47,16 @@ describe('sendStaffWelcome', () => {
     await send({ start: '2027-02-01' })
     expect(sendEmail.mock.calls[0][0].htmlBody).not.toContain('first day')
   })
+  it('somebody who already works here is asked, by a day, and told nothing changes', async () => {
+    await send({ askedAt: '2027-03-01T09:00:00Z' })
+    const { subject, htmlBody } = sendEmail.mock.calls[0][0]
+    expect(subject).toBe('A few things to finish for North')
+    expect(htmlBody).toMatch(/by Monday,? 15 March:/)
+    expect(htmlBody).toContain('href="https://crm.example.test/setup"')
+    expect(htmlBody).not.toMatch(/welcome|contract|<b>/i)
+    await send({ askedAt: '2027-01-01T09:00:00Z' })
+    expect(sendEmail.mock.calls[1][0].htmlBody).toContain('do a few things:')
+  })
   it('a refused send is recorded and never throws', async () => {
     sendEmail.mockRejectedValueOnce(Object.assign(new Error('inactive recipient: robin@example.test'), { errorCode: 406 }))
     expect(await send()).toEqual({ sent: false })

@@ -8,7 +8,7 @@ import { sendJson } from './send'
 import { WIDE } from './parts'
 
 /** `facts`: what the studio entered, [label, words][]. */
-export default function DetailsForm({ name: startName, canRename, facts, nextHref }) {
+export default function DetailsForm({ name: startName, canRename, facts, nextHref, hereBefore = false }) {
   const router = useRouter()
   const [name, setName] = useState(startName)
   const [busy, setBusy] = useState(false)
@@ -35,7 +35,7 @@ export default function DetailsForm({ name: startName, canRename, facts, nextHre
           </div>
         ))}
       </dl>
-      <p className="text-sm text-un1t-subtle">Something wrong in the box above? Tell your manager before you sign your contract.</p>
+      <p className="text-sm text-un1t-subtle">Something wrong in the box above? {hereBefore ? 'Tell your manager.' : 'Tell your manager before you sign your contract.'}</p>
       {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
       <Button type="submit" size="lg" className={WIDE} loading={busy} disabled={!name.trim()}>Save and continue</Button>
     </form>

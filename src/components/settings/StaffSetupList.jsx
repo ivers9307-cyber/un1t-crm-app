@@ -1,5 +1,6 @@
 'use client'
-// ONBOARD.3 — the Setup tab: how far each new person has got, and whose move it is.
+// ONBOARD.3 — the Setup tab: how far each person has got, and whose move it is.
+// ONBOARD.8 — and asking the people who already work here to do the same.
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -8,6 +9,8 @@ import { formatRecordDay } from '@/lib/record-time'
 import { jobTitleOf } from '@/lib/job-positions'
 import { INPUT, TEXT_LINK } from '../field-classes'
 import NoteStrip from '../NoteStrip'
+import AskTheTeam from './AskTheTeam'
+import { post } from './staff-post'
 
 const DAY = { weekday: 'short', day: 'numeric', month: 'short' }
 const STATE = {
@@ -21,20 +24,9 @@ const STATE = {
 }
 const LINK = `inline-flex min-h-[44px] items-center text-sm md:min-h-[32px] ${TEXT_LINK}`
 
-async function post(id, path, body, lost) {
-  try {
-    const res = await fetch(`/api/staff/${id}/${path}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    })
-    const data = await res.json().catch(() => ({}))
-    return res.ok && data.success ? { data: data.data } : { error: data.error || 'That did not work. Try again.' }
-  } catch {
-    return { error: lost }
-  }
-}
-const send = async (id, body) => (await post(id, 'welcome', body, 'No answer came back, so it may or may not have been sent. Reload to check.')).error || null
+const send = async (id, body) => (await post(`${id}/welcome`, body, 'No answer came back, so it may or may not have been sent. Reload to check.')).error || null
 
-export default function StaffSetupList({ rows }) {
+export default function StaffSetupList({ rows, notAsked = [] }) {
   const router = useRouter()
   const [busy, setBusy] = useState(null)
   const [note, setNote] = useState(null) // { tone, text }
@@ -45,14 +37,14 @@ export default function StaffSetupList({ rows }) {
     setBusy(r.profile_id)
     const problem = await send(r.profile_id, {})
     setBusy(null)
-    setNote(problem ? { tone: 'rose', text: problem } : { tone: 'apricot', text: `Welcome email sent to ${r.full_name}.` })
+    setNote(problem ? { tone: 'rose', text: problem } : { tone: 'apricot', text: r.here_before ? `Email sent to ${r.full_name}.` : `Welcome email sent to ${r.full_name}.` })
     router.refresh()
   }
 
   async function checkPhoto(r, clear) {
     if (busy) return
     setBusy(`photo:${r.profile_id}`)
-    const { data, error } = await post(r.profile_id, 'photo', { clear, photo_at: r.photo.at }, 'No answer came back. Reload to see whether it was saved.')
+    const { data, error } = await post(`${r.profile_id}/photo`, { clear, photo_at: r.photo.at }, 'No answer came back. Reload to see whether it was saved.')
     setBusy(null)
     if (error) setNote({ tone: 'rose', text: error })
     else if (clear) setNote({ tone: 'apricot', text: `${r.full_name}'s photo is accepted.` })
@@ -60,16 +52,26 @@ export default function StaffSetupList({ rows }) {
     router.refresh()
   }
 
+  async function onPaper(r) {
+    if (busy) return
+    setBusy(`paper:${r.profile_id}`)
+    const { error } = await post(`${r.profile_id}/paper-contract`, { location_id: r.location_id }, 'No answer came back. Reload to see whether it was saved.')
+    setBusy(null)
+    setNote(error ? { tone: 'rose', text: error } : { tone: 'apricot', text: `We will not ask for a contract for ${r.full_name}.` })
+    router.refresh()
+  }
+
   return (
     <div className="space-y-3">
       {note && <NoteStrip tone={note.tone} onDismiss={() => setNote(null)}>{note.text}</NoteStrip>}
+      <AskTheTeam people={notAsked} onDone={(done) => { setNote(done); router.refresh() }} />
       {rows.length === 0 ? (
         <p className="border-y border-un1t-border py-8 text-center text-sm text-un1t-subtle">
           Nobody is being set up. People you add from now on appear here until they are ready.
         </p>
       ) : (
         <ul className="divide-y divide-un1t-border border-y border-un1t-border">
-          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} onPhoto={checkPhoto} />)}
+          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} onPhoto={checkPhoto} onPaper={onPaper} />)}
         </ul>
       )}
       {fixing && (
@@ -83,7 +85,7 @@ export default function StaffSetupList({ rows }) {
   )
 }
 
-function Person({ r, busy, onSend, onFix, onPhoto }) {
+function Person({ r, busy, onSend, onFix, onPhoto, onPaper }) {
   const [tone, words] = STATE[r.state]
   const about = [jobTitleOf(r.position), r.location_name, r.start && `starts ${formatRecordDay(r.start, null, DAY)}`].filter(Boolean).join(', ')
   return (
@@ -96,11 +98,14 @@ function Person({ r, busy, onSend, onFix, onPhoto }) {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {r.state === 'you' && r.next?.link && <Link href={r.next.link.href} className={LINK}>{r.next.link.label}<span className="sr-only"> for {r.full_name}</span></Link>}
+          {r.can_say_paper && (
+            <Button size="sm" variant="ghost" className="max-md:min-h-[44px]" disabled={!!busy} loading={busy === `paper:${r.profile_id}`} aria-label={`The contract of ${r.full_name} was signed on paper`} onClick={() => onPaper(r)}>Signed on paper</Button>
+          )}
           {r.can_fix_email && (
             <Button size="sm" variant="ghost" className="max-md:min-h-[44px]" aria-label={`Change email for ${r.full_name}`} onClick={() => onFix(r)}>Change email</Button>
           )}
           {r.can_send && (
-            <Button size="sm" variant={r.state === 'failed' ? 'primary' : 'secondary'} className="max-md:min-h-[44px]" disabled={!!busy} loading={busy === r.profile_id} aria-label={`Send the welcome email to ${r.full_name} again`} onClick={() => onSend(r)}>
+            <Button size="sm" variant={r.state === 'failed' ? 'primary' : 'secondary'} className="max-md:min-h-[44px]" disabled={!!busy} loading={busy === r.profile_id} aria-label={`Send the ${r.here_before ? '' : 'welcome '}email to ${r.full_name} again`} onClick={() => onSend(r)}>
               Send email again
             </Button>
           )}
@@ -112,7 +117,7 @@ function Person({ r, busy, onSend, onFix, onPhoto }) {
           <img src={r.photo.url} alt={`${r.full_name}'s new photo`} className="h-28 w-28 shrink-0 rounded-lg object-cover" />
           <div className="min-w-0 flex-[1_1_220px]">
             <p className="text-sm font-medium text-un1t-text">Is this a clear headshot of {r.full_name}?</p>
-            <p className="mt-0.5 text-sm text-un1t-subtle">Their doors stay off until you accept it.</p>
+            <p className="mt-0.5 text-sm text-un1t-subtle">{r.here_before ? 'Accept it, or ask for a clearer one.' : 'Their doors stay off until you accept it.'}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" className="max-md:min-h-[44px]" disabled={!!busy} aria-label={`Accept the photo of ${r.full_name}`} onClick={() => onPhoto(r, true)}>Yes, accept it</Button>
               <Button size="sm" variant="secondary" className="max-md:min-h-[44px]" disabled={!!busy} aria-label={`Ask ${r.full_name} for another photo`} onClick={() => onPhoto(r, false)}>Ask for another</Button>

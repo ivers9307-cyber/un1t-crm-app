@@ -51,7 +51,7 @@ export default function SetupDetails() {
             </View>
           ))}
         </View>
-        <Text className="mt-3 text-[15px] text-un1t-subtle">Something wrong in this list? Tell your manager before you sign your contract.</Text>
+        <Text className="mt-3 text-[15px] text-un1t-subtle">Something wrong in this list? {setup.hereBefore ? 'Tell your manager.' : 'Tell your manager before you sign your contract.'}</Text>
         {error ? <Notice tone="rose" className="mt-4">{error}</Notice> : null}
         <Button size="lg" className="mt-6" label="Save and continue" loading={busy} disabled={!name.trim()} onPress={save} />
       </ScrollView>

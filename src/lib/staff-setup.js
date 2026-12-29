@@ -63,14 +63,21 @@ export function setupRow({ person, link, studio, setup, facts, contracts, plan, 
   const steps = []
   const add = (key, label, [state, words, link = null]) => steps.push({ key, label, state, words, link })
   // Somebody who has signed in has no more use for the welcome email.
-  add('welcome', 'Welcome email', signedIn ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
-  add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
-  if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
+  // For somebody who already worked here (ONBOARD.8) it is the email that asks
+  // them, which they have used once they confirm their details.
+  const before = setup.here_before === true
+  add('welcome', before ? 'Email' : 'Welcome email', (before ? setup.details_at : signedIn) ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
+  if (!before || !signedIn) add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
+  const paper = !!setup.paper_contract_org_ids?.includes(studio.organization_id) && contracts.length === 0
+  if (paper) add('contract', 'Contract', ['done', 'Signed on paper'])
+  else if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
+  if (before) add('details', 'Details', setup.details_at ? ['done', 'Checked'] : ['them', 'Not checked yet'])
   if (policies.total) add('policies', 'Policies', policies.left ? ['them', `${policies.total - policies.left} of ${policies.total} agreed`] : ['done', 'All agreed'])
   add('photo', 'Photo', PHOTO[setup.photo_state] || ['them', 'Not added yet'])
   if (hasPhone !== undefined) add('app', 'Phone app', hasPhone === null ? ['unknown', 'Could not check'] : hasPhone ? ['done', 'Installed'] : ['them', 'Not yet'])
   if (link.unifi_door_access) add('doors', 'Doors', ['done', 'On'])
-  else if (studio.unifi_configured) {
+  // Doors that are off for somebody who already worked here are off on purpose.
+  else if (studio.unifi_configured && !before) {
     const reasons = doorReasons({ person, role: link.role, organizationId: studio.organization_id, facts, today })
     add('doors', 'Doors', reasons.length ? ['later', reasons.join(' ')] : ['you', 'Ready to turn on'])
   }
@@ -81,7 +88,10 @@ export function setupRow({ person, link, studio, setup, facts, contracts, plan, 
     photo: setup.photo_state === 'waiting' && photoUrl ? { url: photoUrl, at: setup.photo_at } : null,
     location_id: studio.id, location_name: studio.name, position: link.position || null, start: facts.start,
     state, steps, next: state === 'done' ? null : steps.find((s) => s.state === state),
-    can_send: state !== 'done' && steps.some((s) => ['welcome', 'signin', 'contract', 'policies', 'photo', 'app'].includes(s.key) && ['failed', 'them'].includes(s.state)),
+    here_before: before,
+    // Their contract may have been signed before the CRM had any.
+    can_say_paper: before && callerIsAdmin && !paper && plan.kind !== 'none' && plan.kind !== 'no_agreement' && contracts.length === 0,
+    can_send: state !== 'done' && steps.some((s) => ['welcome', 'signin', 'contract', 'details', 'policies', 'photo', 'app'].includes(s.key) && ['failed', 'them'].includes(s.state)),
     can_fix_email: signedIn === false,
   }
 }
@@ -109,22 +119,48 @@ async function readPhones(db, ids) {
   }
 }
 
+/** The studios this caller owns, and the people at them they may act on (the staff form's rule). */
+async function loadTheirPeople(db, user, { self = false } = {}) {
+  const { locations, error } = await loadStaffFormLocations(db)
+  if (error) throw new Error('studios could not be read')
+  const studios = new Map(locations.filter((l) => user.isMaster || user.rolesByLocation?.[l.id] === 'owner').map((l) => [l.id, l]))
+  if (studios.size === 0) return { studios, links: [] }
+  const links = (await loadActiveLinks(db, 'location_id', [...studios.keys()], ', position, is_default'))
+    .filter((l) => (self && l.profile_id === user.id) || canArchiveStaffAt(user, l.profiles, l.location_id, l.role))
+  return { studios, links }
+}
+
+/**
+ * ONBOARD.8 — people who already work here and are not on the Setup list, one
+ * row each, at their main studio. The caller too: they need a photo like
+ * everybody else. Throws when it cannot be read.
+ * @returns {Promise<{ profile_id: string, full_name: string, location_id: string, location_name: string, position: string|null }[]>}
+ */
+export async function loadNotAsked({ db, user }) {
+  const { studios, links } = await loadTheirPeople(db, user, { self: true })
+  const ids = [...new Set(links.map((l) => l.profile_id))]
+  if (ids.length === 0) return []
+  const setups = await selectAllByKeys(ids, (keys, from, to) => db.from('staff_setups')
+    .select('profile_id').in('profile_id', keys).order('profile_id').range(from, to))
+  const on = new Set(setups.map((s) => s.profile_id))
+  return ids.filter((id) => !on.has(id)).map((id) => {
+    const theirs = links.filter((l) => l.profile_id === id)
+    const link = theirs.find((l) => l.is_default) || theirs[0]
+    return { profile_id: id, full_name: link.profiles.full_name, location_id: link.location_id, location_name: studios.get(link.location_id).name, position: link.position || null }
+  }).sort((a, b) => String(a.full_name).localeCompare(String(b.full_name)))
+}
+
 /**
  * The rows for this caller, most pressing first. Only people they may act on
  * (the staff form's rule), one row each, at the studio the welcome email named.
  * Throws when the list itself could not be read.
  */
 export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
-  const { locations, error } = await loadStaffFormLocations(db)
-  if (error) throw new Error('studios could not be read')
-  const studios = new Map(locations.filter((l) => user.isMaster || user.rolesByLocation?.[l.id] === 'owner').map((l) => [l.id, l]))
-  if (studios.size === 0) return []
-  const links = (await loadActiveLinks(db, 'location_id', [...studios.keys()], ', position'))
-    .filter((l) => canArchiveStaffAt(user, l.profiles, l.location_id, l.role))
+  const { studios, links } = await loadTheirPeople(db, user)
   const everyone = [...new Set(links.map((l) => l.profile_id))]
   if (everyone.length === 0) return []
   const setups = await selectAllByKeys(everyone, (keys, from, to) => db.from('staff_setups')
-    .select('profile_id, location_id, started_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
+    .select('profile_id, location_id, started_at, here_before, paper_contract_org_ids, details_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
   if (setups.length === 0) return []
 
   const ids = setups.map((s) => s.profile_id)
