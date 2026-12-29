@@ -7,6 +7,7 @@
 import { z } from 'zod'
 import { sanitizePermissionsBlob } from '@shared/permissions'
 import { UUID_SHAPE } from './uuid-shape'
+import { JOB_POSITION_KEYS } from './job-positions'
 import { isFreshSecret } from './integration-secret-merge'
 import { PURPOSE_KEYS } from './whatsapp-purpose-templates'
 import { CONSENT_COPY_MAX } from './whatsapp-consent-copy'
@@ -159,6 +160,8 @@ export const locationRoleSchema = z.enum(['owner', 'manager', 'head_coach', 'sta
 export const assignmentSchema = z.object({
   location_id: uuidLike,
   role: locationRoleSchema,
+  // ONBOARD.2 (mig 935) — the job they do here. null = none; omitted = unchanged.
+  position: z.enum(JOB_POSITION_KEYS).nullable().optional(),
   is_default: z.boolean().optional(),
   unifi_door_access: z.boolean().optional(),
   // Optional manual link to an existing UniFi Access user AT THIS

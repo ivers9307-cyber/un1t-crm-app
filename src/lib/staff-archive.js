@@ -18,7 +18,6 @@ import { getUserLocationIds } from '@/lib/auth'
 import { canEditStaffMember } from '@/lib/staff-access'
 import { excludeNonPeople, isTombstone, isServiceAccount } from '@/lib/staff-tombstone'
 import { getUnifiConfig, revokeUnifiUserPolicies } from '@/lib/unifi-access'
-import { readActiveConnections } from '@/lib/connection-registry'
 import { logError } from '@/lib/log'
 
 /** The studios whose archive the caller may see: owner or manager there. */
@@ -79,14 +78,10 @@ async function doorsTurnedOff(db, link, id) {
   try {
     if (!link.locations) throw new Error('the studio could not be read')
     const cfg = await getUnifiConfig(db, link.locations)
-    if (cfg.configured) {
-      await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
-      return true
-    }
-    // A studio with no door system has nothing to turn off. Settings that could
-    // not be read look the same, and there the doors may be on.
-    const { error } = await readActiveConnections(db, link.location_id, ['unifi'])
-    if (error) throw error
+    // They hold a UniFi user, so there were doors here once. No settings now
+    // (taken out, or not readable) confirms nothing.
+    if (!cfg.configured) throw new Error('the door system is not set up, or its settings could not be read')
+    await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
     return true
   } catch (err) {
     logError('staff-archive', 'could not turn off the doors of someone whose account is closed', { profileId: id, locationId: link.location_id, err })

@@ -4,7 +4,7 @@ import { useId } from 'react'
 import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
 import { Field } from '@/components/ui'
-import { INPUT } from '../field-classes'
+import { INPUT, chipClasses } from '../field-classes'
 
 export const FULL = `${INPUT} w-full`
 export const HINT = 'text-sm text-un1t-subtle'
@@ -117,4 +117,26 @@ export function PickerOption({ on, ticked, note, onClick, children }) {
 /** Words about a PickerBox list that is loading, empty or did not load. */
 export function PickerNote({ bad = false, children }) {
   return <p role={bad ? 'alert' : undefined} className={clsx('px-2 py-1.5 text-sm', bad ? 'text-un1t-danger' : 'text-un1t-subtle')}>{children}</p>
+}
+
+/** One pick out of a few, as pills. */
+export function Pills({ id, label, options, value, onPick }) {
+  return (
+    <>
+      <p id={id} className="mb-1.5 text-sm font-medium text-un1t-text green:text-[15px] green:font-semibold">{label}</p>
+      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
+        {options.map(opt => (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={value === opt.value}
+            onClick={() => onPick(opt.value)}
+            className={chipClasses(value === opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
 }

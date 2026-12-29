@@ -26,7 +26,7 @@ vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.f
 
 const { createServerClient } = await import('@/lib/supabase')
 const { getCurrentUser } = await import('@/lib/auth')
-const { getUnifiConfig, revokeUnifiUserPolicies } = await import('@/lib/unifi-access')
+const { getUnifiConfig, revokeUnifiUserPolicies, syncUnifiUserPolicyForRole } = await import('@/lib/unifi-access')
 const { logAuditEvent } = await import('@/lib/audit')
 const { upsertCompensationForProfile } = await import('@/lib/profile-compensation')
 const { fakeDb, queriesOf } = await import('@/lib/time-off.test-helpers')
@@ -432,6 +432,31 @@ describe('PUT — S4: "deactivate" means ONE thing (doors too), on the true→fa
     revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('controller offline'))
     use(makeDb({ profile: { ...DOOR_PROFILE, active: false } }))
     expect((await (await PUT(put({ active: true }), props)).json()).notice).toMatch(/Studio One were never turned off/)
+  })
+
+  it('an owner reactivating never gives doors back at a studio they do not own', async () => {
+    getUnifiConfig.mockResolvedValue({ configured: true })
+    const OTHER = '20000000-0000-0000-0000-000000000009'
+    const link = DOOR_PROFILE.profile_locations[0]
+    const profile = { ...DOOR_PROFILE, active: false, profile_locations: [
+      { ...link, unifi_door_access: false },
+      { ...link, location_id: OTHER, is_default: false, unifi_user_id: 'unifi-u2', locations: { id: OTHER, name: 'Studio Two' } },
+    ] }
+    getCurrentUser.mockResolvedValue({ id: 'owner-1', isMaster: false, role: 'owner', email: 'owner@example.test', rolesByLocation: { [LOC]: 'owner' } })
+    const save = async () => (await PUT(put({ active: true, assignments: [{ location_id: LOC, role: 'staff', is_default: true, unifi_door_access: true, unifi_user_id: 'unifi-u1', permissions: {} }] }), props)).json()
+    // The door system will not turn the old door off: it is kept as it is and said, never given again.
+    revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('controller offline'))
+    const db = use(makeDb({ profile }))
+    expect((await save()).notice).toMatch(/Studio Two were never turned off/)
+    expect(syncUnifiUserPolicyForRole.mock.calls.map((c) => c[1])).toEqual(['unifi-u1'])
+    expect(db.events.filter(([e, p]) => e === 'profile_locations.update' && p.location_id === OTHER)[0][1].unifi_door_access).toBe(true)
+    // It answers: the door goes off, and stays off.
+    syncUnifiUserPolicyForRole.mockClear()
+    revokeUnifiUserPolicies.mockClear()
+    use(makeDb({ profile }))
+    expect((await save()).success).toBe(true)
+    expect(revokeUnifiUserPolicies.mock.calls.map((c) => c[1])).toContain('unifi-u2')
+    expect(syncUnifiUserPolicyForRole.mock.calls.map((c) => c[1])).toEqual(['unifi-u1'])
   })
 })
 

@@ -63,7 +63,7 @@ describe('listArchivedStaff', () => {
       ['Una Usual', 'manager', 'North', 'Mel Master', true],
     ])
     expect(JSON.stringify(data)).not.toContain('@')
-    expect(data.map((r) => r.doors_open)).toEqual([true, false])
+    expect(data.map((r) => r.doors_open)).toEqual([true, true])
     expect(JSON.stringify(data)).not.toContain('u1')
   })
   it('a master sees every studio, and people with no studio at all, but never a deleted one', async () => {

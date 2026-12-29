@@ -13,6 +13,7 @@ import { recalcAllowancesForYears } from '@/lib/time-off-leave'
 import { yearsTouchedByDates } from '@/lib/leave-prorata'
 import { allowanceYearIn } from '@/lib/allowance-year'
 import { logError } from '@/lib/log'
+import { positionOf } from '@/lib/job-positions'
 import {
   getUnifiConfig, findOrCreateUnifiUser,
   syncUnifiUserPolicyForRole, revokeUnifiUserPolicies, UnifiError,
@@ -184,8 +185,11 @@ export async function sparsifyAssignmentPermissions({ db, assignments, employmen
  *     [] = empty allowlist, array = exactly those, omit leaves the DB
  *     value unchanged (key omitted).
  *   - geofence_exempt (mig 463): boolean (non-true coerces to false),
- *     omit leaves the DB value unchanged (key omitted). */
-export function buildAssignmentRow({ id, assignment, wantsDoor, unifiUserId, syncedAt }) {
+ *     omit leaves the DB value unchanged (key omitted).
+ *   - position (mig 935): omit leaves it, unless the role moved away from the
+ *     one that job has (the phone sends a role and no job): then it is cleared,
+ *     so a contract never prints a job they no longer do. */
+export function buildAssignmentRow({ id, assignment, wantsDoor, unifiUserId, syncedAt, priorPosition = null }) {
   const a = assignment
   return {
     profile_id: id,
@@ -196,6 +200,8 @@ export function buildAssignmentRow({ id, assignment, wantsDoor, unifiUserId, syn
     unifi_synced_at: syncedAt,
     unifi_user_id: unifiUserId,
     permissions: a.permissions || {},
+    ...(Object.prototype.hasOwnProperty.call(a, 'position') ? { position: a.position || null }
+      : priorPosition?.position && a.role !== priorPosition.role && positionOf(priorPosition.position)?.role !== a.role ? { position: null } : {}),
     ...(Object.prototype.hasOwnProperty.call(a, 'geofence_exempt')
       ? { geofence_exempt: a.geofence_exempt === true } : {}),
     ...(Object.prototype.hasOwnProperty.call(a, 'unifi_door_ids')
@@ -285,7 +291,8 @@ export async function applyStaffProfileWrite({ db, id, body, actorId, extraPatch
  *
  * `freezeDoors` (ONBOARD.2) is for a save that leaves the account closed: its
  * doors were dealt with by closeDoorsOfInactive, so a kept studio's door state
- * is carried over as it stands, never given and never asked for again. */
+ * is carried over as it stands, never given and never asked for again. A Set of
+ * studio ids freezes only those. */
 export async function syncStaffAssignments({ db, id, targetBefore, desired, desiredIds, existingByLocation, actorId = null, freezeDoors = false }) {
   const unifiErrors = []
 
@@ -329,6 +336,7 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
   for (const a of desired) {
     const existing = existingByLocation[a.location_id]
     const wantsDoor = !!a.unifi_door_access
+    const frozen = !!existing && (freezeDoors === true || (freezeDoors instanceof Set && freezeDoors.has(a.location_id)))
 
     // STAFFARCH.1 — back at a studio whose doors never went off. The new row
     // clears that record, so it must carry the door, or not be added at all.
@@ -382,14 +390,14 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
     let locationRow = existing?.locations || null
     let locationUnread = false
     const leaveOn = !!stillOn && !wantsDoor
-    if (!locationRow && !leaveOn && !(freezeDoors && existing) && (wantsDoor || hadDoor)) {
+    if (!locationRow && !leaveOn && !frozen && (wantsDoor || hadDoor)) {
       const { data, error } = await db.from('locations').select('id, name, settings').eq('id', a.location_id).maybeSingle()
       locationRow = data || null
       locationUnread = !!error || !data
       if (locationUnread) logError('staff-write', 'could not read a studio to change its doors', { profileId: id, locationId: a.location_id, err: error })
     }
 
-    if (freezeDoors && existing) {
+    if (frozen) {
       doorOn = hadDoor
       if (hadDoor) unifiUserId = prior.unifi_user_id
       syncedAt = prior.unifi_synced_at ?? null
@@ -463,6 +471,7 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
       wantsDoor: doorOn,
       unifiUserId,
       syncedAt,
+      priorPosition: existing,
     })
 
     const { error: rowError } = existing

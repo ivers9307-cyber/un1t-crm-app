@@ -308,6 +308,7 @@ export async function POST(request) {
       profile_id: newUserId,
       location_id: a.location_id,
       role: a.role,
+      position: a.position || null,
       is_default: hasExplicitDefault ? !!a.is_default : i === 0,
       // ONBOARD.1 — always off. Nothing here talks to UniFi, so "on" would
       // record a door that was never given. Doors are turned on by editing

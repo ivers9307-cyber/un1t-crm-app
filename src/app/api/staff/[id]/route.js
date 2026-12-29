@@ -232,15 +232,22 @@ export async function PUT(request, props) {
     }
   }
   // Doors, once the account is closed: also on any later save of a closed one,
-  // which is the retry. Coming back without an assignments list (the Reactivate
-  // button) is the last chance to turn off doors that never went off; with one,
-  // the form's own switches decide, below.
+  // which is the retry. Coming back is the last chance to turn off doors that
+  // never went off: every studio whose switch this caller did not send (all of
+  // them for the Reactivate button; for an owner, also the studios they do not
+  // own). Only a switch the caller sent may give a door back, below.
+  const callerOwnerLocationIds = user.isMaster
+    ? []
+    : Object.entries(user.rolesByLocation || {}).filter(([, r]) => r === 'owner').map(([loc]) => loc)
   let links = targetBefore.profile_locations || []
   let openAt = []
-  if ((endsInactive && (profileWrite.profileWritten || !deactivating))
-    || (reactivating && profileWrite.profileWritten && body.assignments === undefined)) {
-    const doors = await closeDoorsOfInactive({ db, id, links })
-    links = doors.links
+  if (profileWrite.profileWritten ? (endsInactive || reactivating) : (endsInactive && !deactivating)) {
+    const sent = new Set(reactivating
+      ? (body.assignments || []).map((a) => a.location_id).filter((loc) => user.isMaster || callerOwnerLocationIds.includes(loc))
+      : [])
+    const doors = await closeDoorsOfInactive({ db, id, links: links.filter((l) => !sent.has(l.location_id)) })
+    const closed = new Map(doors.links.map((l) => [l.location_id, l]))
+    links = links.map((l) => closed.get(l.location_id) || l)
     openAt = doors.openAt
   }
   // (review round 3) The audit row belongs to the TRANSITION, not to the happy
@@ -299,9 +306,6 @@ export async function PUT(request, props) {
   //   3. Apply: delete-with-revoke / insert / update + UniFi sync
   let unifiErrors = []
   if (body.assignments !== undefined) {
-    const callerOwnerLocationIds = user.isMaster
-      ? []
-      : Object.entries(user.rolesByLocation || {}).filter(([, r]) => r === 'owner').map(([loc]) => loc)
     const existingByLocation = Object.fromEntries(
       links.map(l => [l.location_id, l])
     )
@@ -333,7 +337,9 @@ export async function PUT(request, props) {
 
     const syncResult = await syncStaffAssignments({
       db, id, targetBefore: { ...targetBefore, profile_locations: links }, desired, desiredIds, existingByLocation,
-      actorId: user.id, freezeDoors: endsInactive,
+      actorId: user.id,
+      // Coming back: a door that would not go off is kept as it is, never given again.
+      freezeDoors: endsInactive || new Set(openAt.map((s) => s.id)),
     })
     unifiErrors = syncResult.unifiErrors
   }
@@ -447,9 +453,8 @@ export async function PUT(request, props) {
     // Deactivating revoked every door policy and cleared the toggles, and
     // reactivating deliberately does not guess them back.
     // (Unless this very save turned one back on: then it would be false.)
-    ...(reactivating && !(body.assignments || []).some(a => a.unifi_door_access)
-      ? { notice: openAt.length ? doorsNeverOffNotice(openAt) : REACTIVATED_DOORS_NOTICE }
-      : {}),
+    ...(reactivating && openAt.length ? { notice: doorsNeverOffNotice(openAt) }
+      : reactivating && !(body.assignments || []).some(a => a.unifi_door_access) ? { notice: REACTIVATED_DOORS_NOTICE } : {}),
   })
 }
 

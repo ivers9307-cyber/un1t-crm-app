@@ -24,6 +24,7 @@ import PermissionsSection from './staff-form/PermissionsSection'
 import PhoneSection from './staff-form/PhoneSection'
 import StudiosSection from './staff-form/StudiosSection'
 import { buildStaffSaveBody, payBasisOf } from './staff-form/save-body'
+import { positionOf, positionPermissions } from '@/lib/job-positions'
 
 /**
  * Wizard-style staff form (mig 051 per-location roles).
@@ -75,6 +76,8 @@ export default function StaffForm({
   // C18 ORGROLE.1 — the staff device fleet (GET /api/staff-devices) is for
   // organisation admins of the active org; the page decides and passes it.
   canSeeDevices = false,
+  // ONBOARD.2 — { [location_id]: [why doors should wait] }, as last saved.
+  doorReasons = {},
 }) {
   const isEdit = !!staff
   const router = useRouter()
@@ -308,7 +311,7 @@ export default function StaffForm({
           ...prev,
           assignments: prev.assignments.map(x =>
             x.location_id === a.location_id
-              ? { ...x, permissions: defaultPermsForRole(a.role, a.location_id) }
+              ? { ...x, permissions: positionPermissions(x.position, a.role, defaultPermsForRole(a.role, a.location_id)) }
               : x
           ),
         }))
@@ -334,7 +337,7 @@ export default function StaffForm({
           const before = templateFor(x.location_id, x.role, prevEmp)
           const after = templateFor(x.location_id, x.role, nextEmp)
           if (JSON.stringify(before) === JSON.stringify(after)) return x
-          return { ...x, permissions: defaultPermsForRole(x.role, x.location_id, nextEmp) }
+          return { ...x, permissions: positionPermissions(x.position, x.role, defaultPermsForRole(x.role, x.location_id, nextEmp)) }
         }),
       }))
     })
@@ -385,6 +388,24 @@ export default function StaffForm({
           return a
         }
         return { ...a, ...patch }
+      }),
+    }))
+  }
+
+  // Picking a job sets the role. The switches start again only when the job
+  // changes what they should be: a new role (the reset above), or to or from a
+  // cleaner. Naming the job of someone already here changes nothing else.
+  function pickPosition(locationId, key) {
+    setForm(prev => ({
+      ...prev,
+      assignments: prev.assignments.map(a => {
+        if (a.location_id !== locationId) return a
+        const next = positionOf(key)
+        const reset = next.role !== a.role || !!next.reduced !== !!positionOf(a.position)?.reduced
+        return {
+          ...a, position: key, role: next.role,
+          ...(reset ? { permissions: positionPermissions(key, next.role, defaultPermsForRole(next.role, locationId)) } : {}),
+        }
       }),
     }))
   }
@@ -494,7 +515,7 @@ export default function StaffForm({
             addAssignment={addAssignment} addableLocations={addableLocations} allowedRoles={allowedRoles}
             editableAssignments={editableAssignments} form={form} isEdit={isEdit} locations={locations}
             readOnlyAssignments={readOnlyAssignments} removeAssignment={removeAssignment}
-            updateAssignment={updateAssignment}
+            updateAssignment={updateAssignment} pickPosition={pickPosition} doorReasons={doorReasons}
           />
         </FormGroup>
 

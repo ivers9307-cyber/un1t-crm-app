@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation'
 import {
   renderTemplate, profileVariables, unresolvedPlaceholders, unresolvedPlaceholdersUnion,
   eligibleTemplatesFor, recipientsForTemplate, extractPlaceholders, customVariablesFrom, LOCATION_VAR_KEYS,
-  issuingZone,
+  issuingZone, withJobTitle,
 } from '@/lib/contracts'
 import { useAsk } from '../../use-ask'
 
@@ -252,6 +252,27 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
     setVars({ ...defaults, ...(prefillVars || {}) })
   }, [template, customVarDefs])
 
+  // ONBOARD.2 — each person with the job they hold at the studio the contract
+  // is issued at. A template that asks for a job title has it filled in when
+  // everyone picked shares one; what the issuer types is never replaced.
+  const titled = useMemo(
+    () => recipients.map((r) => withJobTitle(r, template, { locationOrgs })),
+    [recipients, template, locationOrgs],
+  )
+  const sharedTitle = titled.length > 0 && titled.every((r) => r.job_title === titled[0].job_title) ? titled[0].job_title || '' : ''
+  const filledTitleRef = useRef('')
+  useEffect(() => {
+    const def = customVarDefs.find((v) => v.key === 'job_title')
+    if (!def) return
+    const filled = filledTitleRef.current
+    filledTitleRef.current = sharedTitle
+    setVars((v) => {
+      const now = v.job_title ?? ''
+      if (now !== '' && now !== filled && now !== def.default) return v
+      return { ...v, job_title: sharedTitle || def.default || '' }
+    })
+  }, [sharedTitle, customVarDefs])
+
   // CONTRACT-VARS.1 — placeholders in the body that are NEITHER
   // auto-fillable from the profile NOR declared in variables_schema.
   // Recomputed whenever the issuer fills more values so the list
@@ -268,10 +289,10 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
     // CONTRACTS-VARS.2 — location vars are auto-filled server-side, so
     // they never belong in this "still needs a value" list even though
     // the wizard has no way to resolve them itself.
-    const undeclared = unresolvedPlaceholders(template.body_markdown, recipient, {}, { assumeKeys: LOCATION_VAR_KEYS })
+    const undeclared = unresolvedPlaceholders(template.body_markdown, titled[0], {}, { assumeKeys: LOCATION_VAR_KEYS })
       .filter((k) => !declaredKeys.has(k))
     return undeclared
-  }, [template, recipient, declaredKeys])
+  }, [template, recipient, titled, declaredKeys])
 
   // CONTRACTS-VARS.2 — does this template reference any location var?
   // Gates the "filled in automatically" hint and the override warning
@@ -288,7 +309,7 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
   // per recipient (two recipients can be issued at different studios).
   const previews = useMemo(() => {
     if (!template) return []
-    return recipients.map(r => ({
+    return titled.map(r => ({
       profileId: r.id,
       recipient: r,
       name: r.full_name,
@@ -298,7 +319,7 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
         ...vars,
       }),
     }))
-  }, [template, recipients, vars, locationOrgs, locationZones])
+  }, [template, titled, vars, locationOrgs, locationZones])
 
   // Back-compat: the single-recipient preview. previews[0] is exactly
   // what the old `preview` memo produced when there was one recipient
@@ -322,8 +343,8 @@ export function useIssueWizard({ issuerName, fromContractId, locationOrgs = {}, 
   // Save/Issue.
   const unresolvedDetail = useMemo(() => {
     if (!template || recipients.length === 0) return []
-    return unresolvedPlaceholdersUnion(template.body_markdown, recipients, vars, { assumeKeys: LOCATION_VAR_KEYS })
-  }, [template, recipients, vars])
+    return unresolvedPlaceholdersUnion(template.body_markdown, titled, vars, { assumeKeys: LOCATION_VAR_KEYS })
+  }, [template, recipients, titled, vars])
   const stillUnfilled = useMemo(() => unresolvedDetail.map(d => d.key), [unresolvedDetail])
 
   // CONTRACTS-EDIT.1 — once the issuer hand-edits the body, the
