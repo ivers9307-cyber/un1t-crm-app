@@ -47,6 +47,7 @@ import { reloadWidgets } from '../lib/widget-bridge'
 import { shouldReloadWidgetsForPush } from '../lib/widget-push-reload'
 import { BiometricLockProvider } from '../lib/biometric-lock'
 import { StudioPinProvider } from '../lib/studio-pin'
+import { SetupProvider } from '../lib/setup-context'
 import LocationGate from '../components/LocationGate'
 import { splashHideDelay } from '../lib/splash-gate'
 import RootErrorBoundary from '../components/RootErrorBoundary'
@@ -250,6 +251,7 @@ export default function RootLayout() {
           <IdentityProvider>
           <StudioPinProvider>
           <BiometricLockProvider>
+          <SetupProvider>
             <StatusBar style="dark" />
             <SplashGate fontsReady={fontsReady} firstScreenUp={firstScreenUp} />
             <NotificationRouter />
@@ -276,6 +278,7 @@ export default function RootLayout() {
                 including deep-linked sibling groups that a (tabs)-only
                 wrap missed. Renders null unless gating applies. */}
             <LocationGate />
+          </SetupProvider>
           </BiometricLockProvider>
           </StudioPinProvider>
           </IdentityProvider>

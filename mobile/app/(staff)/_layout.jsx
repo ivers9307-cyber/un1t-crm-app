@@ -10,6 +10,7 @@
 
 import { Stack } from 'expo-router'
 import UsageTracker from '../../components/UsageTracker'
+import SetupGate from '../../components/SetupGate'
 import { staffStackOptions } from '../../components/StaffStackHeader'
 
 export default function StaffLayout() {
@@ -39,7 +40,10 @@ export default function StaffLayout() {
         <Stack.Screen name="orders" options={{ headerShown: true, ...staffStackOptions }} />
         <Stack.Screen name="accounting" options={{ headerShown: true, ...staffStackOptions }} />
         <Stack.Screen name="events" options={{ headerShown: false }} />
+        <Stack.Screen name="setup" options={{ headerShown: false }} />
       </Stack>
+      {/* ONBOARD.6 — after the Stack, so it covers whatever screen is up. */}
+      <SetupGate />
     </>
   )
 }

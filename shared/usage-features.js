@@ -114,6 +114,7 @@ const WEB_PREFIXES = [
   ['/issues', 'issues'],
   ['/settings', 'settings'],
   ['/account', 'account'],
+  ['/setup', 'account'],
   ['/admin', 'platform'],
   ['/api-docs', 'platform'],
 ]
@@ -147,6 +148,7 @@ const PHONE_PREFIXES = [
   ['/races', 'races'],
   ['/hyrox', 'races'],
   ['/contracts', 'contracts'],
+  ['/setup', 'account'],
   ['/policies', 'policies'],
   ['/staff', 'staff'],
   ['/controls', 'controls'],

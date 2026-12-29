@@ -112,6 +112,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A phone photo that ends up public is uploaded to a private bucket and checked by the server first (`event-photo-uploads`, `event-hero-upload.js`); a photo picker is opened once at a time, behind a ref, because two lock the phone.
 - The event screens both sides share ask `useEventSide()` whose events they show and pass `mine` on every call; a form's change is a function of the newest form (`set((f) => ({ ...f, x }))`), never a copy of the one on screen.
 - An open chat updates itself on web and phone: a phone screen showing rows other people write uses `useLiveRows` (`mobile/lib/use-live-rows.js`), both sides refuse an older load that finishes late (`shared/live-rows.js`), and "You" on a WhatsApp message is only ever the reader (`sender_name`).
+- The staff app holds a new person at `/setup` only through `setupHolds` (`mobile/lib/setup.js`), with the server's answer (`GET /api/me/setup`), never a rule of its own; setup comes before the location screen and the notification question, a failed read holds nobody, and a photo is picked without asking for the whole library.
 - The opening screen is set in the `expo-splash-screen` plugin entry, never a top-level `splash` key, which SDK 57 ignores (`tests/mobile-opening-screen.test.js`); `SplashGate` hides it only once a real screen is up (`mobile/lib/splash-gate.js`).
 
 **Timezones, routing and forms**: full text in [`docs/rules/time-routing-forms.md`](docs/rules/time-routing-forms.md).

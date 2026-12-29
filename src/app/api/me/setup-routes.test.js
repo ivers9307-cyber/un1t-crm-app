@@ -7,8 +7,9 @@ vi.mock('@/lib/auth', () => ({ getCurrentUser: async () => h.user, userAtLocatio
 vi.mock('@/lib/supabase', () => ({ createServerClient: () => h.db }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('@/lib/my-setup', async (real) => ({ ...(await real()), loadMySetup: async () => h.setup }))
-vi.mock('@/lib/staff-photo', () => ({ PHOTO_MAX_BYTES: 10, saveStaffPhoto: vi.fn(async () => ({ ok: true, url: 'u' })) }))
-import { POST as saveDetails } from './setup/route.js'
+vi.mock('@/lib/staff-photo', async (real) => ({ ...(await real()), PHOTO_MAX_BYTES: 10, saveStaffPhoto: vi.fn(async () => ({ ok: true, url: 'u' })) }))
+import { GET as readSetup, POST as saveDetails } from './setup/route.js'
+import { POST as signPhoto } from './photo/upload-sign/route.js'
 import { POST as addPhoto } from './photo/route.js'
 import { POST as agree } from '../policies/[slug]/agree/route.js'
 import { saveStaffPhoto } from '@/lib/staff-photo'
@@ -75,10 +76,11 @@ describe('nobody else can do it for them', () => {
     h.user = { ...h.user, impersonatingFrom: 'boss' }
     const form = new FormData(); form.append('photo', new File(['x'], 'p.jpg'))
     const answers = await Promise.all([
+      signPhoto(post({ files: [{ size: 5, mime: 'image/jpeg' }] })), addPhoto(post({ path: 'staff-me/x.jpg' })),
       saveDetails(post({ full_name: 'X' })), agree(post({ version_id: V }), slug('handbook')),
       addPhoto(new Request('https://crm.example.test/x', { method: 'POST', body: form })),
     ])
-    expect(answers.map((a) => a.status)).toEqual([403, 403, 403])
+    expect(answers.map((a) => a.status)).toEqual([403, 403, 403, 403, 403])
   })
 })
 
@@ -89,5 +91,65 @@ describe('their photo', () => {
     expect(saveStaffPhoto.mock.calls[0][1]).toBe('me')
     expect((await upload('much too large')).status).toBe(400)
     expect((await upload(null)).status).toBe(400)
+  })
+})
+
+// The staff app's way (ONBOARD.6): a private slot of their own, then the path.
+describe('their photo, from the app', () => {
+  const SLOT = 'staff-me/c0000000-0000-4000-8000-0000000000c1.jpg'
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(20).fill(0)])
+  let held
+  beforeEach(() => {
+    held = { [SLOT]: JPEG }
+    h.db.storage = { from: (bucket) => {
+      if (bucket !== 'event-photo-uploads') throw new Error(bucket)
+      return {
+        createSignedUploadUrl: async () => ({ data: { token: 't' }, error: null }),
+        download: async (p) => (held[p] ? { data: new Blob([held[p]]), error: null } : { data: null, error: { message: 'missing' } }),
+        list: async (dir) => ({ data: Object.keys(held).filter((p) => p.startsWith(`${dir}/`)).map((p) => ({ name: p.split('/').pop() })), error: null }),
+        remove: async (paths) => { for (const p of paths) delete held[p]; return { error: null } },
+      }
+    } }
+  })
+  it('gets a slot in their own folder', async () => {
+    const { slots } = await (await signPhoto(post({ files: [{ size: 5, mime: 'image/jpeg' }] }))).json()
+    expect(slots[0].path).toMatch(/^staff-me\/[0-9a-f-]{36}\.jpg$/)
+    expect((await signPhoto(post({ files: [{ size: 5, mime: 'text/html' }] }))).status).toBe(400)
+  })
+  it('is checked, saved as theirs, and the upload is swept', async () => {
+    expect((await addPhoto(post({ path: SLOT }))).status).toBe(200)
+    expect(saveStaffPhoto.mock.calls[0].slice(1)).toEqual(['me', JPEG])
+    expect(held).toEqual({})
+  })
+  it('refuses somebody else\'s upload, and one that is not a picture', async () => {
+    expect((await addPhoto(post({ path: SLOT.replace('staff-me', 'staff-you') }))).status).toBe(400)
+    held[SLOT] = Buffer.from('<html>not a picture</html>')
+    expect((await addPhoto(post({ path: SLOT }))).status).toBe(400)
+    expect(saveStaffPhoto).not.toHaveBeenCalled()
+  })
+})
+
+describe('reading it, for the app', () => {
+  const FULL = {
+    steps: [{ key: 'details', label: 'Check your details', state: 'todo', words: 'w', href: '/setup/details' }], locked: true, start: null, today: '2026-12-29',
+    photoState: null, canRename: true, contractId: null, position: null, studio: 'North', employmentType: 'fte',
+    policies: [{ id: 'p2', slug: 'staff-privacy-notice', title: 'Privacy', version_id: V2, agreed_at: null }],
+  }
+  const read = async () => (await (await readSetup(new Request('https://crm.example.test/x'))).json()).data
+  it('gives their steps, and the words they would agree to', async () => {
+    h.setup = FULL
+    const data = await read()
+    expect(data).toMatchObject({ locked: true, name: 'Robin Vale', facts: [['Studio', 'North'], ['Working as', 'Employee']] })
+    expect(data.steps[0]).toEqual({ key: 'details', label: 'Check your details', state: 'todo', words: 'w' })
+    expect(data.policies[0]).toMatchObject({ version_id: V2, statement: 'I have read this notice.' })
+  })
+  it('is nothing for anybody else, anybody viewed as, and never holds a master', async () => {
+    h.setup = null
+    expect(await read()).toBeNull()
+    h.setup = FULL
+    h.user = { ...h.user, isMaster: true }
+    expect((await read()).locked).toBe(false)
+    h.user = { ...h.user, isMaster: false, impersonatingFrom: 'boss' }
+    expect(await read()).toBeNull()
   })
 })
