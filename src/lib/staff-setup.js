@@ -68,7 +68,7 @@ export function setupRow({ person, link, studio, setup, facts, contracts, plan, 
   const before = setup.here_before === true
   add('welcome', before ? 'Email' : 'Welcome email', (before ? setup.details_at : signedIn) ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
   if (!before || !signedIn) add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
-  const paper = setup.contract_on_paper === true && contracts.length === 0
+  const paper = !!setup.paper_contract_org_ids?.includes(studio.organization_id) && contracts.length === 0
   if (paper) add('contract', 'Contract', ['done', 'Signed on paper'])
   else if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
   if (before) add('details', 'Details', setup.details_at ? ['done', 'Checked'] : ['them', 'Not checked yet'])
@@ -160,7 +160,7 @@ export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
   const everyone = [...new Set(links.map((l) => l.profile_id))]
   if (everyone.length === 0) return []
   const setups = await selectAllByKeys(everyone, (keys, from, to) => db.from('staff_setups')
-    .select('profile_id, location_id, started_at, here_before, contract_on_paper, details_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
+    .select('profile_id, location_id, started_at, here_before, paper_contract_org_ids, details_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
   if (setups.length === 0) return []
 
   const ids = setups.map((s) => s.profile_id)

@@ -8,8 +8,9 @@
 --   here_before: they already worked here when an owner asked them. Nothing is
 --     ever held back from them, and they are reminded only after 14 days from
 --     started_at. The rule reads this column (src/lib/my-setup.js).
---   contract_on_paper: an organisation admin says their contract was signed
---     outside the CRM, so the list stops asking for one.
+--   paper_contract_org_ids: the organisations whose admin says their contract
+--     with them was signed outside the CRM, so the list stops asking for one.
+--     By organisation, because somebody can work for two.
 --   Nobody is added here. An owner chooses who, on the Setup tab.
 --
 -- GRANTS. None: the table is service_role only (mig 937).
@@ -20,11 +21,11 @@ SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE public.staff_setups
   ADD COLUMN IF NOT EXISTS here_before boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS contract_on_paper boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS paper_contract_org_ids uuid[] NOT NULL DEFAULT '{}';
 
 COMMENT ON COLUMN public.staff_setups.here_before IS
   'ONBOARD.8 (mig 941): already worked here when asked. Never held back; reminded 14 days after started_at.';
-COMMENT ON COLUMN public.staff_setups.contract_on_paper IS
-  'ONBOARD.8 (mig 941): an organisation admin says their contract was signed outside the CRM.';
+COMMENT ON COLUMN public.staff_setups.paper_contract_org_ids IS
+  'ONBOARD.8 (mig 941): organisations whose admin says their contract was signed outside the CRM.';
 
 COMMIT;

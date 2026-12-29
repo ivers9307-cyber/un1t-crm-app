@@ -14,7 +14,7 @@ it('is re-runnable, and everybody already on the list stays a new person', async
   await db.exec(mig('937_staff_setups'))
   await db.exec("INSERT INTO staff_setups (profile_id) VALUES ('10000000-0000-0000-0000-000000000001')")
   await db.exec(mig('941_staff_setups_here_before')); await db.exec(mig('941_staff_setups_here_before'))
-  expect((await db.query('SELECT here_before, contract_on_paper FROM staff_setups')).rows).toEqual([{ here_before: false, contract_on_paper: false }])
+  expect((await db.query('SELECT here_before, paper_contract_org_ids FROM staff_setups')).rows).toEqual([{ here_before: false, paper_contract_org_ids: [] }])
   expect((await db.query("SELECT has_table_privilege('authenticated', 'staff_setups', 'SELECT') a")).rows[0].a).toBe(false)
   await db.close()
 })

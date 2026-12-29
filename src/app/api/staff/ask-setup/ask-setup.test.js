@@ -17,7 +17,7 @@ const id = (n) => `a0000000-0000-4000-8000-00000000000${n}`
 const [A, B, P, Q, FAR] = [id(1), id(2), id(3), id(4), id(5)]
 const req = (body) => new Request('http://localhost/x', { method: 'POST', body: JSON.stringify(body) })
 const go = (...profile_ids) => ask(req({ profile_ids }))
-const onPaper = (who) => paper(req({}), { params: Promise.resolve({ id: who }) })
+const onPaper = (who, at = A) => paper(req({ location_id: at }), { params: Promise.resolve({ id: who }) })
 const setups = () => h.db.tables.staff_setups
 
 beforeEach(() => {
@@ -57,12 +57,13 @@ describe('asking the team', () => {
 })
 
 describe('a contract on paper', () => {
-  beforeEach(() => { setups().push({ profile_id: P, here_before: true, contract_on_paper: false }, { profile_id: Q, here_before: false, contract_on_paper: false }) })
+  beforeEach(() => { setups().push({ profile_id: P, here_before: true, paper_contract_org_ids: [] }, { profile_id: Q, here_before: false, paper_contract_org_ids: [] }) })
   it('is an organisation admin’s to say, about somebody who was already here', async () => {
     expect((await onPaper(P)).status).toBe(404)
     h.user = { id: 'boss', isMaster: true, role: 'master' }
     expect((await onPaper(P)).status).toBe(200)
     expect((await onPaper(Q)).status).toBe(404)
-    expect(setups().map((s) => s.contract_on_paper)).toEqual([true, false])
+    expect((await onPaper(P, B)).status).toBe(404) // not a studio of theirs
+    expect(setups().map((s) => s.paper_contract_org_ids)).toEqual([['o1'], []])
   })
 })

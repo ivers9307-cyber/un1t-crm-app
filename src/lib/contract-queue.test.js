@@ -44,7 +44,10 @@ describe('loadContractsToCheck', () => {
 
 it('somebody whose contract is on paper is not on the list', async () => {
   const before = await loadContractsToCheck({ db, organizationId: 'o1' })
-  db.tables.staff_setups.find((s) => s.profile_id === 'ready').contract_on_paper = true
+  const ready = db.tables.staff_setups.find((s) => s.profile_id === 'ready')
+  ready.paper_contract_org_ids = ['o2'] // signed with somebody else
+  expect(await loadContractsToCheck({ db, organizationId: 'o1' })).toEqual(before)
+  ready.paper_contract_org_ids = ['o1']
   const now = await loadContractsToCheck({ db, organizationId: 'o1' })
   expect(before.map((r) => r.profile_id)).toContain('ready')
   expect(now.map((r) => r.profile_id)).toEqual(before.map((r) => r.profile_id).filter((id) => id !== 'ready'))

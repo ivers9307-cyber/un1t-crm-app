@@ -55,7 +55,7 @@ export default function StaffSetupList({ rows, notAsked = [] }) {
   async function onPaper(r) {
     if (busy) return
     setBusy(`paper:${r.profile_id}`)
-    const { error } = await post(`${r.profile_id}/paper-contract`, {}, 'No answer came back. Reload to see whether it was saved.')
+    const { error } = await post(`${r.profile_id}/paper-contract`, { location_id: r.location_id }, 'No answer came back. Reload to see whether it was saved.')
     setBusy(null)
     setNote(error ? { tone: 'rose', text: error } : { tone: 'apricot', text: `We will not ask for a contract for ${r.full_name}.` })
     router.refresh()

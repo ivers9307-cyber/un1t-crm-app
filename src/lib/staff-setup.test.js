@@ -66,10 +66,11 @@ describe('setupRow', () => {
     expect(r).toMatchObject({ state: 'you', next: { key: 'contract' }, can_say_paper: true, here_before: true })
     expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'contract', 'details', 'photo'])
     expect(row({ signedIn: true, setup }).can_say_paper).toBe(false)
-    const paper = row({ signedIn: true, setup: { ...setup, contract_on_paper: true, details_at: 'x' }, callerIsAdmin: true })
+    const paper = row({ signedIn: true, setup: { ...setup, paper_contract_org_ids: ['o1'], details_at: 'x' }, callerIsAdmin: true })
     expect(paper).toMatchObject({ state: 'done', can_say_paper: false })
+    expect(step(row({ setup: { ...setup, paper_contract_org_ids: ['o2'] }, callerIsAdmin: true }), 'contract').state).toBe('you')
     // One sent since is shown, whatever was said before.
-    expect(step(row({ setup: { ...setup, contract_on_paper: true }, contracts: [{ status: 'issued' }] }), 'contract').state).toBe('them')
+    expect(step(row({ setup: { ...setup, paper_contract_org_ids: ['o1'] }, contracts: [{ status: 'issued' }] }), 'contract').state).toBe('them')
     expect(row({ signedIn: true, callerIsAdmin: true }).can_say_paper).toBe(false)
   })
   it('a read that failed is never "not yet", and never lets the address change', () => {

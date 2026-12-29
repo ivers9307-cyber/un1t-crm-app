@@ -38,9 +38,9 @@ export async function loadContractsToCheck({ db, organizationId }) {
   const everyone = [...new Set(links.map((l) => l.profile_id))]
   if (everyone.length === 0) return []
   const setups = await selectAllByKeys(everyone, (keys, from, to) => db.from('staff_setups')
-    .select('profile_id, contract_on_paper').in('profile_id', keys).order('profile_id').range(from, to))
+    .select('profile_id, paper_contract_org_ids').in('profile_id', keys).order('profile_id').range(from, to))
   // ONBOARD.8 — signed on paper before the CRM had contracts: nothing to send.
-  const ids = setups.filter((s) => !s.contract_on_paper).map((s) => s.profile_id)
+  const ids = setups.filter((s) => !s.paper_contract_org_ids?.includes(organizationId)).map((s) => s.profile_id)
   if (ids.length === 0) return []
   const [pay, contracts, rules] = await Promise.all([
     getCompensationForProfiles(db, ids), loadLiveContracts(db, ids), loadContractRules(db, [organizationId]),
