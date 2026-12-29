@@ -546,6 +546,32 @@ describe('syncStaffAssignments', () => {
     expect(res.unifiErrors[0]).toContain('Archived tab')
   })
 
+  it('added back with doors on keeps the UniFi user whose doors never went off', async () => {
+    const db = syncDb({ link: { unifi_door_access: true, unifi_user_id: 'u9' } })
+    const res = await syncStaffAssignments({
+      db, id: 'p1', targetBefore: { id: 'p1', profile_locations: [] }, existingByLocation: {},
+      desired: [{ location_id: 'back', role: 'staff', unifi_door_access: true }], desiredIds: new Set(['back']),
+    })
+    expect(db.calls.inserts[0]).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u9' })
+    expect(res.unifiErrors).toEqual([])
+  })
+
+  it('added back with a different UniFi user: the old doors go first, and if they cannot, nothing is added', async () => {
+    const run = (db) => syncStaffAssignments({
+      db, id: 'p1', targetBefore: { id: 'p1', profile_locations: [] }, existingByLocation: {},
+      desired: [{ location_id: 'back', role: 'staff', unifi_door_access: true, unifi_user_id: 'new' }], desiredIds: new Set(['back']),
+    })
+    const old = { link: { unifi_door_access: true, unifi_user_id: 'u9' }, locations: { name: 'Back' } }
+    const ok = syncDb(old)
+    await run(ok)
+    expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u9')
+    expect(ok.calls.inserts[0]).toMatchObject({ unifi_user_id: 'new' })
+    unifi.revokeUnifiUserPolicies.mockRejectedValue(new Error('offline'))
+    const down = syncDb(old)
+    expect((await run(down)).unifiErrors[0]).toContain('not added back')
+    expect(down.calls.inserts).toEqual([])
+  })
+
   it('and when that could not be saved either, access still goes and the message points to UniFi', async () => {
     unifi.revokeUnifiUserPolicies.mockRejectedValue(new Error('offline'))
     const db = syncDb()

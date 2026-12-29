@@ -5,7 +5,7 @@
 // the previously-inline behavior exactly; the characterization tests
 // pin it.
 
-import { doorsStillOnFrom, recordStudioDeparture } from '@/lib/staff-archive'
+import { closeDoorsAfterLeaving, doorsStillOnFrom, recordStudioDeparture } from '@/lib/staff-archive'
 import { OWNER_ASSIGNABLE_ROLES, MASTER_ASSIGNABLE_ROLES } from '@/lib/schemas'
 import { diffPermissionsBlob, hydratePermissions, mergeTemplates } from '@shared/permissions'
 import { splitCompFromProfilePatch, upsertCompensationForProfile, getCompensationForProfile } from '@/lib/profile-compensation'
@@ -426,8 +426,22 @@ export async function syncStaffAssignments({ db, id, targetBefore, desired, desi
         .eq('profile_id', id)
         .eq('location_id', a.location_id)
     } else {
-      const stillOn = wantsDoor ? null : await doorsStillOnFrom(db, id, a.location_id)
-      if (stillOn) unifiErrors.push('Their doors were never turned off when they left, so they are shown as on. Turn them off and save.')
+      // STAFFARCH.1 — back at a studio whose doors never went off. The new row
+      // clears that record, so it must carry the door, or not be added at all.
+      let stillOn
+      try {
+        stillOn = await doorsStillOnFrom(db, id, a.location_id)
+        // Linked to a different UniFi user now: a row holds one, so the old one goes first.
+        if (stillOn && a.unifi_user_id && a.unifi_user_id !== stillOn.unifi_user_id) {
+          const { open } = await closeDoorsAfterLeaving({ db, id, locationId: a.location_id })
+          if (open) throw new Error('They were not added back to a studio, because the door access they had there before could not be turned off. Save again to retry.')
+          stillOn = null
+        }
+      } catch (e) {
+        unifiErrors.push(e.message)
+        continue
+      }
+      if (stillOn && !wantsDoor) unifiErrors.push('Their doors were never turned off when they left, so they are shown as on. Turn them off and save.')
       await db.from('profile_locations').insert({ ...row, ...stillOn })
     }
   }

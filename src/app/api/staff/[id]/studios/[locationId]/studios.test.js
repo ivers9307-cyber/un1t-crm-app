@@ -121,6 +121,19 @@ describe('restore', () => {
     expect((await (await restore(req(), ctx('p3'))).json()).data.doors_open).toBe(true)
     expect(h.db.tables.profile_locations.find((l) => l.id === 'l4')).toMatchObject({ unifi_door_access: true, unifi_user_id: 'u3' })
   })
+  it('an archive that cannot be read is not restored, so an open door is not forgotten', async () => {
+    const from = h.db.from.bind(h.db)
+    let reads = 0
+    h.db.from = (t) => {
+      const q = from(t)
+      if (t !== 'staff_studio_archive' || ++reads === 1) return q // the first read finds the person
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: null, error: { message: 'down' } }) }
+      return chain
+    }
+    const res = await restore(req(), ctx('p3'))
+    expect(res.status).toBe(503)
+    expect(restoreStaffLogin).not.toHaveBeenCalled()
+  })
   it('says so when they still cannot sign in', async () => {
     restoreStaffLogin.mockResolvedValue({ outcome: 'restore_failed', ok: false, error: 'cannot sign in yet' })
     const res = await restore(req(), ctx('p3'))

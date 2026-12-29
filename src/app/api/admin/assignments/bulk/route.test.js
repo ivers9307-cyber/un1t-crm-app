@@ -73,4 +73,24 @@ describe('bulk delete', () => {
     expect(res.status).toBe(200)
     expect(order).toEqual(['delete', 'delete', 'doors', 'doors'])
   })
+  it('says how many may still have doors on, and keeps anyone whose open door could not be recorded', async () => {
+    const link = { profile_id: LIVING, location_id: LOC, role: 'staff', unifi_door_access: true, unifi_user_id: 'u1' }
+    const run = async (saveError) => {
+      const db = fakeDb((q) => {
+        if (q.table === 'profile_locations' && q.action === 'select') return { data: link, error: null }
+        if (q.table === 'staff_studio_archive' && q.action === 'select') return { data: { link, locations: { name: 'North', settings: {} } }, error: null }
+        if (q.table === 'staff_studio_archive') return { data: null, error: saveError }
+        return { data: null, error: null }
+      })
+      createServerClient.mockReturnValue(db)
+      const res = await POST(req({ action: 'delete', pairs: [{ profile_id: LIVING, location_id: LOC }] }))
+      return { body: await res.json(), deletes: queriesOf(db, 'profile_locations', 'delete').length }
+    }
+    const ok = await run(null)
+    expect(ok.deletes).toBe(1)
+    expect(ok.body.warning).toContain('1 of the 1 removed')
+    const lost = await run({ message: 'down' })
+    expect(lost.deletes).toBe(0)
+    expect(lost.body.results[0].outcome).toBe('failed')
+  })
 })

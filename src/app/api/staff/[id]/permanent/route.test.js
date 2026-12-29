@@ -50,13 +50,13 @@ const authUpdate = (authError) => async (_id, attrs) => {
   return { data: {}, error }
 }
 
-function makeDb({ profile = PROFILE, rpcData = SUMMARY, rpcError = null, contact = null, hostUser = null, identityError = null, authError = null, recordError = null, leftStudios = [] } = {}) {
+function makeDb({ profile = PROFILE, rpcData = SUMMARY, rpcError = null, contact = null, hostUser = null, identityError = null, authError = null, recordError = null, leftStudios = [], leftError = null } = {}) {
   const db = fakeDb((q) => {
     if (q.table === 'profiles' && q.action === 'select') return { data: profile, error: profile ? null : { message: 'no rows' } }
     // The ONLY profiles write this route makes: recording the finished login step.
     if (q.table === 'profiles' && q.action === 'update') return { data: recordError ? null : [{ id: ID }], error: recordError }
     if (q.table === 'contacts') return { data: contact, error: identityError }
-    if (q.table === 'staff_studio_archive') return { data: leftStudios, error: null }
+    if (q.table === 'staff_studio_archive') return { data: leftError ? null : leftStudios, error: leftError }
     if (q.table === 'host_users') return { data: hostUser, error: identityError }
     if (q.table === 'assignment_change_log' && q.action === 'insert') return { data: null, error: null }
     throw new Error(`unexpected ${q.action} on ${q.table}`)
@@ -194,6 +194,12 @@ describe('DELETE /api/staff/[id]/permanent — the tombstone', () => {
     expect(unifi.revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'u7')
     expect(body.success).toBe(true)
     expect(body.warning).toContain('Studio Two')
+  })
+
+  it('nothing is deleted when their archived studios cannot be read', async () => {
+    const db = makeDb({ leftError: { message: 'down' } }); createServerClient.mockReturnValue(db)
+    expect((await DELETE(req(), props)).status).toBe(503)
+    expect(db.rpc).not.toHaveBeenCalled()
   })
 
   it('records role history WITHOUT the email, after the function succeeded', async () => {

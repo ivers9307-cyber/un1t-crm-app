@@ -1,7 +1,7 @@
 // STAFFARCH.1 — who may archive whom, and what the Archived tab lists. Invented names.
 import { describe, it, expect, vi } from 'vitest'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
-import { archiveErrorAnswer, archiveStudioIds, canArchiveStaffAt, listArchivedStaff, recordStudioDeparture } from './staff-archive.js'
+import { doorsStillOnFrom, archiveErrorAnswer, archiveStudioIds, canArchiveStaffAt, listArchivedStaff, recordStudioDeparture } from './staff-archive.js'
 
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 
@@ -84,6 +84,11 @@ it('recordStudioDeparture never stores the joined studio, and never throws', asy
   expect(db.tables.staff_studio_archive[0]).toMatchObject({ role: 'staff', archived_by: 'me', link: { permissions: { x: true } } })
   expect(JSON.stringify(db.tables.staff_studio_archive)).not.toContain('secret')
   expect(await recordStudioDeparture({ db: { from() { throw new Error('x') } }, actorId: 'me', link: {} })).toBe(false)
+})
+
+it('an unreadable archive never passes for "their doors are off"', async () => {
+  const db = createFakeDb({ tables: {}, errors: { staff_studio_archive: { select: { message: 'boom' } } } })
+  await expect(doorsStillOnFrom(db, 'p1', 'a')).rejects.toThrow(/nothing was changed/)
 })
 
 it('archiveErrorAnswer: known refusals in words, database text never', () => {

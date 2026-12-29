@@ -254,12 +254,18 @@ export async function DELETE(request, props) {
   // STAFFARCH.1 — doors left on at a studio they were archived from count too:
   // the delete clears that record.
   const { data: left, error: leftError } = await db.from('staff_studio_archive').select('link, locations(id, name, settings)').eq('profile_id', id)
-  if (leftError) console.warn('[permanent-delete] could not read their archived studios:', leftError.message)
+  if (leftError) {
+    console.warn('[permanent-delete] could not read their archived studios:', leftError.message)
+    return NextResponse.json({ success: false, error: 'We could not check whether their doors are still on, so nothing was deleted. Try again.' }, { status: 503 })
+  }
   const doorsLeftOn = []
   for (const link of [...(profile.profile_locations || []), ...(left || []).map((a) => ({ ...a.link, locations: a.locations }))]) {
     if (!link.unifi_door_access || !link.unifi_user_id || !link.locations) continue
     const cfg = await getUnifiConfig(db, link.locations)
-    if (!cfg.configured) continue
+    if (!cfg.configured) {
+      doorsLeftOn.push(link.locations.name)
+      continue
+    }
     try {
       await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
     } catch (e) {

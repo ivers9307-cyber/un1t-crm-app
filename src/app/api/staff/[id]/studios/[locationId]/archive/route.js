@@ -7,7 +7,7 @@
 //         and calling this again is the retry.
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
-import { archiveErrorAnswer, canArchiveStaffAt, closeDoorsAfterLeaving, loadStaffAtStudio } from '@/lib/staff-archive'
+import { archiveErrorAnswer, canArchiveStaffAt, closeDoorsAfterLeaving, DOORS_OPEN_WARNING, loadStaffAtStudio } from '@/lib/staff-archive'
 import { suspendStaffLogin } from '@/lib/staff-login-access'
 import { logAuditEvent } from '@/lib/audit'
 import { logError } from '@/lib/log'
@@ -66,7 +66,7 @@ export const POST = withAuth(OPTIONS, async ({ user, db, locationId, params, req
   const doors = await closeDoorsAfterLeaving({ db, id, locationId })
   const warning = [
     login?.warning,
-    doors.open && 'The door system did not answer, so their doors may still be on. Try again from the Archived tab.',
+    doors.open && DOORS_OPEN_WARNING,
   ].filter(Boolean).join(' ')
 
   await logAuditEvent({

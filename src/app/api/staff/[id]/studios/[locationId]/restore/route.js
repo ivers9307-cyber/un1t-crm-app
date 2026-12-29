@@ -22,7 +22,12 @@ export const POST = withAuth(
       return fail({ status: 403, error: 'Only a master can restore an owner.' })
     }
     const doors = await closeDoorsAfterLeaving({ db, id, locationId })
-    const stillOn = doors.open ? await doorsStillOnFrom(db, id, locationId) : null
+    let stillOn = null
+    try {
+      if (doors.open) stillOn = await doorsStillOnFrom(db, id, locationId)
+    } catch (e) {
+      return fail({ status: 503, error: e.message })
+    }
     const { data, error } = await db.rpc('restore_staff_at_studio', {
       p_profile_id: id, p_location_id: locationId, p_actor_id: user.id,
     })

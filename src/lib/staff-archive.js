@@ -36,6 +36,10 @@ export function canArchiveStaffAt(user, { id, role }, locationId, roleThere) {
   return canEditStaffMember(user, { id, role, locationIds: [locationId] })
 }
 
+export const DOORS_OPEN_WARNING = 'The door system did not answer, so their doors may still be on. Try again from the Archived tab in Team members.'
+export const DOORS_UNREAD = 'We could not check whether their old doors are still on, so nothing was changed. Try again.'
+export const NOT_RECORDED = 'Their doors are on and we could not save a record of that, so they were not removed. Try again.'
+
 /** Does this link say its UniFi user may still open doors? */
 export function doorsMayBeOn(link) {
   return link?.unifi_door_access === true && !!link.unifi_user_id
@@ -72,11 +76,16 @@ export async function closeDoorsAfterLeaving({ db, id, locationId }) {
  * Someone is coming back to a studio whose doors never went off. A new link
  * clears the archive row (mig 934), so read this BEFORE adding one and put it
  * on the link: the switch then shows what is true and can be turned off.
+ * Throws when it cannot be read: adding the link then would lose an open door,
+ * so the caller adds nothing and says to try again.
  */
 export async function doorsStillOnFrom(db, id, locationId) {
   const { data, error } = await db.from('staff_studio_archive').select('link')
     .eq('profile_id', id).eq('location_id', locationId).maybeSingle()
-  if (error) logError('staff-archive', 'could not check for doors left on', { profileId: id, locationId, err: error })
+  if (error) {
+    logError('staff-archive', 'could not check for doors left on', { profileId: id, locationId, err: error })
+    throw new Error(DOORS_UNREAD)
+  }
   return doorsMayBeOn(data?.link) ? { unifi_door_access: true, unifi_user_id: data.link.unifi_user_id } : null
 }
 
