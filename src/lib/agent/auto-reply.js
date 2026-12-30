@@ -1837,7 +1837,9 @@ export async function sendAndLog(db, adapter, { conversationId, locationId, reci
 // Mig 259 widened the constraint; this keeps any future persist failure
 // out of the silent class.
 async function recordAgentMessage(db, adapter, row) {
-  const { error } = await db.from(adapter.messagesTable).insert(row)
+  const { error } = adapter.recordOutbound
+    ? await adapter.recordOutbound(db, row)
+    : await db.from(adapter.messagesTable).insert(row)
   if (error) {
     console.error(`[radar-agent] ${adapter.name} failed to record reply (agent history will be incomplete):`, error.message)
   }

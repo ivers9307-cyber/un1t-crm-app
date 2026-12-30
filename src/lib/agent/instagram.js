@@ -20,6 +20,7 @@ import { stampConnectionOk, stampConnectionError, isMetaAuthError } from '@/lib/
 import { ensureInstagramMediaRehosted } from '@/lib/instagram-media-server'
 import { resolveContactForInstagramThread } from '@/lib/instagram-contact-link-server'
 import { splitMessageText, INSTAGRAM_TEXT_LIMIT } from '@/lib/message-split'
+import { recordOwnInstagramSend, isOwnInstagramSend, ECHO_WAIT_MS } from '@/lib/instagram-own-send'
 import { deadLetterWebhook } from '@/lib/webhook-dead-letter'
 import { mediaRenderKind } from '@shared/whatsapp-media'
 
@@ -258,6 +259,8 @@ export const instagramAdapter = {
   humanOutboundColumns: 'source',
   isHumanOutbound: (m) => m.source !== 'agent',
   send: (recipient, text, { connection }) => sendInstagramMessage(recipient, text, { connection }),
+  // IGECHO.1 — the echo of this send may have been saved first.
+  recordOutbound: recordOwnInstagramSend,
   outboundRow: ({ conversationId, locationId, contactId, messageId, text, now }) => ({
     conversation_id: conversationId,
     contact_id: contactId || null,
@@ -281,8 +284,9 @@ export const instagramAdapter = {
  *
  * @param {object} db   service-role client
  * @param {object} event  one element of parseInstagramEvents()
+ * @param {object} [opts] { echoWaitMs } how long an echo waits for our own save
  */
-export async function handleInstagramInbound(db, event) {
+export async function handleInstagramInbound(db, event, { echoWaitMs = ECHO_WAIT_MS } = {}) {
   if (!event) return { handled: false, reason: 'malformed' }
   if (!event.accountId || !event.customerId) return { handled: false, reason: 'malformed' }
 
@@ -306,6 +310,13 @@ export async function handleInstagramInbound(db, event) {
     return { handled: false, reason: 'ambiguous_account' }
   }
   const { locationId, connection } = resolved
+
+  // IGECHO.1 — an echo of our own CRM/agent send is already on the thread, or
+  // is about to be. Asked before the conversation is read, so a wait here never
+  // leaves the stamps below working from a stale row.
+  if (event.isEcho && await isOwnInstagramSend(db, { locationId, messageId: event.messageId, text: event.text }, { waitMs: echoWaitMs })) {
+    return { handled: false, reason: 'echo_own_send' }
+  }
 
   // Find-or-create the conversation (one per location + customer IGSID).
   const { data: existingConv } = await db.from('instagram_conversations')
@@ -391,18 +402,10 @@ export async function handleInstagramInbound(db, event) {
   const previewText = (body || `[${messageType}]`).slice(0, 100)
 
   // ── Echo path: a message WE sent, reflected back by Meta ────────────
-  // Two sources: our own CRM/agent send (already persisted — dedup and
-  // skip), or a reply a staff member typed from the native IG app /
-  // Business Suite (record it, so the thread shows answered and Mia
-  // steps aside). The echo mid equals the Send API's returned message_id
-  // (verified), so an existing row with this ig_message_id means it was
-  // our CRM/agent send.
+  // Our own CRM/agent sends were set aside at the top (isOwnInstagramSend), so
+  // this is a reply a staff member typed in the native IG app / Business Suite:
+  // record it, so the thread shows answered and Mia steps aside.
   if (event.isEcho) {
-    if (event.messageId) {
-      const { data: already } = await db.from('instagram_messages')
-        .select('id').eq('ig_message_id', event.messageId).limit(1).maybeSingle()
-      if (already) return { handled: false, reason: 'echo_own_send', conversationId }
-    }
     // IG-MEDIA.2 — media_url was missing here: the echo path predates
     // IG-MEDIA.1, which only wired the inbound insert below. Anything sent
     // from the native IG app (a photo, or a story mention echoed back when
@@ -424,7 +427,7 @@ export async function handleInstagramInbound(db, event) {
     }).select('id').single()
     if (echoErr) {
       // 23505 on the unique idx_ig_msg_mid = our own CRM/agent send landed
-      // between the dedup lookup above and this insert (webhook/send race).
+      // between the own-send lookup above and this insert (webhook/send race).
       // It's NOT an external reply, so do NOT run the takeover below — that
       // would flip agent_active off on Mia's own message. Just bail.
       if (echoErr.code === '23505') return { handled: false, reason: 'echo_own_send', conversationId }

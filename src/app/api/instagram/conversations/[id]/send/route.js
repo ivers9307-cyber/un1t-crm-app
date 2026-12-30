@@ -6,6 +6,7 @@ import { validateBody } from '@/lib/validate'
 import { sendInstagramMessage, markInstagramSeen } from '@/lib/agent/instagram'
 import { resolveChannelConnection } from '@/lib/agent/channels'
 import { staffReplyPatch } from '@/lib/inbox-state'
+import { recordOwnInstagramSend } from '@/lib/instagram-own-send'
 
 const SendSchema = z.object({
   text: z.string().trim().min(1).max(1000),
@@ -84,20 +85,6 @@ export async function POST(request, props) {
     return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 
-  // IG-SEEN.1 — a reply through the API is not a read receipt, so without
-  // this the thread stays bold in the Instagram app after staff have already
-  // answered it here. Richard's call: mark on REPLY, not on open — a reply is
-  // unambiguous proof a human dealt with it, whereas opening a thread in the
-  // inbox is not. Fire-and-forget: the message is already delivered, and a
-  // courtesy signal must never turn a successful send into an error.
-  // Awaited deliberately: an un-awaited promise in a serverless handler is not
-  // guaranteed to run once the response is sent, so fire-and-forget would fix
-  // this only sometimes — and invisibly, since the helper's own logging would
-  // never execute either. markInstagramSeen can't throw (every path is caught
-  // and it returns a boolean), so awaiting still cannot fail a send that has
-  // already been delivered.
-  await markInstagramSeen(conversation.ig_user_id, { connection: conn })
-
   const now = new Date().toISOString()
   // BAREWRITE.1 — both writes below were bare awaits. Meta has ALREADY
   // delivered the DM at this point, so neither failure may un-send it and
@@ -108,7 +95,7 @@ export async function POST(request, props) {
   // replying on a thread a human just took over. Report them on the success
   // response as warnings so the inbox can surface the mismatch.
   const warnings = []
-  const { error: messageError } = await db.from('instagram_messages').insert({
+  const { error: messageError } = await recordOwnInstagramSend(db, {
     conversation_id: params.id,
     contact_id: conversation.contact_id || null,
     location_id: conversation.location_id,
@@ -124,6 +111,22 @@ export async function POST(request, props) {
     console.error('[ig-send] message delivered but not recorded:', messageError.message)
     warnings.push('The message was delivered but could not be saved to the thread — do not resend it.')
   }
+
+  // IGECHO.1 — after the save, not before it: this call to Meta gave the
+  // message's echo time to be saved first.
+  // IG-SEEN.1 — a reply through the API is not a read receipt, so without
+  // this the thread stays bold in the Instagram app after staff have already
+  // answered it here. The owner's call: mark on REPLY, not on open — a reply is
+  // unambiguous proof a human dealt with it, whereas opening a thread in the
+  // inbox is not. Fire-and-forget: the message is already delivered, and a
+  // courtesy signal must never turn a successful send into an error.
+  // Awaited deliberately: an un-awaited promise in a serverless handler is not
+  // guaranteed to run once the response is sent, so fire-and-forget would fix
+  // this only sometimes — and invisibly, since the helper's own logging would
+  // never execute either. markInstagramSeen can't throw (every path is caught
+  // and it returns a boolean), so awaiting still cannot fail a send that has
+  // already been delivered.
+  await markInstagramSeen(conversation.ig_user_id, { connection: conn })
 
   // Take over: stop the agent + stamp the thread.
   const { error: threadError } = await db.from('instagram_conversations').update({

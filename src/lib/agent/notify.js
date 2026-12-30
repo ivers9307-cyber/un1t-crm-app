@@ -11,6 +11,7 @@
 // message row so the thread history is complete. Fail-soft
 // throughout — a send hiccup never breaks the approval.
 
+import { recordOwnInstagramSend } from '@/lib/instagram-own-send'
 import { conversationAddress } from '@/lib/whatsapp-address'
 import { stampAutomatedSend } from '@/lib/inbox-automated-send'
 import { stripEmDashes } from './core'
@@ -251,7 +252,7 @@ export async function sendAgentThreadMessage(db, { channel, conversationId, text
       const result = await sendInstagramMessage(conversation.ig_user_id, text, {
         connection: conn,
       })
-      const { error: insertError } = await db.from('instagram_messages').insert({
+      const { error: insertError } = await recordOwnInstagramSend(db, {
         conversation_id: conversationId,
         contact_id: conversation.contact_id || null,
         location_id: conversation.location_id,
