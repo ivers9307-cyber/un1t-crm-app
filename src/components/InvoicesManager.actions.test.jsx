@@ -68,12 +68,13 @@ describe('an approver', () => {
     expect(sent).toEqual([['POST', '/api/invoices/inv1/already-paid', null]])
   })
 
-  it('shows the rate note, and starts a rejection from the standard reason when the hours do not match', async () => {
+  it('a mismatch is a flag only: Approve works and a rejection starts from an empty reason', async () => {
     setUp(APPROVER, { detail: { review_comparison: COMPARISON, rate_note: 'Works out at €27.17 an hour.' } })
     await open(/Sam Demo/)
     expect(screen.getByText('Works out at €27.17 an hour.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve & forward to Xero' }).disabled).toBe(false)
     await press('Decline')
-    expect(screen.getByRole('textbox').value).toBe("The hours don't match our records, please check and resubmit.")
+    expect(screen.getByRole('textbox').value).toBe('')
   })
 
   it('a refused approval says why and can be pressed again', async () => {
