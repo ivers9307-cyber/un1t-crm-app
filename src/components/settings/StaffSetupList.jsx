@@ -1,6 +1,6 @@
 'use client'
 // ONBOARD.3 — the Setup tab: how far each person has got, and whose move it is.
-// ONBOARD.8 — and asking the people who already work here to do the same.
+// ONEASK.1 — and asking somebody who already works here for one step.
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -26,7 +26,7 @@ const LINK = `inline-flex min-h-[44px] items-center text-sm md:min-h-[32px] ${TE
 
 const send = async (id, body) => (await post(`${id}/welcome`, body, 'No answer came back, so it may or may not have been sent. Reload to check.')).error || null
 
-export default function StaffSetupList({ rows, notAsked = [] }) {
+export default function StaffSetupList({ rows, askable = [] }) {
   const router = useRouter()
   const [busy, setBusy] = useState(null)
   const [note, setNote] = useState(null) // { tone, text }
@@ -52,26 +52,17 @@ export default function StaffSetupList({ rows, notAsked = [] }) {
     router.refresh()
   }
 
-  async function onPaper(r) {
-    if (busy) return
-    setBusy(`paper:${r.profile_id}`)
-    const { error } = await post(`${r.profile_id}/paper-contract`, { location_id: r.location_id }, 'No answer came back. Reload to see whether it was saved.')
-    setBusy(null)
-    setNote(error ? { tone: 'rose', text: error } : { tone: 'apricot', text: `We will not ask for a contract for ${r.full_name}.` })
-    router.refresh()
-  }
-
   return (
     <div className="space-y-3">
       {note && <NoteStrip tone={note.tone} onDismiss={() => setNote(null)}>{note.text}</NoteStrip>}
-      <AskTheTeam people={notAsked} onDone={(done) => { setNote(done); router.refresh() }} />
+      <AskTheTeam people={askable} onDone={(done) => { setNote(done); router.refresh() }} />
       {rows.length === 0 ? (
         <p className="border-y border-un1t-border py-8 text-center text-sm text-un1t-subtle">
           Nobody is being set up. People you add from now on appear here until they are ready.
         </p>
       ) : (
         <ul className="divide-y divide-un1t-border border-y border-un1t-border">
-          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} onPhoto={checkPhoto} onPaper={onPaper} />)}
+          {rows.map((r) => <Person key={r.profile_id} r={r} busy={busy} onSend={again} onFix={setFixing} onPhoto={checkPhoto} />)}
         </ul>
       )}
       {fixing && (
@@ -85,7 +76,7 @@ export default function StaffSetupList({ rows, notAsked = [] }) {
   )
 }
 
-function Person({ r, busy, onSend, onFix, onPhoto, onPaper }) {
+function Person({ r, busy, onSend, onFix, onPhoto }) {
   const [tone, words] = STATE[r.state]
   const about = [jobTitleOf(r.position), r.location_name, r.start && `starts ${formatRecordDay(r.start, null, DAY)}`].filter(Boolean).join(', ')
   return (
@@ -94,13 +85,10 @@ function Person({ r, busy, onSend, onFix, onPhoto, onPaper }) {
         <div className="min-w-0 flex-[1_1_260px]">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-un1t-text">{r.full_name} <Tag tone={tone}>{words}</Tag></p>
           <p className="mt-0.5 text-sm text-un1t-subtle">{about}</p>
-          {r.next && <p className="mt-0.5 text-sm text-un1t-text">{r.next.label}: {r.next.words}</p>}
+          {(r.next || r.asked) && <p className="mt-0.5 text-sm text-un1t-text">{(r.next || r.asked).label}: {(r.next || r.asked).words}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {r.state === 'you' && r.next?.link && <Link href={r.next.link.href} className={LINK}>{r.next.link.label}<span className="sr-only"> for {r.full_name}</span></Link>}
-          {r.can_say_paper && (
-            <Button size="sm" variant="ghost" className="max-md:min-h-[44px]" disabled={!!busy} loading={busy === `paper:${r.profile_id}`} aria-label={`The contract of ${r.full_name} was signed on paper`} onClick={() => onPaper(r)}>Signed on paper</Button>
-          )}
           {r.can_fix_email && (
             <Button size="sm" variant="ghost" className="max-md:min-h-[44px]" aria-label={`Change email for ${r.full_name}`} onClick={() => onFix(r)}>Change email</Button>
           )}

@@ -6,7 +6,8 @@
 // first thing they see).
 //
 // ONBOARD.6 — a new person with setup still to do sees that here instead: the
-// contract is one of its steps.
+// contract is one of its steps. Somebody an owner asked for one step sees that
+// step, and opens it from here (ONEASK.1).
 //
 // Returns null when there's nothing pending OR when the user is
 // already on a /contracts route — the latter avoids shouting
@@ -21,7 +22,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter, usePathname, useFocusEffect } from 'expo-router'
 import { useAuth } from '../lib/auth-context'
 import { useSetup } from '../lib/setup-context'
-import { SETUP_HOME, reminderStep } from '../lib/setup'
+import { SETUP_HOME, reminderStep, stepPath } from '../lib/setup'
 import { listPendingContracts } from '../lib/contracts-api'
 import { colors } from '../lib/colors'
 
@@ -30,7 +31,9 @@ export default function PendingContractsBanner() {
   const pathname = usePathname()
   const { profile, impersonatingFrom } = useAuth()
   const insets = useSafeAreaInsets()
-  const step = reminderStep(useSetup().setup)
+  const { setup } = useSetup()
+  const step = reminderStep(setup)
+  const asked = !!setup?.hereBefore
   const [pending, setPending] = useState([])
 
   const refresh = useCallback(async () => {
@@ -62,7 +65,8 @@ export default function PendingContractsBanner() {
   const top = pending[0]
   const count = pending.length
   const say = step
-    ? { title: 'Finish your setup', detail: `${step.label}: ${step.words}`, button: 'Open', path: SETUP_HOME, label: `Finish your setup. ${step.label}: ${step.words}` }
+    ? asked ? { title: step.label, detail: step.words, button: 'Open', path: stepPath(step, setup), label: `${step.label}. ${step.words}` }
+    : { title: 'Finish your setup', detail: `${step.label}: ${step.words}`, button: 'Open', path: SETUP_HOME, label: `Finish your setup. ${step.label}: ${step.words}` }
     : {
       title: count === 1 ? 'You have a contract awaiting your signature' : `${count} contracts awaiting your signature`,
       detail: top.template_name,

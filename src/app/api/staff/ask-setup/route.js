@@ -1,14 +1,16 @@
-// POST /api/staff/ask-setup { profile_ids } — an owner asks people who already
-// work here to check their details, agree to the policies and add a photo
-// (ONBOARD.8). Each is put on the Setup list and emailed once. Asked again for
-// somebody already on the list, nothing happens. Nothing is held back from them.
+// POST /api/staff/ask-setup { profile_ids, step } — an owner asks people who
+// already work here for ONE thing (ONEASK.1): check their details, agree to the
+// policies, add a photo or get the app. Each gets one email about it and sees
+// only that. Nothing is held back from them and nothing chases them.
+// Somebody still on a new person's list is passed over (loadAskable).
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withAuth } from '@/lib/with-auth'
 import { uuidLike } from '@/lib/validate'
 import { hasRoleAtAnyLocation } from '@/lib/role-at-location'
-import { isViewingAs } from '@/lib/my-setup'
-import { loadNotAsked } from '@/lib/staff-setup'
+import { ASK_STEPS, isViewingAs } from '@/lib/my-setup'
+import { loadAskable } from '@/lib/staff-setup'
+import { loadAgreements, loadCurrentPolicies } from '@/lib/policy-agreements'
 import { sendStaffWelcome } from '@/lib/staff-welcome'
 import { selectAllByKeys } from '@/lib/select-all'
 import { logAuditEvent } from '@/lib/audit'
@@ -17,41 +19,72 @@ import { logError } from '@/lib/log'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const Body = z.object({ profile_ids: z.array(uuidLike).min(1, 'Choose at least one person.').max(50, 'Ask up to 50 people at a time.') })
+const Body = z.object({
+  profile_ids: z.array(uuidLike).min(1, 'Choose at least one person.').max(50, 'Ask up to 50 people at a time.'),
+  step: z.enum(Object.keys(ASK_STEPS), { error: 'Choose what to ask for.' }),
+})
 const fail = (status, error) => NextResponse.json({ success: false, error }, { status })
+
+/** The people who have nothing to do for this step, so are never emailed about it. */
+async function alreadyDone(db, step, people) {
+  const ids = people.map((p) => p.profile_id)
+  if (step === 'app') {
+    const phones = await selectAllByKeys(ids, (keys, from, to) => db.from('device_tokens').select('id, user_id').in('user_id', keys).order('id').range(from, to))
+    return new Set(phones.map((d) => d.user_id))
+  }
+  if (step !== 'policies') return new Set()
+  const [policies, agreements] = await Promise.all([
+    loadCurrentPolicies(db, [...new Set(people.map((p) => p.organization_id).filter(Boolean))]), loadAgreements(db, ids),
+  ])
+  return new Set(people.filter((p) => (policies[p.organization_id] || []).every((v) => agreements.get(p.profile_id).has(v.version_id))).map((p) => p.profile_id))
+}
 
 export const POST = withAuth({ permission: null, location: false, schema: Body }, async ({ user, db, input, request }) => {
   if (isViewingAs(user)) return fail(403, 'You cannot do this while viewing as somebody.')
   if (!user.isMaster && !hasRoleAtAnyLocation(user, ['owner'])) return fail(403, 'Only an owner can do this.')
+  const { step } = input
   // Only the people this caller is shown: anybody else is passed over.
   const wanted = new Set(input.profile_ids)
-  const chosen = (await loadNotAsked({ db, user })).filter((p) => wanted.has(p.profile_id))
-  if (chosen.length === 0) return fail(409, 'They have already been asked. Reload to see where they stand.')
-  const people = new Map((await selectAllByKeys(chosen.map((p) => p.profile_id), (keys, from, to) => db.from('profiles')
-    .select('id, full_name, email').in('id', keys).order('id').range(from, to))).map((p) => [p.id, p]))
+  const chosen = (await loadAskable({ db, user })).filter((p) => wanted.has(p.profile_id))
+  if (chosen.length === 0) return fail(409, 'Nobody was asked. The list has changed, so reload and try again.')
+  const [people, done] = await Promise.all([
+    selectAllByKeys(chosen.map((p) => p.profile_id), (keys, from, to) => db.from('profiles')
+      .select('id, full_name, email').in('id', keys).order('id').range(from, to)).then((rows) => new Map(rows.map((r) => [r.id, r]))),
+    alreadyDone(db, step, chosen),
+  ])
 
   const askedAt = new Date().toISOString()
-  const { data: added, error } = await db.from('staff_setups').upsert(
-    chosen.map((p) => ({ profile_id: p.profile_id, location_id: p.location_id, started_at: askedAt, here_before: true })),
-    { onConflict: 'profile_id', ignoreDuplicates: true },
-  ).select('profile_id')
-  if (error) {
-    logError('staff-setup', 'people were not added to the Setup list', { err: error.message })
-    return fail(500, 'Nobody was asked. Try again.')
-  }
-  // Two presses at once: each person is emailed by the one that added them.
-  const mine = new Set((added || []).map((a) => a.profile_id))
-  let emailed = 0
-  for (const p of chosen.filter((c) => mine.has(c.profile_id))) {
+  let asked = 0, emailed = 0, already = 0, failed = 0
+  for (const p of chosen) {
+    const row = {
+      location_id: p.location_id, started_at: askedAt, here_before: true, asked_step: step,
+      // A photo that was turned down is not asked for again by asking for something else.
+      ...(p.setup?.photo_state === 'again' && { photo_state: null }),
+      [ASK_STEPS[step].mark]: done.has(p.profile_id) ? askedAt : null,
+    }
+    // Two presses at once: each person is emailed by the one that wrote the row.
+    const { data, error } = await (p.setup
+      ? db.from('staff_setups').update(row).eq('profile_id', p.profile_id).eq('started_at', p.setup.started_at)
+      : db.from('staff_setups').upsert({ profile_id: p.profile_id, ...row }, { onConflict: 'profile_id', ignoreDuplicates: true })
+    ).select('profile_id')
+    if (error) {
+      logError('staff-setup', 'somebody could not be asked', { profileId: p.profile_id, err: error.message })
+      failed++
+      continue
+    }
+    if (!data?.length) continue
+    if (done.has(p.profile_id)) { already++; continue }
+    asked++
     const person = people.get(p.profile_id)
-    const { sent } = await sendStaffWelcome({ db, person, link: { location_id: p.location_id }, start: null, askedAt, replyTo: user.email })
+    const { sent } = await sendStaffWelcome({ db, person, link: { location_id: p.location_id }, start: null, askedStep: step, replyTo: user.email })
     if (sent) emailed++
     await logAuditEvent({
       category: 'business', action: 'profile.setup_asked',
       actor: { id: user.id, full_name: user.full_name, email: user.email },
       target: { id: p.profile_id, label: person.full_name, resource: `profiles/${p.profile_id}` },
-      details: { sent }, locationId: p.location_id, request,
+      details: { step, sent }, locationId: p.location_id, request,
     })
   }
-  return NextResponse.json({ success: true, data: { asked: mine.size, emailed } })
+  if (failed === chosen.length) return fail(500, 'Nobody was asked. Try again.')
+  return NextResponse.json({ success: true, data: { asked, emailed, already, failed } })
 })

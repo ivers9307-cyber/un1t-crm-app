@@ -218,8 +218,8 @@ export default function More() {
   if (inMore.has('issues') || canMobile(profile, 'issue_triage', activeLocation)) {
     tiles.push({ key: 'reports', icon: 'document-text-outline', label: 'Reports', badge: outstandingIssues > 0 ? String(outstandingIssues) : null, onPress: () => router.push('/issues/hub') })
   }
-  // ONBOARD.8 — their own setup, which is also where they change their photo.
-  if (setup) tiles.push({ key: 'setup', icon: 'person-circle-outline', label: 'Your setup', badge: stepsLeft(setup) > 0 ? `${stepsLeft(setup)} left` : null, onPress: () => router.push(SETUP_HOME) })
+  // A new person's setup, which is also where they change their photo.
+  if (setup && !setup.hereBefore) tiles.push({ key: 'setup', icon: 'person-circle-outline', label: 'Your setup', badge: stepsLeft(setup) > 0 ? `${stepsLeft(setup)} left` : null, onPress: () => router.push(SETUP_HOME) })
   if (inMore.has('contracts')) tiles.push({ key: 'contracts', icon: 'document-text-outline', label: 'Contracts', onPress: () => router.push('/contracts') })
   if (inMore.has('policies'))  tiles.push({ key: 'policies', icon: 'book-outline', label: 'Policies', badge: outstandingPolicies > 0 ? String(outstandingPolicies) : null, onPress: () => router.push('/policies') })
   if (canMobile(profile, 'approvals', activeLocation)) tiles.push({ key: 'approvals', icon: 'checkmark-done-outline', label: 'Approvals', badge: outstandingApprovals > 0 ? String(outstandingApprovals) : null, onPress: () => router.push('/approvals') })

@@ -9,7 +9,7 @@ import { Button, ListRow, Text } from '../../../components/ui'
 import { useAuth } from '../../../lib/auth-context'
 import { useSetup } from '../../../lib/setup-context'
 import { useLocationRule } from '../../../lib/location-context'
-import { appSteps, nextStep, stepPath } from '../../../lib/setup'
+import { appSteps, nextStep, oneStepPath, stepPath } from '../../../lib/setup'
 import { canMobile } from '../../../lib/permissions'
 import { colors } from '../../../lib/colors'
 
@@ -33,7 +33,9 @@ export default function SetupHome() {
   }, [readPermission])
 
   if (loading) return <View className="flex-1 items-center justify-center bg-un1t-bg"><ActivityIndicator color={colors.accent} /></View>
-  if (!setup) return <Redirect href="/(tabs)" />
+  // Nothing to do, or one step they were asked for: there is no list.
+  const straightTo = oneStepPath(setup)
+  if (straightTo) return <Redirect href={straightTo} />
 
   const steps = appSteps(setup, pushOn ? permission : null, location)
   const next = nextStep(steps)

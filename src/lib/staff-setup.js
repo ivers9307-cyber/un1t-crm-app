@@ -14,6 +14,7 @@ import { getCompensationForProfiles } from '@/lib/profile-compensation'
 import { contractPlan, planLink } from '@/lib/contract-rules'
 import { loadContractRules, loadLiveContracts } from '@/lib/contract-queue'
 import { loadAgreements, loadCurrentPolicies } from '@/lib/policy-agreements'
+import { ASK_STEPS } from '@/lib/my-setup'
 import { logError } from '@/lib/log'
 
 /** A finished person stays on the list this long after they were added. */
@@ -35,6 +36,16 @@ const PHOTO = {
   waiting: ['you', 'Check it is a clear headshot'],
   ok: ['done', 'Accepted'],
   again: ['them', 'Asked for a clearer one'],
+}
+
+/** The one step a current member of staff was asked for (ONEASK.1): [state, words]. */
+function askedStep(setup, policies, hasPhone) {
+  if (setup.asked_step === 'photo') return PHOTO[setup.photo_state] || ['them', 'Not added yet']
+  if (setup.asked_step === 'policies') {
+    return setup.policies_agreed_at || !policies.left ? ['done', 'All agreed'] : ['them', `${policies.total - policies.left} of ${policies.total} agreed`]
+  }
+  if (setup.asked_step === 'app') return setup.app_at || hasPhone ? ['done', 'They have it'] : ['them', 'Not opened yet']
+  return setup.details_at ? ['done', 'Checked'] : ['them', 'Not checked yet']
 }
 
 // [state, words, { href, label }?]. The link is where the next move is made.
@@ -62,24 +73,28 @@ function contractStep(contracts, callerIsAdmin, plan, id) {
 export function setupRow({ person, link, studio, setup, facts, contracts, plan, policies, photoUrl, signedIn, hasPhone, callerIsAdmin, today }) {
   const steps = []
   const add = (key, label, [state, words, link = null]) => steps.push({ key, label, state, words, link })
-  // Somebody who has signed in has no more use for the welcome email.
-  // For somebody who already worked here (ONBOARD.8) it is the email that asks
-  // them, which they have used once they confirm their details.
   const before = setup.here_before === true
-  add('welcome', before ? 'Email' : 'Welcome email', (before ? setup.details_at : signedIn) ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
-  if (!before || !signedIn) add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
-  const paper = !!setup.paper_contract_org_ids?.includes(studio.organization_id) && contracts.length === 0
-  if (paper) add('contract', 'Contract', ['done', 'Signed on paper'])
-  else if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
-  if (before) add('details', 'Details', setup.details_at ? ['done', 'Checked'] : ['them', 'Not checked yet'])
-  if (policies.total) add('policies', 'Policies', policies.left ? ['them', `${policies.total - policies.left} of ${policies.total} agreed`] : ['done', 'All agreed'])
-  add('photo', 'Photo', PHOTO[setup.photo_state] || ['them', 'Not added yet'])
-  if (hasPhone !== undefined) add('app', 'Phone app', hasPhone === null ? ['unknown', 'Could not check'] : hasPhone ? ['done', 'Installed'] : ['them', 'Not yet'])
-  if (link.unifi_door_access) add('doors', 'Doors', ['done', 'On'])
-  // Doors that are off for somebody who already worked here are off on purpose.
-  else if (studio.unifi_configured && !before) {
-    const reasons = doorReasons({ person, role: link.role, organizationId: studio.organization_id, facts, today })
-    add('doors', 'Doors', reasons.length ? ['later', reasons.join(' ')] : ['you', 'Ready to turn on'])
+  if (before) {
+    const asked = askedStep(setup, policies, hasPhone)
+    // The email that asked them matters only while they have not done it.
+    if (asked[0] === 'them') {
+      add('welcome', 'Email', WELCOME[setup.welcome_status] || WELCOME.sending)
+      if (signedIn === false) add('signin', 'Signed in', ['them', 'Not yet'])
+    }
+    add(setup.asked_step, ASK_STEPS[setup.asked_step]?.label || 'Asked', asked)
+  } else {
+    // Somebody who has signed in has no more use for the welcome email.
+    add('welcome', 'Welcome email', signedIn ? ['done', 'Done with'] : WELCOME[setup.welcome_status] || WELCOME.sending)
+    add('signin', 'Signed in', signedIn === null ? ['unknown', 'Could not check'] : signedIn ? ['done', 'Yes'] : ['them', 'Not yet'])
+    if (plan.kind !== 'none') add('contract', 'Contract', contractStep(contracts, callerIsAdmin, plan, person.id))
+    if (policies.total) add('policies', 'Policies', policies.left ? ['them', `${policies.total - policies.left} of ${policies.total} agreed`] : ['done', 'All agreed'])
+    add('photo', 'Photo', PHOTO[setup.photo_state] || ['them', 'Not added yet'])
+    if (hasPhone !== undefined) add('app', 'Phone app', hasPhone === null ? ['unknown', 'Could not check'] : hasPhone ? ['done', 'Installed'] : ['them', 'Not yet'])
+    if (link.unifi_door_access) add('doors', 'Doors', ['done', 'On'])
+    else if (studio.unifi_configured) {
+      const reasons = doorReasons({ person, role: link.role, organizationId: studio.organization_id, facts, today })
+      add('doors', 'Doors', reasons.length ? ['later', reasons.join(' ')] : ['you', 'Ready to turn on'])
+    }
   }
   const state = STATES.find((s) => steps.some((x) => x.state === s))
   return {
@@ -89,8 +104,8 @@ export function setupRow({ person, link, studio, setup, facts, contracts, plan, 
     location_id: studio.id, location_name: studio.name, position: link.position || null, start: facts.start,
     state, steps, next: state === 'done' ? null : steps.find((s) => s.state === state),
     here_before: before,
-    // Their contract may have been signed before the CRM had any.
-    can_say_paper: before && callerIsAdmin && !paper && plan.kind !== 'none' && plan.kind !== 'no_agreement' && contracts.length === 0,
+    // What they were asked for, shown when it is done too (ONEASK.1).
+    asked: before ? steps.at(-1) : null,
     can_send: state !== 'done' && steps.some((s) => ['welcome', 'signin', 'contract', 'details', 'policies', 'photo', 'app'].includes(s.key) && ['failed', 'them'].includes(s.state)),
     can_fix_email: signedIn === false,
   }
@@ -130,23 +145,32 @@ async function loadTheirPeople(db, user, { self = false } = {}) {
   return { studios, links }
 }
 
+// A new person whose own list is behind them works here like anybody else.
+const finishedSetup = (s) => !!s.details_at && !!s.policies_agreed_at && s.photo_state === 'ok'
+
 /**
- * ONBOARD.8 — people who already work here and are not on the Setup list, one
- * row each, at their main studio. The caller too: they need a photo like
- * everybody else. Throws when it cannot be read.
- * @returns {Promise<{ profile_id: string, full_name: string, location_id: string, location_name: string, position: string|null }[]>}
+ * ONEASK.1 — who can be asked for one step, one row each, at their main studio:
+ * everybody already working here. The caller too. Not a new person still on
+ * their own list or with a contract to sign, and not somebody whose photo waits
+ * to be checked. `setup`: their row as it was read, or null. Throws when it
+ * cannot be read.
+ * @returns {Promise<{ profile_id: string, full_name: string, location_id: string, location_name: string, organization_id: string|null, setup: object|null }[]>}
  */
-export async function loadNotAsked({ db, user }) {
+export async function loadAskable({ db, user }) {
   const { studios, links } = await loadTheirPeople(db, user, { self: true })
   const ids = [...new Set(links.map((l) => l.profile_id))]
   if (ids.length === 0) return []
   const setups = await selectAllByKeys(ids, (keys, from, to) => db.from('staff_setups')
-    .select('profile_id').in('profile_id', keys).order('profile_id').range(from, to))
-  const on = new Set(setups.map((s) => s.profile_id))
-  return ids.filter((id) => !on.has(id)).map((id) => {
+    .select('profile_id, started_at, here_before, details_at, policies_agreed_at, photo_state').in('profile_id', keys).order('profile_id').range(from, to))
+  const on = new Map(setups.map((s) => [s.profile_id, s]))
+  const finished = setups.filter((s) => !s.here_before && finishedSetup(s)).map((s) => s.profile_id)
+  const signing = new Set((finished.length ? await loadLiveContracts(db, finished) : [])
+    .filter((c) => c.status !== 'signed').map((c) => c.profile_id))
+  const canAsk = (s) => !s || (s.here_before ? s.photo_state !== 'waiting' : finishedSetup(s) && !signing.has(s.profile_id))
+  return ids.filter((id) => canAsk(on.get(id))).map((id) => {
     const theirs = links.filter((l) => l.profile_id === id)
     const link = theirs.find((l) => l.is_default) || theirs[0]
-    return { profile_id: id, full_name: link.profiles.full_name, location_id: link.location_id, location_name: studios.get(link.location_id).name, position: link.position || null }
+    return { profile_id: id, full_name: link.profiles.full_name, location_id: link.location_id, location_name: studios.get(link.location_id).name, organization_id: studios.get(link.location_id).organization_id || null, setup: on.get(id) || null }
   }).sort((a, b) => String(a.full_name).localeCompare(String(b.full_name)))
 }
 
@@ -160,7 +184,7 @@ export async function loadStaffSetups({ db, user, nowMs = Date.now() }) {
   const everyone = [...new Set(links.map((l) => l.profile_id))]
   if (everyone.length === 0) return []
   const setups = await selectAllByKeys(everyone, (keys, from, to) => db.from('staff_setups')
-    .select('profile_id, location_id, started_at, here_before, paper_contract_org_ids, details_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
+    .select('profile_id, location_id, started_at, here_before, asked_step, app_at, details_at, policies_agreed_at, welcome_status, photo_state, photo_at').in('profile_id', keys).order('profile_id').range(from, to))
   if (setups.length === 0) return []
 
   const ids = setups.map((s) => s.profile_id)

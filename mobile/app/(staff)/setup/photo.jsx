@@ -8,6 +8,7 @@ import { useAuth } from '../../../lib/auth-context'
 import { useSetup } from '../../../lib/setup-context'
 import { sendMyPhoto } from '../../../lib/setup-api'
 import { SETUP_HOME } from '../../../lib/setup'
+import { useStepDone } from '../../../lib/use-step-done'
 import { colors } from '../../../lib/colors'
 
 const LEAD = {
@@ -19,8 +20,9 @@ const RULES = ['Just you, head and shoulders', 'Facing the camera, in good light
 
 export default function SetupPhoto() {
   const router = useRouter()
+  const done = useStepDone()
   const { refresh } = useAuth()
-  const { setup, reload } = useSetup()
+  const { setup } = useSetup()
   const [picked, setPicked] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -55,8 +57,7 @@ export default function SetupPhoto() {
     const res = await sendMyPhoto(picked)
     if (!res.success) { setError(res.error || 'The photo was not saved. Try again.'); setBusy(false); return }
     refresh().catch(() => {}) // their picture in the rest of the app
-    await reload()
-    router.dismissTo(SETUP_HOME)
+    await done('Your manager will check your photo.')
   }
 
   // A photo that was turned down is not one to carry on with.
@@ -81,7 +82,7 @@ export default function SetupPhoto() {
       {picked ? <Button size="lg" className="mb-2" label="Use this photo" loading={busy} onPress={save} /> : null}
       <Button size="lg" className="mb-2" variant={shown ? 'secondary' : 'primary'} label={shown ? 'Take another' : 'Take a photo'} disabled={busy} onPress={() => pick(true)} />
       <Button size="lg" variant="secondary" label="Choose from your photos" disabled={busy} onPress={() => pick(false)} />
-      {!shown ? <Button variant="ghost" className="mt-2" label="Do this later" onPress={() => router.dismissTo(SETUP_HOME)} /> : null}
+      {!shown ? <Button variant="ghost" className="mt-2" label="Do this later" onPress={() => router.dismissTo(setup.hereBefore ? '/(tabs)' : SETUP_HOME)} /> : null}
     </ScrollView>
   )
 }

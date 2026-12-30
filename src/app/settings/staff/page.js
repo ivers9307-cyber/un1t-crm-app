@@ -21,7 +21,7 @@ import StaffSearchableList from '@/components/settings/StaffSearchableList'
 import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
 import { archiveStudioIds, canArchiveStaffAt, listArchivedStaff } from '@/lib/staff-archive'
 import { loadStaffNeeds } from '@/lib/staff-start-leave'
-import { loadNotAsked, loadStaffSetups, setupsWaitingOnYou } from '@/lib/staff-setup'
+import { loadAskable, loadStaffSetups, setupsWaitingOnYou } from '@/lib/staff-setup'
 import StaffSetupList from '@/components/settings/StaffSetupList'
 import { logError } from '@/lib/log'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
@@ -85,16 +85,16 @@ export default async function StaffIndexPage(props) {
   }
 
   if (tab === 'setup') {
-    // ONBOARD.8 — people who were here before the list. Unread, the offer is left out.
-    const notAsked = await loadNotAsked({ db, user }).catch((err) => {
-      logError('settings-staff', 'who has not been asked could not be read', { err })
+    // ONEASK.1 — who can be asked for one step. Unread, the offer is left out.
+    const askable = await loadAskable({ db, user }).catch((err) => {
+      logError('settings-staff', 'who can be asked could not be read', { err })
       return []
     })
     return (
       <SettingsPage wide title="Team members" context="Who is still to finish something, and what you need to do." action={addStaff}>
         {tabs}
         {needsYou}
-        {setups === null ? <LoadProblem title="The setup list could not be loaded." /> : <StaffSetupList rows={setups} notAsked={notAsked} />}
+        {setups === null ? <LoadProblem title="The setup list could not be loaded." /> : <StaffSetupList rows={setups} askable={askable.map(({ profile_id, full_name, location_name }) => ({ profile_id, full_name, location_name }))} />}
       </SettingsPage>
     )
   }

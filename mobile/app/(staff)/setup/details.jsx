@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
-import { Redirect, useRouter } from 'expo-router'
+import { Redirect } from 'expo-router'
 import { Button, Field, Notice, Text, TextInput } from '../../../components/ui'
 import { useAuth } from '../../../lib/auth-context'
 import { useSetup } from '../../../lib/setup-context'
 import { saveMyDetails } from '../../../lib/setup-api'
 import { SETUP_HOME } from '../../../lib/setup'
+import { useStepDone } from '../../../lib/use-step-done'
 
 export default function SetupDetails() {
-  const router = useRouter()
+  const done = useStepDone()
   const { refresh } = useAuth()
-  const { setup, reload } = useSetup()
+  const { setup } = useSetup()
   const [typed, setTyped] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -22,8 +23,7 @@ export default function SetupDetails() {
     const res = await saveMyDetails(name)
     if (!res.success) { setError(res.error || 'That was not saved. Try again.'); setBusy(false); return }
     if (name !== setup.name) refresh().catch(() => {}) // the name on the rest of the app
-    await reload()
-    router.dismissTo(SETUP_HOME)
+    await done()
   }
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -53,7 +53,7 @@ export default function SetupDetails() {
         </View>
         <Text className="mt-3 text-[15px] text-un1t-subtle">Something wrong in this list? {setup.hereBefore ? 'Tell your manager.' : 'Tell your manager before you sign your contract.'}</Text>
         {error ? <Notice tone="rose" className="mt-4">{error}</Notice> : null}
-        <Button size="lg" className="mt-6" label="Save and continue" loading={busy} disabled={!name.trim()} onPress={save} />
+        <Button size="lg" className="mt-6" label={setup.hereBefore ? 'Save' : 'Save and continue'} loading={busy} disabled={!name.trim()} onPress={save} />
       </ScrollView>
     </KeyboardAvoidingView>
   )

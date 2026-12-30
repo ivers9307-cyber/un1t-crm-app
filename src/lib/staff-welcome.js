@@ -13,7 +13,7 @@ import { jobTitleOf } from './job-positions.js'
 import { formatRecordDay } from './record-time.js'
 import { dayStrIn, zoneOfLocation } from './location-time.js'
 import { needsContract } from './staff-start-leave.js'
-import { SETUP_PATH, finishByDay } from './my-setup.js'
+import { SETUP_PATH } from './my-setup.js'
 import { logError } from './log.js'
 
 export const WELCOME_TAG = 'staff-welcome'
@@ -62,30 +62,29 @@ export function welcomeEmail({ fullName, studioName, position, startsOn, contrac
   }
 }
 
-/**
- * ONBOARD.8 — what somebody who already works here gets instead. Pure.
- * `finishBy` is the day the CRM starts to remind them; null once it has.
- */
-export function askEmail({ fullName, studioName, finishBy, url }) {
-  const place = studioName || PLATFORM_NAME
-  const day = finishBy ? ` by ${formatRecordDay(finishBy, null, { weekday: 'long', day: 'numeric', month: 'long' })}` : ''
+// ONEASK.1 — one email about one step. [subject, what we ask, more, the button].
+const ASK = {
+  details: ['Please check your details', 'Please check the details we hold for you: your name, job and start date.', 'It takes about a minute.', 'Check your details'],
+  policies: ['Please read our policies', 'Please read our policies and agree to them.', 'You can stop and come back. What you have agreed to is saved.', 'Read the policies'],
+  photo: ['Please add your photo', 'Please add a photo of yourself, so the team can see who is on.', 'A clear headshot: just you, facing the camera, in good light, with nothing covering your face.', 'Add your photo'],
+  app: [`Please get the ${PLATFORM_NAME} app`, `Please get the ${PLATFORM_NAME} app on your phone. Your shifts and messages are in it.`, 'Sign in with this email address. We send you a code, so there is no password to make up.', 'Get the app'],
+}
+
+/** What somebody who already works here gets when an owner asks for one step. Pure. */
+export function askEmail({ fullName, studioName, step, url }) {
+  const [subject, ask, more, button] = ASK[step]
   const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;'
   return {
-    subject: `A few things to finish for ${place}`,
+    subject,
     htmlBody: `<!DOCTYPE html>
 <html lang="en">
 <body style="margin:0;padding:16px;background:#f4f4f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1c1c1a;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:28px 24px;">
-    <p style="margin:0 0 24px;font-size:15px;font-weight:700;">${escapeHtml(place)}</p>
+    <p style="margin:0 0 24px;font-size:15px;font-weight:700;">${escapeHtml(studioName || PLATFORM_NAME)}</p>
     <p style="${p}">Hi ${escapeHtml(firstNameOf(fullName) || 'there')},</p>
-    <p style="${p}">We are asking everybody on the team to do a few things${escapeHtml(day)}:</p>
-    <ol style="margin:0 0 16px;padding-left:22px;font-size:16px;line-height:1.6;">
-      <li style="margin:0 0 8px;">Check your details.</li>
-      <li style="margin:0 0 8px;">Read our policies and agree to them.</li>
-      <li style="margin:0 0 8px;">Add a clear headshot, so the team can see who is on.</li>
-    </ol>
-    <p style="${p}">You can do it on your phone, and stop and come back. Your shifts, pay and studio doors stay as they are.</p>
-    <p style="margin:0 0 24px;"><a href="${escapeHtml(url)}" style="display:inline-block;background:#0F7A5F;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:8px;font-size:16px;font-weight:600;">Get started</a></p>
+    <p style="${p}">${ask}</p>
+    <p style="${p}">${more}</p>
+    <p style="margin:0 0 24px;"><a href="${escapeHtml(url)}" style="display:inline-block;background:#0F7A5F;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:8px;font-size:16px;font-weight:600;">${button}</a></p>
     <p style="margin:0;font-size:14px;line-height:1.6;color:#5d5d58;">Questions? Reply to this email and it goes to the person who sent it.</p>
   </div>
 </body>
@@ -97,11 +96,11 @@ export function askEmail({ fullName, studioName, finishBy, url }) {
  * Send (or send again) the welcome email, and record it. Never throws: the
  * person is already set up, and the Setup list is where a failure is put right.
  * @param {{ db: object, person: { id: string, full_name: string, email: string, role?: string, employment_type?: string|null },
- *   link: { location_id: string, role: string, position?: string|null }|null, start: string|null, askedAt?: string|null, replyTo?: string|null, nowMs?: number }} a
- *   `askedAt`: set for somebody who already worked here: when they were asked. They get askEmail().
+ *   link: { location_id: string, role: string, position?: string|null }|null, start: string|null, askedStep?: string|null, replyTo?: string|null, nowMs?: number }} a
+ *   `askedStep`: set for somebody who already works here: the one thing asked. They get askEmail().
  * @returns {Promise<{ sent: boolean }>}
  */
-export async function sendStaffWelcome({ db, person, link, start, askedAt = null, replyTo, nowMs = Date.now() }) {
+export async function sendStaffWelcome({ db, person, link, start, askedStep = null, replyTo, nowMs = Date.now() }) {
   const locationId = link?.location_id || null
   const fail = (what, err) => logError('staff-welcome', what, { profileId: person.id, err: err?.message || err })
   try {
@@ -120,11 +119,10 @@ export async function sendStaffWelcome({ db, person, link, start, askedAt = null
       studio = data
     }
     const today = dayStrIn(nowMs, zoneOfLocation(studio))
-    const finishBy = askedAt ? finishByDay(askedAt, zoneOfLocation(studio)) : null
     const result = await sendEmail({
       to: person.email,
-      ...(askedAt ? askEmail({
-        fullName: person.full_name, studioName: studio?.name, finishBy: finishBy > today ? finishBy : null, url: `${getAppUrl()}${SETUP_PATH}`,
+      ...(askedStep ? askEmail({
+        fullName: person.full_name, studioName: studio?.name, step: askedStep, url: `${getAppUrl()}${SETUP_PATH}/${askedStep}`,
       }) : welcomeEmail({
         fullName: person.full_name,
         studioName: studio?.name,

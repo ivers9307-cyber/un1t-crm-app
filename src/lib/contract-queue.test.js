@@ -25,7 +25,7 @@ beforeEach(() => {
   db = createFakeDb({ tables: {
     locations, profiles: people,
     profile_locations: ['ready', 'gap', 'sent', 'here-before', 'con', 'left'].map((id) => l(id)).concat(l('foreign', 'z')),
-    staff_setups: ['ready', 'gap', 'sent', 'con', 'foreign', 'left'].map((profile_id) => ({ profile_id })),
+    staff_setups: ['ready', 'gap', 'sent', 'con', 'foreign', 'left'].map((profile_id) => ({ profile_id, here_before: false })),
     profile_compensation: [pay('ready'), pay('gap', { employment_start_date: null }), pay('sent'), pay('foreign')],
     contracts: [{ id: 'c1', profile_id: 'sent', organization_id: 'o1', status: 'issued', created_at: '2027-02-01' }, { id: 'c2', profile_id: 'ready', organization_id: 'o1', status: 'revoked', created_at: '2027-02-01' }],
     contract_templates: [t('t1', 'o1', 'salary'), t('old', 'o1', 'salary', { active: false }), t('hand', 'o1', null), t('t2', 'o2', 'salary')],
@@ -42,15 +42,9 @@ describe('loadContractsToCheck', () => {
   })
 })
 
-it('somebody whose contract is on paper is not on the list', async () => {
-  const before = await loadContractsToCheck({ db, organizationId: 'o1' })
-  const ready = db.tables.staff_setups.find((s) => s.profile_id === 'ready')
-  ready.paper_contract_org_ids = ['o2'] // signed with somebody else
-  expect(await loadContractsToCheck({ db, organizationId: 'o1' })).toEqual(before)
-  ready.paper_contract_org_ids = ['o1']
-  const now = await loadContractsToCheck({ db, organizationId: 'o1' })
-  expect(before.map((r) => r.profile_id)).toContain('ready')
-  expect(now.map((r) => r.profile_id)).toEqual(before.map((r) => r.profile_id).filter((id) => id !== 'ready'))
+it('somebody who already works here, asked for one step, is not on the list', async () => {
+  db.tables.staff_setups.find((s) => s.profile_id === 'ready').here_before = true
+  expect((await loadContractsToCheck({ db, organizationId: 'o1' })).map((r) => r.profile_id)).toEqual(['gap'])
 })
 
 describe('loadContractStart', () => {

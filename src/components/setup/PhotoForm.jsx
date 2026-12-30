@@ -9,7 +9,8 @@ import { send } from './send'
 import { shrinkPhoto } from './photo-shrink'
 import { QUIET, WIDE, WideLink } from './parts'
 
-export default function PhotoForm({ url, state, nextHref }) {
+/** `laterHref`: where "Do this later" leads, when that is not the next step. */
+export default function PhotoForm({ url, state, nextHref, laterHref = nextHref }) {
   const router = useRouter()
   const input = useRef(null)
   const [picked, setPicked] = useState(null) // { blob, src }
@@ -35,8 +36,8 @@ export default function PhotoForm({ url, state, nextHref }) {
     router.push(nextHref)
     router.refresh()
   }
-  // A photo that was turned down is not one to carry on with.
-  const standing = !!url && state !== 'again'
+  // One that was turned down, or from before they were asked, is not one to carry on with.
+  const standing = !!url && !!state && state !== 'again'
   const src = picked?.src || (standing ? url : null)
   return (
     <div>
@@ -55,7 +56,7 @@ export default function PhotoForm({ url, state, nextHref }) {
         <Button size="lg" variant={src ? 'secondary' : 'primary'} className={WIDE} loading={busy === 'reading'} disabled={!!busy} onClick={() => input.current?.click()}>
           {src ? 'Choose another photo' : 'Take or choose a photo'}
         </Button>
-        {!standing && !picked && <Link href={nextHref} className={QUIET}>Do this later</Link>}
+        {!standing && !picked && <Link href={laterHref} className={QUIET}>Do this later</Link>}
       </div>
     </div>
   )

@@ -34,7 +34,11 @@ export const POST = withAuth({ permission: null, location: false, schema: Body }
   if (!setupRes.data || !person?.active || isTombstone(person) || isServiceAccount(person) || !link) return fail(404, 'Not found')
 
   const saved = await checkedWrite('staff-photo', () => db.from('staff_setups')
-    .update({ photo_state: input.clear ? 'ok' : 'again', photo_checked_by: user.id })
+    .update({
+      photo_state: input.clear ? 'ok' : 'again', photo_checked_by: user.id,
+      // A clearer photo is then the one thing they are asked for (ONEASK.1).
+      ...(!input.clear && setupRes.data.here_before && { asked_step: 'photo' }),
+    })
     .eq('profile_id', id).eq('photo_at', input.photo_at).eq('photo_state', 'waiting').select('profile_id'),
   { message: 'photo check not saved', expectRows: 1, meta: { profileId: id } })
   if (saved.error) return fail(500, 'That was not saved. Try again.')

@@ -12,13 +12,13 @@ const STORES = [
 const NEEDS = [[Bell, 'Notifications', 'Rota changes and messages'], [MapPin, 'Location', 'Records when you arrive for a shift']]
 
 export default async function SetupAppPage() {
-  const { user, setup } = await loadSetupPage()
+  const { user, setup } = await loadSetupPage('app')
   const android = /android/i.test((await headers()).get('user-agent') || '')
   const [mine, other] = android ? [...STORES].reverse() : STORES
   const installed = setup.steps.find((s) => s.key === 'app').state === 'done'
   return (
     <>
-      <StepHead setup={setup} step="app" title={installed ? 'You have the app' : 'Now get the app'} lead={installed ? 'You are signed in to it on your phone.' : 'Your shifts and messages are there. It also asks you about two things a browser cannot do.'} />
+      <StepHead setup={setup} step="app" title={installed ? 'You have the app' : setup.hereBefore ? 'Get the app' : 'Now get the app'} lead={installed ? 'You are signed in to it on your phone.' : 'Your shifts and messages are there. It also asks you about two things a browser cannot do.'} />
       {installed ? <WideLink href="/setup">Back to your setup</WideLink> : (
         <>
           <ul className="divide-y divide-un1t-border rounded-xl border border-un1t-border px-4">

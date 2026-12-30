@@ -6,7 +6,7 @@ import { StepHead, WideLink } from '@/components/setup/parts'
 import { after, loadSetupPage } from '../load'
 
 export default async function SetupPoliciesPage() {
-  const { setup } = await loadSetupPage()
+  const { setup } = await loadSetupPage('policies')
   if (!setup.policies.length) redirect('/setup')
   const next = setup.policies.find((p) => !p.agreed_at)
   return (

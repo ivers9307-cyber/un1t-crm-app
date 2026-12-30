@@ -143,6 +143,16 @@ describe('reading it, for the app', () => {
     expect(data.steps[0]).toEqual({ key: 'details', label: 'Check your details', state: 'todo', words: 'w' })
     expect(data.policies[0]).toMatchObject({ version_id: V2, statement: 'I have read this notice.' })
   })
+  it('the app asking is what says they have it; the website asking is not', async () => {
+    h.db.tables.staff_setups = [{ profile_id: 'me', here_before: true, asked_step: 'app', app_at: null }]
+    const step = { key: 'app', label: 'Get the app', state: 'todo', words: 'w' }
+    h.setup = { ...FULL, hereBefore: true, locked: false, steps: [step], next: step }
+    expect((await read()).steps).toHaveLength(1)
+    expect(h.db.tables.staff_setups[0].app_at).toBeNull()
+    const fromApp = await readSetup(new Request('https://crm.example.test/x', { headers: { Authorization: 'Bearer x' } }))
+    expect((await fromApp.json()).data).toBeNull()
+    expect(h.db.tables.staff_setups[0].app_at).toBeTruthy()
+  })
   it('is nothing for anybody else, anybody viewed as, and never holds a master', async () => {
     h.setup = null
     expect(await read()).toBeNull()

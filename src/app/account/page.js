@@ -87,8 +87,9 @@ export default async function AccountPage() {
     .eq('id', user.id)
     .single()
 
-  // ONBOARD.8 — setup is also where they change their photo.
-  const { data: setup } = await db.from('staff_setups').select('profile_id').eq('profile_id', user.id).maybeSingle()
+  // A new person's setup is also where they change their photo. Somebody who was
+  // asked for one step has no list to open (ONEASK.1).
+  const { data: setup } = await db.from('staff_setups').select('profile_id').eq('profile_id', user.id).eq('here_before', false).maybeSingle()
 
   const more = [
     ...(setup ? [{ href: '/setup', title: 'Your setup', hint: 'Your details, policies and photo' }] : []),
