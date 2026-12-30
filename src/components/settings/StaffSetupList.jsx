@@ -114,7 +114,7 @@ function Person({ r, busy, onSend, onFix, onPhoto }) {
         </div>
       )}
       <details className="mt-1">
-        <summary className={`cursor-pointer ${LINK}`}>All steps<span className="sr-only"> for {r.full_name}</span></summary>
+        <summary className={`cursor-pointer ${LINK}`}>{r.here_before ? 'Details' : 'All steps'}<span className="sr-only"> for {r.full_name}</span></summary>
         <dl className="mt-1 grid gap-y-2 text-sm sm:max-w-[520px]">
           {r.steps.map((s) => (
             <div key={s.key} className="flex justify-between gap-4">

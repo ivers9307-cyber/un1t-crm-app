@@ -63,6 +63,7 @@ describe('StaffSetupList', () => {
   it('one step that is done still says which', () => {
     render(<StaffSetupList rows={[{ ...bounced, here_before: true, state: 'done', next: null, asked: { label: 'Add a photo', words: 'Accepted' }, can_send: false, can_fix_email: false }]} />)
     expect(screen.getByText('Add a photo: Accepted')).toBeTruthy()
+    expect(screen.queryByText(/All steps/)).toBeNull()
   })
   it('somebody finished has no buttons', () => {
     render(<StaffSetupList rows={[{ ...bounced, state: 'done', next: null, can_send: false, can_fix_email: false }]} />)
