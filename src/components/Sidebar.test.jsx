@@ -85,13 +85,15 @@ describe('Sidebar — HOME.3 badge retirement, as amended', () => {
   // HOME.3 retired all eight per-item pills; MAIL-BADGE.1 restored Messages
   // and NAV-BADGE.1 restored Approvals. Everything else stays retired — in
   // particular the old RED pill and its "N pending" label are gone for good.
-  it('badges only Messages and Approvals, even when every poller reports a count', () => {
+  // NOTIFCENTRE.1 added the person's own unread notifications.
+  it('badges only Messages, Approvals and Notifications, even when every poller reports a count', () => {
     usePolledCount.mockReturnValue(7)
     mockPathname.mockReturnValue('/dashboard')
     render(<Sidebar user={USER} />)
     const rows = screen.getAllByTestId('nav-badge').map(b => b.closest('a')?.textContent)
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(3)
     expect(rows.join(' ')).toContain('Approvals')
+    expect(rows.join(' ')).toContain('Notifications')
     expect(rows.join(' ')).toContain('Messages')
     expect(screen.queryAllByLabelText(/pending$/)).toHaveLength(0)
     expect(document.querySelector('.bg-red-500')).toBeNull()
@@ -197,7 +199,7 @@ describe('Sidebar — one flat list', () => {
     const nav = screen.getByRole('navigation', { name: 'Main menu' })
     expect(nav.querySelectorAll('p')).toHaveLength(0)
     expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
-      'Account home', 'Dashboard', 'Approvals', 'Briefs', 'Messages', 'Sales', 'Members',
+      'Account home', 'Dashboard', 'Approvals', 'Notifications', 'Briefs', 'Messages', 'Sales', 'Members',
       'Money', 'Marketing', 'Team', 'Operations', 'Car Processing', 'Settings',
     ])
   })

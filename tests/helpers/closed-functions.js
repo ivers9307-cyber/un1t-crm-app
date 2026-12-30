@@ -29,6 +29,8 @@ import { sqlCode, ident, splitTop } from './sql-code.js'
  * and does not tell overloads apart).
  */
 export const CLOSED_FUNCTIONS = [
+  { fn: 'public.create_staff_message', args: '(uuid, uuid, text, text, uuid[], text, text, uuid, timestamptz, timestamptz, integer)', closedBy: 945,
+    why: 'NOTIFCENTRE.1: writes a manager\'s message to staff on the service role after the route has judged the sender (src/lib/staff-notifications/messages.js), never called by a client' },
   { fn: 'public.lock_incentive_period', args: '(text, text, jsonb, uuid, timestamptz)', closedBy: 918,
     why: 'INCPLAN.3: locks an incentive plan month or quarter on the service role from the masters-only route (src/lib/incentive-plans), never called by a client' },
   { fn: 'public.reopen_incentive_period', args: '(text, text, uuid[], text, uuid)', closedBy: 918,
