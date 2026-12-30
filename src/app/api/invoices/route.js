@@ -21,7 +21,7 @@ import {
   periodForMonth, buildPdfPath, isContractorPdfPath,
   RECEIPT_MIME_TYPES, sniffReceiptMime, loadQueueRowsForInvoices,
 } from '@/lib/contractor-invoices'
-import { contractorInvoiceLifecycle } from '@shared/contractor-invoice-review'
+import { contractorView, reviewerLifecycle } from '@/lib/contractor-invoice-outcome'
 import { logError } from '@/lib/log'
 
 // JSON submit mode (INVOICE-UPLOAD.1): the PDF is already in storage via
@@ -165,7 +165,7 @@ export async function POST(request) {
 
   // Pre-check: existing active row blocks resubmit. "Active" is EXACTLY the
   // unique index's predicate — contractor_invoices_one_active_per_period
-  // (mig 101, redefined by mig 102) is WHERE status NOT IN ('declined',
+  // (mig 101, redefined by migs 102 and 942: per studio) is WHERE status NOT IN ('declined',
   // 'revoked'): a declined OR revoked row makes way for a fresh submission.
   // INVOICEHOURS.1 — this excluded only 'declined', so a revoked row answered
   // a false 409. The pre-check is only the friendlier early answer: the
@@ -178,6 +178,7 @@ export async function POST(request) {
     .from('contractor_invoices')
     .select('id, status')
     .eq('contractor_id', user.id)
+    .eq('location_id', locationId)
     .eq('period_start', period.period_start)
     .not('status', 'in', '(declined,revoked)')
     .maybeSingle()
@@ -312,7 +313,7 @@ export async function GET(request) {
     .select(`
       id, status, location_id, period_start, period_end, invoice_amount, invoice_number,
       submitted_at, reviewed_at, approved_at, decline_reason,
-      xero_synced_at,
+      xero_synced_at, already_paid_at,
       contractor:contractor_id ( id, full_name, email, hourly_rate ),
       location:location_id ( id, name ),
       reviewer:reviewed_by ( id, full_name )
@@ -334,6 +335,7 @@ export async function GET(request) {
   // rows. An owner at the active studio asking for a location they do not own
   // keeps the old 403; everyone else keeps the "own rows" branch.
   const isMaster = user.role === 'master'
+  let ownOnly = false
   const explicit = new URL(request.url).searchParams.get('location_id')
   const activeId = user.activeLocation?.id || null
   const target = explicit || activeId
@@ -345,16 +347,19 @@ export async function GET(request) {
   } else {
     // Everyone else — only their own.
     query = query.eq('contractor_id', user.id)
+    ownOnly = true
   }
 
   const { data, error } = await query
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 400 })
+  // CONTRINV.1 — a contractor sees Waiting, Approved or Rejected, no more.
+  if (ownOnly) return NextResponse.json({ success: true, data: (data || []).map(contractorView) })
   // INVOICEREVIEW.2 — honest per-row lifecycle label (queued / sent to
   // Xero / paid) from the invoices_queue row each approval enqueued.
   const queueFor = await loadQueueRowsForInvoices(db, data)
   const rows = (data || []).map((inv) => ({
     ...inv,
-    lifecycle: contractorInvoiceLifecycle(inv, queueFor(inv.id)),
+    lifecycle: reviewerLifecycle(inv, queueFor(inv.id)),
   }))
   return NextResponse.json({ success: true, data: rows })
 }

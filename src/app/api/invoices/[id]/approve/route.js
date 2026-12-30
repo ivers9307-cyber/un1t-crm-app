@@ -18,9 +18,8 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermissionForLocation } from '@/lib/permissions'
 import { APPROVAL_CATEGORY_PERMISSION } from '@shared/permissions'
-import { computeScheduledForPeriod, periodLabel } from '@/lib/contractor-invoices'
-import { sendInvoiceApprovedEmail } from '@/lib/contractor-invoice-email'
-import { notifyUsersOnce } from '@/lib/push-dedup'
+import { computeScheduledForPeriod } from '@/lib/contractor-invoices'
+import { tellContractor } from '@/lib/contractor-invoice-outcome'
 import { enqueueFromContractorInvoice } from '@/lib/invoices-queue/enqueue'
 import { logWarn, logError } from '@/lib/log'
 
@@ -159,32 +158,8 @@ export async function POST(_request, props) {
     }
   }
 
-  // Email contractor (best-effort).
-  try {
-    await sendInvoiceApprovedEmail(approved.id)
-  } catch (e) {
-    warnings.push(`Approval email failed: ${e?.message || String(e)}. The contractor will see the status next time they open Invoices.`)
-  }
-
-  // NOTIF.9 — migrated to notifyUsers so contractors without the
-  // mobile app get an email fallback (category invoice_approved
-  // opts in via fallbackEmail: true in notifications-registry).
-  // Honours notify_invoice_approved + the master push_notifications
-  // switch the same way sendPush did.
-  try {
-    await notifyUsersOnce(db, `invoice_approved:${approved.id}:${approved.reviewed_at || ''}`, [approved.contractor_id], {
-      title: 'Invoice approved',
-      body: `€${Number(approved.invoice_amount).toFixed(2)} for ${periodLabel(approved.period_start)} has been approved and queued for payment processing.`,
-      category: 'invoice_approved',
-      emailSubject: `Your invoice has been approved — €${Number(approved.invoice_amount).toFixed(2)}`,
-      data: {
-        type: 'invoice_approved',
-        invoice_id: approved.id,
-      },
-    })
-  } catch (e) {
-    logWarn('invoice-approve', `notify failed for ${approved.id}`, { err: e })
-  }
+  const { emailed } = await tellContractor(db, approved, 'approved')
+  if (!emailed) warnings.push('The approval email could not be sent. The contractor sees it when they open Invoices.')
 
   return NextResponse.json({
     success: true,

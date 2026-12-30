@@ -13,7 +13,7 @@ vi.mock('@/lib/contractor-invoices', async (importOriginal) => ({
   computeScheduledForPeriod: vi.fn(),
 }))
 vi.mock('@/lib/contractor-invoice-email', () => ({ sendInvoiceApprovedEmail: vi.fn(async () => {}) }))
-vi.mock('@/lib/push-dedup', () => ({ notifyUsersOnce: vi.fn(async () => {}) }))
+vi.mock('@/lib/push-dedup', () => ({ notifyUsersOnce: vi.fn(async () => {}), sendPushOnce: vi.fn(async () => {}) }))
 vi.mock('@/lib/invoices-queue/enqueue', () => ({ enqueueFromContractorInvoice: vi.fn(async () => ({ ok: true })) }))
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn(), logInfo: vi.fn() }))
 

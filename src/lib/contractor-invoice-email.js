@@ -109,7 +109,7 @@ export async function sendInvoiceApprovedEmail(invoiceId) {
   }
 
   const period = periodLabel(inv.period_start)
-  const subject = `Invoice approved — ${period}`
+  const subject = `Invoice approved: ${period}`
   const htmlBody = `
     <div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:600px">
       ${brandHeader(inv.branding)}
@@ -120,7 +120,7 @@ export async function sendInvoiceApprovedEmail(invoiceId) {
       <p>Hi ${escapeHtml(inv.contractor.full_name || 'there')},</p>
       <p>Your invoice for <strong>${period}</strong> has been approved${
         inv.reviewer?.full_name ? ` by ${escapeHtml(inv.reviewer.full_name)}` : ''
-      } and queued for payment processing. Our accountant reviews it next, and it is paid from there.</p>
+      }.</p>
       <table style="border-collapse:collapse;margin:16px 0">
         <tr><td style="padding:4px 12px 4px 0;color:#666">Period</td><td style="padding:4px 0">${period}</td></tr>
         <tr><td style="padding:4px 12px 4px 0;color:#666">Amount</td><td style="padding:4px 0">€${Number(inv.invoice_amount).toFixed(2)}</td></tr>
@@ -134,7 +134,7 @@ export async function sendInvoiceApprovedEmail(invoiceId) {
   `.trim()
   const textBody =
     `Hi ${inv.contractor.full_name || 'there'},\n\n` +
-    `Your invoice for ${period} has been approved and queued for payment processing. Our accountant reviews it next, and it is paid from there.\n\n` +
+    `Your invoice for ${period} has been approved.\n\n` +
     `Amount: €${Number(inv.invoice_amount).toFixed(2)}\n` +
     `Approved at: ${formatFullDateTimeInTZ(inv.approved_at, inv.zone)}\n\n` +
     `Review your submission history: ${getAppUrl()}/schedule/invoices\n`
@@ -156,16 +156,16 @@ export async function sendInvoiceDeclinedEmail(invoiceId) {
   }
 
   const period = periodLabel(inv.period_start)
-  const subject = `Invoice needs adjustment — ${period}`
+  const subject = `Invoice rejected: ${period}`
   const htmlBody = `
     <div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:600px">
       ${brandHeader(inv.branding)}
       <div style="background:#F59E0B;color:white;padding:16px;border-radius:8px;text-align:center;margin-bottom:24px">
-        <div style="font-weight:bold;font-size:18px">Invoice needs adjustment</div>
+        <div style="font-weight:bold;font-size:18px">Invoice rejected</div>
       </div>
       <p>Hi ${escapeHtml(inv.contractor.full_name || 'there')},</p>
-      <p>Your invoice for <strong>${period}</strong> needs an adjustment before it can be approved${
-        inv.reviewer?.full_name ? `. Reviewed by ${escapeHtml(inv.reviewer.full_name)}.` : '.'
+      <p>Your invoice for <strong>${period}</strong> was rejected${
+        inv.reviewer?.full_name ? ` by ${escapeHtml(inv.reviewer.full_name)}.` : '.'
       }</p>
       ${inv.decline_reason ? `
         <div style="background:#FEF3C7;border-left:3px solid #F59E0B;padding:12px;margin:16px 0;color:#78350F">
@@ -181,7 +181,7 @@ export async function sendInvoiceDeclinedEmail(invoiceId) {
   `.trim()
   const textBody =
     `Hi ${inv.contractor.full_name || 'there'},\n\n` +
-    `Your invoice for ${period} needs an adjustment before it can be approved.\n\n` +
+    `Your invoice for ${period} was rejected.\n\n` +
     (inv.decline_reason ? `Reason: ${inv.decline_reason}\n\n` : '') +
     `Resubmit a corrected invoice: ${getAppUrl()}/schedule/invoices\n`
 

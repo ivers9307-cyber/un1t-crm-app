@@ -237,13 +237,13 @@ export const NOTIFICATION_REGISTRY = Object.freeze([
   },
   {
     category: 'invoice_declined',
-    label: 'Invoice declined',
-    description: 'Contractor invoice needs adjustment before approval.',
+    label: 'Invoice rejected',
+    description: 'Contractor invoice was rejected, by the approver or by accounts, with the reason.',
     trigger: { kind: 'event', source: 'PUT /api/contractor-invoices/[id] (status=declined)' },
     recipients: { kind: 'specific_user', detail: 'Invoice submitter (contractor)' },
     configurable: { leadTimes: false, roles: false },
     fallbackEmail: true,
-    emailSubject: 'Your invoice needs adjustment',
+    emailSubject: 'Your invoice was rejected',
   },
   // FTE-EXPENSES.1 — three categories for the monthly expense
   // reimbursement flow. Same shape as invoice_approved/_declined

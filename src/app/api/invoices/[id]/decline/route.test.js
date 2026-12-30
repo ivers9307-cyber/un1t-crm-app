@@ -10,12 +10,12 @@ vi.mock('@/lib/auth', async (importOriginal) => ({ ...(await importOriginal()), 
 vi.mock('@/lib/supabase', async (importOriginal) => ({ ...(await importOriginal()), createServerClient: vi.fn() }))
 vi.mock('@/lib/log', async (importOriginal) => ({ ...(await importOriginal()), logError: vi.fn(), logWarn: vi.fn() }))
 vi.mock('@/lib/contractor-invoice-email', async (importOriginal) => ({ ...(await importOriginal()), sendInvoiceDeclinedEmail: vi.fn(async () => ({})) }))
-vi.mock('@/lib/push-dedup', async (importOriginal) => ({ ...(await importOriginal()), notifyUsersOnce: vi.fn(async () => ({})) }))
+vi.mock('@/lib/push-dedup', async (importOriginal) => ({ ...(await importOriginal()), notifyUsersOnce: vi.fn(async () => ({})), sendPushOnce: vi.fn(async () => ({})) }))
 
 const { getCurrentUser } = await import('@/lib/auth')
 const { createServerClient } = await import('@/lib/supabase')
 const { sendInvoiceDeclinedEmail } = await import('@/lib/contractor-invoice-email')
-const { notifyUsersOnce } = await import('@/lib/push-dedup')
+const { sendPushOnce } = await import('@/lib/push-dedup')
 const { POST } = await import('./route.js')
 
 const KEY = 'approvals_contractor_invoices'
@@ -71,7 +71,7 @@ describe('POST /api/invoices/[id]/decline', () => {
     expect(res.status).toBe(200)
     expect(db.tables.contractor_invoices[0]).toMatchObject({ status: 'declined', decline_reason: 'Hours do not match the roster', reviewed_by: 'user-1' })
     expect(sendInvoiceDeclinedEmail).toHaveBeenCalledWith(INV_B)
-    expect(notifyUsersOnce).toHaveBeenCalledTimes(1)
+    expect(sendPushOnce).toHaveBeenCalledTimes(1)
   })
 
   it('a failed email is a fixed warning, without the provider text', async () => {
@@ -79,7 +79,7 @@ describe('POST /api/invoices/[id]/decline', () => {
     sendInvoiceDeclinedEmail.mockRejectedValueOnce(new Error('postmark said no to someone@example.com'))
     const body = await (await decline(INV_B)).json()
     expect(body.success).toBe(true)
-    expect(body.warnings).toEqual(['Decline email failed. Contractor will see the status next time they open Invoices.'])
+    expect(body.warnings).toEqual(['The email could not be sent. The contractor sees the reason when they open Invoices.'])
   })
 
   it('a failed write is a 400 without the database text', async () => {

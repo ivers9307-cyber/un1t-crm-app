@@ -20,6 +20,7 @@ import { formatAmount } from './format-amount'
 // outcome shown when the success answer carried warnings, so the sentence never
 // asserts what a warning denies. Default is the bare word.
 function outcomeText(cfg, kind, warned) {
+  if (kind === 'other') return cfg.other.doneText
   if (kind === 'approve') return warned ? (cfg.approvedTextWithWarnings || 'Approved.') : cfg.approvedText
   return warned ? (cfg.declinedTextWithWarnings || 'Declined.') : cfg.declinedText
 }
@@ -37,7 +38,7 @@ export default function TeamDecideCard({
   approveDisabledReason, afterApprove, onApproveFailure,
 }) {
   const cfg = TEAM_ACTIONS[providerKey]
-  const [mode, setMode] = useState('idle') // 'idle' | 'confirm' | 'decline'
+  const [mode, setMode] = useState('idle') // 'idle' | 'confirm' | 'decline' | 'other'
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -96,6 +97,9 @@ export default function TeamDecideCard({
     return settle(kind, () => (kind === 'approve' ? cfg.approve(item) : cfg.decline(item, reason.trim() || null)))
   }
 
+  // `other` is an action's third answer, always behind its own confirm.
+  const pressOther = () => settle('other', () => cfg.other.run(item))
+
   function pressApprove() {
     if (blocked) return
     if (cfg.approveConfirm) { setError(null); setMode('confirm'); return }
@@ -117,6 +121,16 @@ export default function TeamDecideCard({
         <div className={PANEL_BUTTONS}>
           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setMode('idle')}>Back</Button>
           <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={() => run('approve')}>Confirm</Button>
+        </div>
+      </div>
+    )
+  } else if (mode === 'other') {
+    actions = (
+      <div className={CARD_PANEL}>
+        <p className="text-sm text-un1t-text">{cfg.other.confirm}</p>
+        <div className={PANEL_BUTTONS}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setMode('idle'); setError(null) }}>Back</Button>
+          <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy} onClick={pressOther}>Confirm</Button>
         </div>
       </div>
     )
@@ -148,6 +162,9 @@ export default function TeamDecideCard({
   } else {
     actions = (
       <>
+        {cfg.other && (
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setError(null); setMode('other') }}>{cfg.other.label}</Button>
+        )}
         <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setError(null); setMode('decline') }}>{cfg.declineLabel}</Button>
         <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || blocked} onClick={pressApprove}>{cfg.approveLabel}</Button>
         {blocked && <span className="w-full text-sm text-un1t-subtle md:text-right">{approveDisabledReason}</span>}

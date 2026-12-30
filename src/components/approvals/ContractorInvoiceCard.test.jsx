@@ -2,13 +2,13 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 
-const mocks = vi.hoisted(() => ({ load: vi.fn(), approve: vi.fn(), decline: vi.fn() }))
+const mocks = vi.hoisted(() => ({ load: vi.fn(), approve: vi.fn(), decline: vi.fn(), paid: vi.fn() }))
 vi.mock('@/lib/approvals/team-actions', async () => {
   const real = await vi.importActual('@/lib/approvals/team-actions')
   return {
     ...real,
     loadInvoiceRosterCheck: mocks.load,
-    TEAM_ACTIONS: { ...real.TEAM_ACTIONS, contractor_invoices: { ...real.TEAM_ACTIONS.contractor_invoices, approve: mocks.approve, decline: mocks.decline } },
+    TEAM_ACTIONS: { ...real.TEAM_ACTIONS, contractor_invoices: { ...real.TEAM_ACTIONS.contractor_invoices, approve: mocks.approve, decline: mocks.decline, other: { ...real.TEAM_ACTIONS.contractor_invoices.other, run: mocks.paid } } },
   }
 })
 
@@ -103,5 +103,17 @@ describe('ContractorInvoiceCard', () => {
     expect(confirm.disabled).toBe(false)
     fireEvent.click(confirm)
     await waitFor(() => expect(mocks.decline).toHaveBeenCalledWith(item, 'Wrong month'))
+  })
+
+  it('Already paid asks first, then says no bill was sent', async () => {
+    mocks.load.mockResolvedValue(check({ rate_note: 'Works out at €25.00 an hour.' }))
+    mocks.paid.mockResolvedValue({ ok: true, status: 200 })
+    renderCard()
+    expect(await screen.findByText('Works out at €25.00 an hour.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Already paid' }))
+    expect(mocks.paid).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('Marked as already paid. No bill was sent to Xero.')).toBeTruthy()
+    expect(mocks.approve).not.toHaveBeenCalled()
   })
 })
