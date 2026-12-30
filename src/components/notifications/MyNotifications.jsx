@@ -2,7 +2,7 @@
 // NOTIFCENTRE.1 — the "For me" tab. A row is read once it is pressed, here or on
 // the phone; pressing one with a page behind it opens that page.
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import clsx from 'clsx'
 import { Bell } from 'lucide-react'
 import { Button, EmptyState, PageHeader, Tag } from '@/components/ui'
@@ -20,8 +20,15 @@ async function postRead(which) {
   return res?.success === true
 }
 
+// A link when there is a page to open, otherwise a button that only marks it read.
+function Row({ item, onPress, children }) {
+  const look = 'w-full !items-start !gap-3 !px-1 !py-3 text-left hover:bg-un1t-surface'
+  return item.href
+    ? <Link href={item.href} onClick={onPress} className={`flex rounded-lg ${look}`}>{children}</Link>
+    : <Button variant="ghost" onClick={onPress} className={`!h-auto !justify-start ${look}`}>{children}</Button>
+}
+
 export default function MyNotifications({ first, canSeeSent, canWrite, nowMs }) {
-  const router = useRouter()
   const viewerZone = useViewerZone()
   const [items, setItems] = useState(first.items)
   const [next, setNext] = useState(first.next)
@@ -29,13 +36,11 @@ export default function MyNotifications({ first, canSeeSent, canWrite, nowMs }) 
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
 
-  function open(item) {
-    if (!item.read) {
-      postRead({ id: item.id })
-      setItems((list) => list.map((i) => (i.id === item.id ? { ...i, read: true } : i)))
-      setUnread((n) => Math.max(0, n - 1))
-    }
-    if (item.href) router.push(item.href)
+  function pressed(item) {
+    if (item.read) return
+    postRead({ id: item.id })
+    setItems((list) => list.map((i) => (i.id === item.id ? { ...i, read: true } : i)))
+    setUnread((n) => Math.max(0, n - 1))
   }
 
   async function readAll() {
@@ -85,7 +90,7 @@ export default function MyNotifications({ first, canSeeSent, canWrite, nowMs }) 
           <ul>
             {group.items.map((item) => (
               <li key={item.id} className="border-b border-un1t-border last:border-b-0">
-                <button type="button" onClick={() => open(item)} className="flex w-full items-start gap-3 rounded-lg px-1 py-3 text-left hover:bg-un1t-surface">
+                <Row item={item} onPress={() => pressed(item)}>
                   <span className={clsx('mt-[7px] h-2.5 w-2.5 shrink-0 rounded-full', !item.read && 'bg-un1t-accent')} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     {!item.read && <span className="sr-only">Unread. </span>}
@@ -94,7 +99,7 @@ export default function MyNotifications({ first, canSeeSent, canWrite, nowMs }) 
                     {item.from && <Tag tone="mint" className="mt-1.5">From {item.from.name}, {item.from.role === 'master' ? 'owner' : item.from.role}</Tag>}
                   </span>
                   <span className="shrink-0 pt-0.5 text-sm tabular-nums text-un1t-subtle">{formatRecordTime(item.created_at, item.zone, TIME, 'en-IE', viewerZone)}</span>
-                </button>
+                </Row>
               </li>
             ))}
           </ul>

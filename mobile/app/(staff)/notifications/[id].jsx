@@ -41,7 +41,7 @@ export default function SentMessageScreen() {
               <ListRow
                 key={g.key}
                 title={g.label}
-                detail={g.names.join(', ')}
+                detail={['sent', 'waiting'].includes(g.key) ? undefined : g.names.join(', ')}
                 right={<Text className="text-row font-semibold text-un1t-text">{g.names.length}</Text>}
               />
             ))}
