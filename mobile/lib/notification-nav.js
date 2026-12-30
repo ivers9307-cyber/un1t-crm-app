@@ -224,6 +224,12 @@ export function routeForNotification(data) {
     case 'shelly_alert': // owner/manager: key rejected, offline, power fault
       return '/shelly'
 
+    // ── A message from a manager (NOTIFCENTRE.1) ─────────────────────
+    case 'team_message': // the whole message is in the list
+      return '/notifications'
+    case 'hyrox_class': // only in the list: that push itself carries no type
+      return '/hyrox'
+
     // ── Admin ───────────────────────────────────────────────────────
     case 'admin_test_push': // delivery test from /admin — no destination
       return null

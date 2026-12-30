@@ -1,5 +1,5 @@
 // More tab: every surface that is not in the bottom bar, as rows in three
-// groups, with Approvals and Briefs above them (APPLOOK.2; it was a grid of
+// groups, with Approvals, Notifications and Briefs above them (APPLOOK.2; it was a grid of
 // tiles). The person and the studio sit in the dark green top; Face ID, the
 // bar, widgets and signing out are on App settings (settings/app.jsx).
 //
@@ -26,6 +26,8 @@ import { groupMoreItems } from '../../../lib/more-groups'
 import { getPendingApprovals } from '../../../lib/approvals-api'
 import { approvalsBadgeCount } from '../../../lib/approvals'
 import { listInboxIssues } from '../../../lib/issues-api'
+import { unreadLabel } from '../../../lib/notifications-api'
+import { useUnreadNotifications } from '../../../lib/use-unread-notifications'
 import { listInvoices } from '../../../lib/invoices-api'
 import { listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel } from '../../../lib/incentive-plans-api'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
@@ -93,6 +95,8 @@ export default function More() {
     })
     return () => { alive = false }
   }, [profile, activeLocation]))
+
+  const unread = useUnreadNotifications()
 
   // REPORTS-HUB.1 — open-issue count for the Reports tile badge. Gated on
   // issue_triage so only handlers fetch (a staff member's Reports tile
@@ -181,6 +185,8 @@ export default function More() {
   // (contacts isn't a bar-eligible layout feature yet); defaults on for
   // every role, like the web contacts list.
   if (canMobile(profile, 'contacts', activeLocation)) tiles.push({ key: 'contacts', icon: 'people-circle-outline', label: 'Contacts', onPress: () => router.push('/contacts') })
+  // NOTIFCENTRE.1 — the person's own notifications. Everybody has a list.
+  tiles.push({ key: 'notifications', icon: 'notifications-outline', label: 'Notifications', badge: unreadLabel(unread), onPress: () => router.push('/notifications') })
   // MCPAGENT.4 — the stored briefs (read). The same gate as the Briefs
   // screen: Contacts, the web key the /api/briefs routes enforce.
   if (canDashboard(profile, 'contacts', activeLocation)) tiles.push({ key: 'briefs', icon: 'newspaper-outline', label: 'Briefs', onPress: () => router.push('/briefs') })

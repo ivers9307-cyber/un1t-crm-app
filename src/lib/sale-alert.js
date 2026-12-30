@@ -42,7 +42,9 @@ export function buildSaleAlertPayload({ itemName, amountCents, buyerFirstName, l
   const body = [oneLine(buyerFirstName), oneLine(locationName)].filter(Boolean).join(' · ')
   const data = { type: 'sale_new' }
   if (contactId) data.contact_id = contactId
-  return { title, body, category: 'sale', data, sound: SALE_ALERT_SOUND }
+  // The list keeps what was sold and where, never who bought it.
+  const list = { title: 'New sale', body: [item, oneLine(locationName)].filter(Boolean).join(' at ') }
+  return { title, body, category: 'sale', data, sound: SALE_ALERT_SOUND, list }
 }
 
 export async function notifyNewSale(db, { source, saleId, locationId, itemName, amountCents, buyerFirstName, locationName, contactId }) {

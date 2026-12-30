@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 // The arm has its own tests; here only that it runs and stamps its own row.
 vi.mock('@/lib/staff-arrivals-purge', () => ({ purgeStaffArrivals: vi.fn(async () => ({ ok: false, outcome: {} })) }))
+vi.mock('@/lib/staff-notifications/purge', () => ({ purgeStaffNotifications: vi.fn(async () => ({ ok: false, outcome: {} })) }))
 vi.mock('@/lib/cron-heartbeat', () => ({ stampHeartbeat: vi.fn(async () => {}) }))
 
 import { GET, PURGE_PAGE_SIZE, retentionCutoff } from './route'

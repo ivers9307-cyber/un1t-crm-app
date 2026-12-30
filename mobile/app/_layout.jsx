@@ -40,6 +40,7 @@ import { IdentityProvider, useIdentity } from '../lib/identity-context'
 // TaskManager.defineTask, so the background geofence task is registered
 // on every launch (including headless OS relaunches for region events).
 import { syncGeofences } from '../lib/geofence'
+import { markRead } from '../lib/notifications-api'
 import { resolveNotificationTap, presentationForNotification } from '../lib/notification-side'
 import { writeLastSide } from '../lib/last-side'
 import { ForegroundOtaUpdater } from '../lib/foreground-ota'
@@ -121,6 +122,8 @@ function NotificationRouter() {
     async function handle(response) {
       const data = response?.notification?.request?.content?.data
       if (!data) return
+      // NOTIFCENTRE.1 — tapping the push reads it in the person's list too.
+      if (data.list_key) markRead({ key: data.list_key })
       const resolved = resolveNotificationTap(data)
       if (resolved === null) return // known type, deliberately no navigation
       if (resolved === undefined) {

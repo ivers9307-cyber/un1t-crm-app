@@ -42,6 +42,7 @@ import { useLocationRule } from '../../../lib/location-context'
 import { CLOCK_IN } from '../../../lib/location-wall'
 import EnableLocationCard from '../../../components/EnableLocationCard'
 import StaffTopBlock from '../../../components/StaffTopBlock'
+import NotificationBell from '../../../components/NotificationBell'
 import ChoiceCard from '../../../components/ChoiceCard'
 import LocationPill from '../../../components/LocationPill'
 import { colors } from '../../../lib/colors'
@@ -297,7 +298,7 @@ export default function Home() {
   if (!anyLocationHasFeatures) {
     return (
       <View className="flex-1 bg-un1t-bg">
-        <StaffTopBlock title={`Hi ${firstName}`} />
+        <StaffTopBlock title={`Hi ${firstName}`} right={<NotificationBell />} />
         <ScrollView className="flex-1" contentContainerClassName="p-4">
           <Notice title="Mobile features off">
             An admin hasn&apos;t enabled any mobile features for your account yet. Ask the gym
@@ -385,6 +386,7 @@ export default function Home() {
     <View className="flex-1 bg-un1t-bg">
     <StaffTopBlock
       title={`Hi ${firstName}`}
+      right={<NotificationBell />}
       detail={onSite ? (
         // The studio you are standing in. Information only, no picker:
         // commanding another studio is the offsite "Studio controls" route.
