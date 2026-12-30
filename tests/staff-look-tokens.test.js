@@ -58,12 +58,13 @@ describe('staff look tokens', () => {
     expect(out).toContain('var(--text-xs-size, 0.75rem)')
   })
 
-  // The staff shell for a signed-in person, HostLook for the sign-in pages.
-  it('is switched on by the staff shell and the sign-in pages only', () => {
+  // The staff shell for a signed-in person, HostLook for the sign-in pages, and
+  // a new person's own setup, which is a staff page without the shell.
+  it('is switched on by the staff shell, the setup pages and the sign-in pages only', () => {
     const hits = fs.readdirSync('src', { recursive: true })
       .filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f))
       .filter((f) => /data-look|LookScope/.test(fs.readFileSync(path.join('src', f), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '')))
-    expect(hits.sort()).toEqual(['components/LookScope.jsx', 'components/StaffShell.jsx', 'components/signin/HostLook.jsx'])
+    expect(hits.sort()).toEqual(['app/setup/layout.js', 'components/LookScope.jsx', 'components/StaffShell.jsx', 'components/signin/HostLook.jsx'])
   })
 
   it('HostLook is used by the staff sign-in pages alone, never by a page customers or hosts reach', () => {

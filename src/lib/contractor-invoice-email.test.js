@@ -142,8 +142,8 @@ describe('sendInvoiceApprovedEmail — branding from company_settings', () => {
   })
 })
 
-describe('sendInvoiceApprovedEmail — honest wording (INVOICEREVIEW.2)', () => {
-  it('says queued for payment processing, never forwarded for payment', async () => {
+describe('sendInvoiceApprovedEmail — approved, and no more (CONTRINV.1)', () => {
+  it('never says where the invoice is in accounts', async () => {
     vi.mocked(createServerClient).mockReturnValue(mockClient({ companySettings: [] }))
     const fetchMock = stubPostmark()
 
@@ -151,8 +151,8 @@ describe('sendInvoiceApprovedEmail — honest wording (INVOICEREVIEW.2)', () => 
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     for (const part of [body.HtmlBody, body.TextBody]) {
-      expect(part).toContain('queued for payment processing')
-      expect(part).not.toMatch(/forwarded/i)
+      expect(part).toContain('has been approved')
+      expect(part).not.toMatch(/forwarded|accountant|payment processing/i)
     }
   })
 })

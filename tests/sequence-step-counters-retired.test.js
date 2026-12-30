@@ -23,7 +23,7 @@ const SEQUENCE_DIRS = [
   'src/app/api/sequences',
   'src/components/automations',
   'src/components/sequences',
-  'src/app/(marketing)/automations',
+  'src/app/(marketing)/sequences',
 ]
 const STEP_COUNTER = /\btotal_(?:sent|opened|clicked)\b/
 

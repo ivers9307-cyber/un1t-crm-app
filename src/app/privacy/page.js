@@ -36,7 +36,7 @@ export default function PrivacyPolicy() {
         <header className="mb-10">
           <h1 className="text-3xl font-bold tracking-tight">Privacy policy</h1>
           <p className="mt-2 text-sm text-gray-500">
-            Last updated 4 November 2026
+            Last updated 29 December 2026
           </p>
         </header>
 
@@ -72,6 +72,22 @@ export default function PrivacyPolicy() {
             <li>role assignments, location memberships, and feature permissions</li>
             <li>shift schedules, time-off requests, swap requests, and clock-in adjustments</li>
             <li>uploaded invoice PDFs and the metadata of those invoices</li>
+            <li>
+              <strong>your arrival at the studio</strong>, where automatic arrival is switched on
+              there, you are on the rota and you allow location. Your phone tells us when it comes
+              within a set distance of the studio, including when the app is closed or not in use. We
+              store the studio, the time, the shift it matched, and the name of your device. An arrival
+              that matches none of your shifts is not kept. We do not store GPS coordinates or where
+              you go, and we are not told when you leave. If you would rather not use it, say so in the
+              app: it opens straight away and you clock in by hand instead, with no effect on your
+              terms. A note you add for your manager is deleted once they answer
+            </li>
+            <li>whether your phone allows the staff app to use location, so we can tell why an arrival is missing</li>
+            <li>
+              <strong>arrivals you record yourself</strong> by pressing &ldquo;I&rsquo;m here&rdquo;: the shift and the time
+            </li>
+            <li>a clear headshot. A manager checks it before your studio doors are turned on, and your team sees it on the rota. A person looks at it: we do not use face recognition</li>
+            <li>which version of each staff policy you agreed to or read, and when</li>
             <li>device push notification tokens once you grant permission</li>
             <li>audit logs of significant actions (sign-ins, role changes, data exports, master &ldquo;view as user&rdquo; sessions)</li>
           </ul>
@@ -88,7 +104,8 @@ export default function PrivacyPolicy() {
           <ul className="list-disc pl-6 space-y-1">
             <li>full credit or debit card numbers — payments are handled by Revolut Business; we only see the last four digits and a token</li>
             <li>health, fitness, or biometric data — except what a member voluntarily tells a coach (kept only as plain notes) and, for members who opt in to the member side of the Repset app, the health and fitness data described in section 4</li>
-            <li>device contacts, photos other than ones you explicitly attach to invoices, location/GPS coordinates, microphone or camera audio</li>
+            <li>device contacts, photos other than ones you choose to upload, or microphone or camera audio</li>
+            <li>GPS coordinates or a record of your movements. The staff app can check on the phone itself whether you are at a studio, to show you the right screens; that position is not sent to us. The one thing we do record is a staff member&rsquo;s arrival, described in section 2</li>
             <li>advertising identifiers — the iOS app does not use IDFA or any cross-app tracking</li>
           </ul>
 
@@ -128,7 +145,7 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-semibold mt-8 mb-3">5. Why we process it (lawful basis)</h2>
           <ul className="list-disc pl-6 space-y-1">
             <li><strong>Contract.</strong> To provide rosters, payroll, scheduling, and contractor invoicing to staff who have an employment or service agreement with us.</li>
-            <li><strong>Legitimate interest.</strong> To run our gym safely and efficiently — e.g. to send a coach the schedule of classes they&rsquo;re assigned to coach.</li>
+            <li><strong>Legitimate interest.</strong> To run our gym safely and efficiently — e.g. to send a coach the schedule of classes they&rsquo;re assigned to coach, and to record when staff arrive for work. You can object to this at any time.</li>
             <li><strong>Consent.</strong> For marketing emails, SMS, and WhatsApp messages — withdraw at any time using the unsubscribe link in any message — and, as explicit consent under Article 9 GDPR, for the health and fitness data described in section 4, which is collected only when a member connects a data source themselves and can be stopped at any time by disconnecting it.</li>
             <li><strong>Legal obligation.</strong> Tax records, payroll records, and similar are kept for the periods required by Irish revenue and employment law.</li>
           </ul>
@@ -164,6 +181,7 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-semibold mt-8 mb-3">8. How long we keep it</h2>
           <ul className="list-disc pl-6 space-y-1">
             <li>Active staff and contractor accounts: while your engagement with us continues, plus the periods required by Irish employment and tax law.</li>
+            <li>Staff arrivals at a studio: three years, in line with the rules on working-time records.</li>
             <li>Contact records (members of the public): until you ask us to delete them or for a maximum of seven years from the last interaction, whichever is earlier.</li>
             <li>Message history (email, SMS, WhatsApp): up to seven years for compliance and dispute resolution.</li>
             <li>Audit logs: six years.</li>

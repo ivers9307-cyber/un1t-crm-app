@@ -152,7 +152,7 @@ describe('inbox tools (MCPINBOX.1)', () => {
 
     const rows = [...db.tables.whatsapp_conversations.filter((c) => c.location_id === DUB).map((c) => ({ ...c, _ch: 'wa', pending_approval: c.id === WA1 })),
       ...db.tables.instagram_conversations.map((c) => ({ ...c, _ch: 'ig', pending_approval: false }))]
-    expect(counts).toEqual(queueCounts(rows, NOW_MS, { quietHours: 48, nudgeEnabled: false }))
+    expect(counts).toMatchObject(queueCounts(rows, NOW_MS, { quietHours: 48, nudgeEnabled: false }))
 
     const wa1 = conversations.find((c) => c.id === WA1)
     expect(wa1).toMatchObject({

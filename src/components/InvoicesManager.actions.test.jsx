@@ -59,6 +59,24 @@ describe('an approver', () => {
     expect(sent).toEqual([['POST', '/api/invoices/inv1/decline', { reason: 'Hours do not match.' }]])
   })
 
+  it('marks an invoice already paid only after a yes', async () => {
+    const sent = setUp(APPROVER)
+    await open(/Sam Demo/)
+    await press('Already paid')
+    expect(sent).toEqual([])
+    await press('Yes, already paid')
+    expect(sent).toEqual([['POST', '/api/invoices/inv1/already-paid', null]])
+  })
+
+  it('a mismatch is a flag only: Approve works and a rejection starts from an empty reason', async () => {
+    setUp(APPROVER, { detail: { review_comparison: COMPARISON, rate_note: 'Works out at €27.17 an hour.' } })
+    await open(/Sam Demo/)
+    expect(screen.getByText('Works out at €27.17 an hour.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve & forward to Xero' }).disabled).toBe(false)
+    await press('Decline')
+    expect(screen.getByRole('textbox').value).toBe('')
+  })
+
   it('a refused approval says why and can be pressed again', async () => {
     const sent = setUp(APPROVER, { write: () => ({ success: false, error: 'Could not read the roster' }) })
     await open(/Sam Demo/)

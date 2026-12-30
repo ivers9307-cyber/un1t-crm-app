@@ -1,7 +1,6 @@
-// INBOXFOLLOW.4 — the follow-up strip under a thread's header, shared by the
-// WhatsApp and Instagram thread screens: who has the thread ("Handled by …"),
-// a Snooze action, and the snooze state ("Snoozed until … · Unsnooze", or
-// "Snooze ended · Dismiss" once a snooze has run out but is still set).
+// INBOXFOLLOW.4 — an open chat's snooze: the sheet the header's Snooze button
+// opens, and a strip under the header while the chat is snoozed ("Snoozed until
+// … · Unsnooze") or has just come back ("Snooze ended · Dismiss").
 //
 // Every rule and word is shared with the web (shared/inbox-queues,
 // shared/inbox-row-text, shared/inbox-snooze) or pure and tested
@@ -16,11 +15,10 @@ import { Ionicons } from '@expo/vector-icons'
 import { Button, Modal } from './ui'
 import { snoozePresets, SNOOZE_NOTE_MAX } from 'shared/inbox-snooze'
 import { snoozeUntilLabel } from 'shared/inbox-row-text'
-import { snoozeStripMode, handledByLine, snoozeBody, snoozeOutcome } from '../lib/inbox-followup'
+import { snoozeStripMode, snoozeBody, snoozeOutcome } from '../lib/inbox-followup'
 import { colors } from '../lib/colors'
 
-export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChanged }) {
-  const [open, setOpen] = useState(false)
+export default function ThreadFollowupBar({ conv, zone, snooze, onChanged, open, onClose }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -45,7 +43,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
     }
     const outcome = snoozeOutcome(res)
     if (outcome.ok) {
-      setOpen(false)
+      onClose()
       setNote('')
       onChanged?.()
       return
@@ -60,22 +58,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
   const noteText = conv.snooze_note ? ` · ${conv.snooze_note}` : ''
 
   return (
-    <View className="bg-un1t-bg border-b border-un1t-border px-4">
-      <View className="min-h-[44px] flex-row items-center gap-3">
-        <Text className="text-[13px] text-un1t-subtle flex-1" testID="handled-by-line">{handledByLine(conv, channel)}</Text>
-        {mode !== 'snoozed' && !conv.resolved_at && (
-          <Pressable
-            onPress={() => { setError(null); setOpen(true) }}
-            accessibilityRole="button"
-            accessibilityLabel="Snooze"
-            className="min-h-[44px] flex-row items-center"
-          >
-            <Ionicons name="time-outline" size={16} color={colors.accent} />
-            <Text className="text-[15px] text-un1t-accent-hover font-semibold ml-1">Snooze</Text>
-          </Pressable>
-        )}
-      </View>
-
+    <View className={mode !== 'none' || (!open && error) ? 'bg-un1t-surface px-4' : ''}>
       {mode === 'snoozed' && (
         <View className="min-h-[44px] flex-row items-center">
           <Ionicons name="time-outline" size={16} color={colors.subtle} />
@@ -100,7 +83,7 @@ export default function ThreadFollowupBar({ conv, channel, zone, snooze, onChang
 
       {!open && error && <Text className="text-[13px] text-un1t-danger pb-2">{error}</Text>}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Snooze this conversation">
+      <Modal open={open} onClose={() => { setError(null); onClose() }} title="Snooze this conversation">
         <Text className="mb-1 text-[15px] font-medium text-un1t-text">Note (optional)</Text>
         <TextInput
           value={note}

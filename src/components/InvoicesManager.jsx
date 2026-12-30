@@ -95,7 +95,7 @@ export default function InvoicesManager({ user }) {
   const context = reviewerMode
     ? 'Review submitted invoices against scheduled hours, then approve to queue them for the accountant or decline with a reason.'
     : canSubmit
-      ? 'Submit your monthly invoice as a PDF. Approved invoices are queued for our accountant and then paid; declined ones come back with notes for adjustment.'
+      ? 'Submit your monthly invoice as a PDF. We will tell you when it is approved or rejected; if it is rejected you will see why and can send a new one.'
       : 'This area is for contractor invoice submissions and approvals.'
   const shown = grouped?.[activeTab] || []
 

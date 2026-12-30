@@ -38,6 +38,7 @@ import {
   validateCustomVariables,
   extractPlaceholders,
   locationVariables,
+  withJobTitle,
 } from '@/lib/contracts'
 import { getLocationBranding } from '@/lib/location-branding'
 import { zoneOfLocation } from '@/lib/location-time'
@@ -156,7 +157,7 @@ export async function POST(request) {
     .select(`
       id, full_name, email, role, employment_type,
       annual_salary, hourly_rate, overtime_rate, contracted_hours_per_week,
-      profile_locations:profile_locations(location_id, is_default,
+      profile_locations:profile_locations(location_id, is_default, position,
         location:locations!location_id(id, organization_id, name, address, phone, email, timezone))
     `)
     .eq('id', parsed.data.profile_id)
@@ -266,7 +267,7 @@ export async function POST(request) {
   //    declares one.
   //    TZ.8b — {{today}} is the issuing studio's day (the location row
   //    embedded above carries its timezone).
-  const merged = mergeVariables(recipient, { ...locVars, ...parsed.data.variables }, { zone: zoneOfLocation(locationRow) })
+  const merged = mergeVariables(withJobTitle(recipient, template, { locationId }), { ...locVars, ...parsed.data.variables }, { zone: zoneOfLocation(locationRow) })
   let bodyRendered = renderTemplate(template.body_markdown, merged)
 
   // 5a. CONTRACT-VARS.1 — reject if any placeholder remains in the

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 //
-// WASTUDIOPICK.1 (R9) — the thread header says how the studio was decided.
-// studioNote is the pure decision; the render tests pin that the header shows it.
+// WASTUDIOPICK.1 (R9) — the thread says how the studio was decided.
+// studioNote is the pure decision; the render tests pin that the More menu shows it.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, cleanup, screen } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent } from '@testing-library/react'
 
 vi.mock('@/lib/supabase', () => ({
   createBrowserClient: () => ({
@@ -80,7 +80,8 @@ describe('studioNote', () => {
 describe('WAInbox — Filed by note', () => {
   async function renderSelected() {
     render(<ToastProvider><WAInbox locationId="loc1" initialConversationId="conv1" embedded /></ToastProvider>)
-    await screen.findByTitle('More actions')
+    fireEvent.click(await screen.findByTitle('More actions'))
+    await screen.findByText('353870000001') // the facts at the top of the menu
   }
   it.each([
     ['ai', 'Filed by: AI'],

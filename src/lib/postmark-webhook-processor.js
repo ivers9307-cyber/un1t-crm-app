@@ -23,6 +23,7 @@ import {
   sendMarkerAgeMs,
   SEND_ROW_NOT_YET_COMMITTED,
 } from './postmark-send-marker.js'
+import { WELCOME_TAG, recordStaffWelcomeEvent } from './staff-welcome.js'
 
 /**
  * POSTMARK-RACE.1 — the one decision this file makes about a missing send row.
@@ -253,6 +254,9 @@ export async function processPostmarkEvent(db, body) {
     // erroring (the dedup gate has already done its job).
     return { ok: true }
   }
+
+  // ONBOARD.3 — a staff welcome email: no email_sends row, its own record.
+  if (body?.Tag === WELCOME_TAG) return recordStaffWelcomeEvent(db, body)
 
   // HOST-CONSENT.1 — host campaign mail rides per-host Postmark streams and
   // writes no email_sends row, so nothing below could ever resolve it. Route

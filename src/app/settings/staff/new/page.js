@@ -6,6 +6,8 @@ import BackLink from '@/components/BackLink'
 import { PageHeader } from '@/components/ui'
 import { PAGE } from '@/components/settings/SettingsPage'
 import { loadStaffFormLocations } from '@/lib/staff-form-locations'
+import { loadContractRules } from '@/lib/contract-queue'
+import { logError } from '@/lib/log'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +48,15 @@ export default async function NewStaffPage() {
         .filter(([, r]) => r === 'owner')
         .map(([loc]) => loc)
 
+  // ONBOARD.4 — so the form can say which contract they will get. Names only,
+  // for the organisations of the studios this caller may add people to. A
+  // failed read says nothing rather than something wrong.
+  const orgIds = [...new Set(locations.filter(l => callerOwnerLocationIds.includes(l.id)).map(l => l.organization_id).filter(Boolean))]
+  const contractRules = await loadContractRules(db, orgIds).catch((err) => {
+    logError('staff-form', 'contract rules could not be read', { err: err?.message })
+    return null
+  })
+
   return (
     <div className={`${PAGE} max-w-[1000px]`}>
       <BackLink href="/settings/staff">Team members</BackLink>
@@ -57,6 +68,7 @@ export default async function NewStaffPage() {
         callerIsMaster={!!user.isMaster}
         callerOwnerLocationIds={callerOwnerLocationIds}
         roleTemplates={roleTemplates}
+        contractRules={contractRules}
       />
     </div>
   )

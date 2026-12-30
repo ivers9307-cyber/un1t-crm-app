@@ -2,7 +2,7 @@
 //
 // SETTINGS.4 split this out of the inline table on /settings so the
 // settings page stops being dominated by a 50-row roster table.
-// Search + status filter happen client-side via StaffSearchableList.
+// Search + filters happen client-side via StaffSearchableList.
 // Server fetches the full list (today small enough that pagination
 // isn't worth the complexity).
 
@@ -15,20 +15,99 @@ import Link from 'next/link'
 import LoadProblem from '@/components/LoadProblem'
 import NoteStrip from '@/components/NoteStrip'
 import SettingsPage from '@/components/settings/SettingsPage'
-import { buttonClasses } from '@/components/ui'
+import { Tabs, buttonClasses } from '@/components/ui'
+import StaffNeedsYou from '@/components/settings/StaffNeedsYou'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
+import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
+import { archiveStudioIds, canArchiveStaffAt, listArchivedStaff } from '@/lib/staff-archive'
+import { loadStaffNeeds } from '@/lib/staff-start-leave'
+import { loadAskable, loadStaffSetups, setupsWaitingOnYou } from '@/lib/staff-setup'
+import { loadStaffOverview } from '@/lib/staff-overview'
+import StaffSetupList from '@/components/settings/StaffSetupList'
+import StaffOverview from '@/components/settings/StaffOverview'
+import { logError } from '@/lib/log'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
 import { isActiveOrgAdmin } from '@/lib/org-admin'
 
 export const dynamic = 'force-dynamic'
 
-export default async function StaffIndexPage() {
+const TABS = [
+  { id: 'active', label: 'Active', href: '/settings/staff' },
+  { id: 'setup', label: 'Setup', href: '/settings/staff?tab=setup' },
+  { id: 'archived', label: 'Archived', href: '/settings/staff?tab=archived' },
+]
+
+const addStaff = <Link href="/settings/staff/new" className={buttonClasses({ className: 'max-md:min-h-[44px]' })}>Add staff</Link>
+
+export default async function StaffIndexPage(props) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   if (!hasPermission(user, 'settings')) redirect('/')
 
   const db = createServerClient()
+
+  // STAFFARCH.1 — the archive is for owners and managers of a studio (and
+  // masters), and lists only the studios they run.
+  const archiveStudios = user.isMaster ? (user.locations || []).map(l => l.id) : archiveStudioIds(user)
+  const canSeeArchive = user.isMaster || archiveStudios.length > 0
+  const studios = (user.locations || []).map(({ id, name }) => ({ id, name }))
+  // ONBOARD.3 — people being set up: for whoever may add them.
+  const canSeeSetup = user.isMaster || Object.values(user.rolesByLocation || {}).includes('owner')
+  const shown = TABS.filter(t => t.id === 'active' || (t.id === 'setup' ? canSeeSetup : canSeeArchive))
+  const asked = (await props?.searchParams)?.tab
+  const tab = shown.some(t => t.id === asked) ? asked : 'active'
+  const [setups, needs] = tab === 'archived' ? [[], []] : await Promise.all([
+    canSeeSetup ? loadStaffSetups({ db, user }).catch((err) => {
+      logError('settings-staff', 'the Setup list could not be read', { err })
+      return null
+    }) : [],
+    // ONBOARD.2 — doors ready to turn on, and people leaving. Owners and masters.
+    canSeeArchive ? loadStaffNeeds({ db, user }).catch((err) => {
+      logError('settings-staff', 'the "Needs you" list could not be read', { err })
+      return null
+    }) : [],
+  ])
+  const waiting = setups ? setupsWaitingOnYou(setups) : 0
+  const tabs = shown.length > 1 && <Tabs tabs={shown.map(t => (t.id === 'setup' && waiting ? { ...t, badge: waiting } : t))} activeId={tab} label="Team members" className="mb-4" />
+  const needsYou = needs === null
+    ? <NoteStrip className="mb-4">Couldn&apos;t check who is starting or leaving. Reload to try again.</NoteStrip>
+    : <StaffNeedsYou rows={needs} />
+
+  if (tab === 'archived') {
+    const archive = await listArchivedStaff({ db, user })
+    return (
+      <SettingsPage wide title="Team members" context="People who no longer work at a studio. Their past shifts, pay and leave are kept." action={addStaff}>
+        {tabs}
+        {archive.ok ? (
+          <ArchivedStaffList rows={archive.data} studios={studios.filter(s => archiveStudios.includes(s.id))} canOpenProfiles={!!user.isMaster} />
+        ) : <LoadProblem title="The archive could not be loaded." />}
+      </SettingsPage>
+    )
+  }
+
+  if (tab === 'setup') {
+    // ONEASK.1 — who can be asked for one step. Unread, the offer is left out.
+    // TEAMSTEPS.1 — and where everybody stands, asked or not.
+    const [askable, team] = await Promise.all([
+      loadAskable({ db, user }).catch((err) => {
+        logError('settings-staff', 'who can be asked could not be read', { err })
+        return []
+      }),
+      loadStaffOverview({ db, user }).catch((err) => {
+        logError('settings-staff', 'the team table could not be read', { err })
+        return null
+      }),
+    ])
+    return (
+      <SettingsPage wide title="Team members" context="Who is still to finish something, and what you need to do." action={addStaff}>
+        {tabs}
+        {needsYou}
+        {setups === null ? <LoadProblem title="The setup list could not be loaded." /> : <StaffSetupList rows={setups} askable={askable.map(({ profile_id, full_name, location_name }) => ({ profile_id, full_name, location_name }))} />}
+        {team ? <StaffOverview rows={team} /> : <div className="mt-8"><LoadProblem title="The team table could not be loaded." /></div>}
+      </SettingsPage>
+    )
+  }
 
   // 🔴 STAFF-LIST-SCOPE.1 — WHOSE roster is this, and WHAT of it may leave
   // the server?
@@ -51,7 +130,7 @@ export default async function StaffIndexPage() {
   // organisation's staff included — for anyone with `settings`. A caller now
   // sees the people they actually work with: master everyone, otherwise
   // anyone assigned to a location the caller is assigned to.
-  const STAFF_COLUMNS = 'id, full_name, email, role, active, profile_locations(location_id, locations(name))'
+  const STAFF_COLUMNS = 'id, full_name, email, role, active, profile_locations(location_id, role, locations(name))'
 
   let visibleIds = null // null = unrestricted (master)
   if (!user.isMaster) {
@@ -95,7 +174,8 @@ export default async function StaffIndexPage() {
       ? excludeNonPeople(db.from('profiles').select('id, active'))
       : { data: [] },
   ])
-  const staff = staffRes.data || []
+  // Leavers are on the Archived tab.
+  const staff = (staffRes.data || []).filter(s => s.active !== false)
   const devices = devicesRes.data || []
 
   // Verdicts computed server-side (one clock, shared lib) so the client
@@ -140,6 +220,15 @@ export default async function StaffIndexPage() {
     ])
   )
 
+  // Where the caller may archive each person from. The routes judge it again.
+  const studioNames = new Map(studios.map(s => [s.id, s.name]))
+  const archivableById = Object.fromEntries(staff.map(s => [
+    s.id,
+    (s.profile_locations || [])
+      .filter(l => canArchiveStaffAt(user, s, l.location_id, l.role))
+      .map(l => ({ id: l.location_id, name: l.locations?.name || studioNames.get(l.location_id) || 'this studio' })),
+  ]))
+
   // A failed read is never shown as "nobody", or as "No app" for everyone.
   const devicesFailed = !!(devicesRes.error || activeRes.error)
 
@@ -153,8 +242,10 @@ export default async function StaffIndexPage() {
           {user.isMaster ? 'across all locations.' : 'at your locations.'}
         </>
       )}
-      action={<Link href="/settings/staff/new" className={buttonClasses({ className: 'max-md:min-h-[44px]' })}>Add staff</Link>}
+      action={addStaff}
     >
+      {tabs}
+      {needsYou}
       {devicesFailed && !staffRes.error && (
         <NoteStrip tone="apricot" className="mb-4">Couldn&apos;t load the phones people use, so the Device column is left out. Reload to try again.</NoteStrip>
       )}
@@ -169,6 +260,8 @@ export default async function StaffIndexPage() {
           verdictsById={verdictsById}
           permissionsById={permissionsById}
           targetVersion={targetVersion}
+          studios={studios}
+          archivableById={archivableById}
         />
       )}
     </SettingsPage>

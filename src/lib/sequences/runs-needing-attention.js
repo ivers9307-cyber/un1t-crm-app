@@ -53,7 +53,7 @@ export async function loadRunsNeedingAttention(db, sequences, { now = new Date()
   const names = new Map(sequences.map((s) => [s.id, s.name]))
   const by = new Map()
   const row = (id) => {
-    if (!by.has(id)) by.set(id, { sequence_id: id, name: names.get(id) || 'Automation', overdue: 0, stopped: 0, sample_error: null })
+    if (!by.has(id)) by.set(id, { sequence_id: id, name: names.get(id) || 'Sequence', overdue: 0, stopped: 0, sample_error: null })
     return by.get(id)
   }
   for (const r of overdue.data || []) row(r.sequence_id).overdue += 1

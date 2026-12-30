@@ -87,6 +87,12 @@ export function routeForNotification(data) {
     case 'time_off_inbound': // manager: new request
       return teamApprovalRoute(data.request_id)
 
+    // ── Location (ONBOARD.7) ────────────────────────────────────────
+    case 'location_excuse': // manager: asked to use the app without location
+      return teamApprovalRoute(data.request_id)
+    case 'location_excuse_answer': // the person who asked
+      return '/location'
+
     // ── Customer approvals (APPROVALS-STUDIO.1) ─────────────────────
     case 'agent_request': // manager: a customer request needs a decision
       return isSafeId(data.request_id) ? `/approvals?tab=customers&focus=${data.request_id}` : '/approvals'

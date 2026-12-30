@@ -123,6 +123,15 @@
 //                       the checkout purchase sweep. Seeded by mig 836,
 //                       applied RIGHT AFTER the deploy.
 //
+// ONBOARD.2 adds two, seeded together by mig 936, applied RIGHT AFTER the deploy:
+//
+//   'staff-leaving' — runStaffLeaving (src/lib/staff-leaving-run.js), the third
+//                       arm of contract-reminders, every hour and on no slot:
+//                       doors go off after a last day. It says itself whether it
+//                       was clean (every door off, every notice sent).
+//   'purge-staff-arrivals' — purgeStaffArrivals (src/lib/staff-arrivals-purge.js),
+//                       the three-year retention arm of purge-contact-ip-log.
+//
 // THE RULE. Stamp only when the arm RETURNED an outcome object (a throw, or a
 // resolved non-object, has not shown it ran) and that outcome carries no
 // fault in the arm's own machinery. A run with nothing to send is healthy (a

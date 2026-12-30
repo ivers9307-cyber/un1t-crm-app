@@ -72,6 +72,15 @@ export async function getInboxConfig(locationId) {
   return { quietHours: d.quietHours, nudgeEnabled: d.nudgeEnabled === true }
 }
 
+// MSGLIST.1 — who wrote the last message of the chats we wrote last in:
+// { [conversation id]: 'You' | first name | 'Mia' | 'Studio' }. The phone may not
+// read staff names, so the server answers. A failure is no names, never no list.
+export async function getLastSenders(locationId) {
+  if (!locationId) return {}
+  const res = await api(`/api/whatsapp/last-senders?location_id=${encodeURIComponent(locationId)}`, { locationId })
+  return res?.success && res.data ? res.data : {}
+}
+
 // INBOXFOLLOW.4 — snooze a thread, or clear the snooze ({ until: null }). `body`
 // is snoozeBody(...) from ./inbox-followup. The route answers 409 when a customer
 // message has landed since `seen_last_message_at`.

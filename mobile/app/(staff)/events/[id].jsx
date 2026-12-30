@@ -19,6 +19,11 @@
 // sales). That raffle read is a second fire-and-settle read: nothing awaits it
 // and a failure hides the raffle link, never the screen. Only the one fact
 // (open or not) is kept in state.
+//
+// EVENTFORM.APP — a studio's own event also shows where it stands with the
+// public, its details, and Edit, from GET /api/events/[id]. That read settles
+// by itself too: until it answers, and for a hosted event, the screen is the
+// plain card it always was.
 import { useState, useCallback } from 'react'
 import { View, ScrollView, Pressable, ActivityIndicator, Linking, RefreshControl } from 'react-native'
 import { Text } from '../../../components/ui/Text'
@@ -38,6 +43,11 @@ import EventSalesCard from '../../../components/EventSalesCard'
 import { eventDateLabel } from '../../../lib/events-api'
 import { eventKindLabel, isRaceKind } from 'shared/events'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
+import { EventDetailsList, EventSaleCard } from '../../../components/EventSetup'
+import { editElsewhere, isBareDraft } from '../../../lib/event-form'
+import { getEventSetup } from '../../../lib/event-form-api'
+import { studioTodayIso } from '../../../lib/dates'
+import { useLocationZone } from '../../../lib/use-studio-zone'
 import { colors } from '../../../lib/colors'
 
 function MetaRow({ icon, children }) {
@@ -62,6 +72,7 @@ export default function EventDetail() {
   const [data, setData] = useState(null)
   const [sales, setSales] = useState(null) // what api() returned; null until the first answer
   const [raffleIsOpen, setRaffleIsOpen] = useState(false) // one fact only: the route's answer is never kept
+  const [setup, setSetup] = useState(null) // eventSetup(): no names, only how many booked
   const [refreshing, setRefreshing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -92,7 +103,15 @@ export default function EventDetail() {
       .catch(() => setRaffleIsOpen(false))
   }, [id, activeLocation?.id, canView])
 
-  async function onRefresh() { setRefreshing(true); loadSales(); loadRaffle(); await load(); setRefreshing(false) }
+  // Settles by itself, like the two above. A failed re-read keeps the last good answer.
+  const loadSetup = useCallback(() => {
+    if (!canView) return undefined
+    return getEventSetup(id, { locationId: activeLocation?.id })
+      .then((res) => { if (res?.success === true) setSetup(res.data) })
+      .catch(() => {})
+  }, [id, activeLocation?.id, canView])
+
+  async function onRefresh() { setRefreshing(true); loadSales(); loadRaffle(); loadSetup(); await load(); setRefreshing(false) }
 
   useFocusEffect(useCallback(() => {
     if (!canView) { setLoading(false); return undefined }
@@ -101,8 +120,9 @@ export default function EventDetail() {
     load().finally(() => { if (alive) setLoading(false) })
     loadSales()
     loadRaffle()
+    loadSetup()
     return () => { alive = false }
-  }, [canView, load, loadSales, loadRaffle]))
+  }, [canView, load, loadSales, loadRaffle, loadSetup]))
 
   // Solo entrants waiting: a number from the sales answer, or null (not known).
   const solos = canManage ? solosWaiting(sales) : null
@@ -114,14 +134,24 @@ export default function EventDetail() {
   const event = data?.event
   const counts = data?.counts
 
+  const own = setup && !editElsewhere(setup) ? setup : null
+  const draft = isBareDraft(own)
+  const today = studioTodayIso(useLocationZone(setup?.location_id))
+  const openEdit = () => router.push(`/events/edit/${id}`)
+
+  const base = Constants.expoConfig?.extra?.apiBaseUrl
+  const pageUrl = setup?.public_url || (base && event?.slug ? `${base}/event/${event.slug}` : null)
   function openPublicPage() {
-    const base = Constants.expoConfig?.extra?.apiBaseUrl
-    if (base && event?.slug) Linking.openURL(`${base}/event/${event.slug}`)
+    if (pageUrl) Linking.openURL(pageUrl)
   }
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      <Stack.Screen options={{ title: event?.name || 'Event', headerLeft: () => <BackHeaderLeft label="Events" fallbackHref="/events" /> }} />
+      <Stack.Screen options={{ title: event?.name || 'Event', headerLeft: () => <BackHeaderLeft label="Events" fallbackHref="/events" />, headerRight: canView && own && !draft ? () => (
+        <Pressable onPress={openEdit} accessibilityRole="button" accessibilityLabel="Edit the event" className="min-h-[44px] min-w-[44px] items-end justify-center active:opacity-60">
+          <Text className="text-row font-medium text-un1t-accent">Edit</Text>
+        </Pressable>
+      ) : undefined }} />
 
       {!canView ? (
         <View className="py-16 items-center px-6">
@@ -141,9 +171,18 @@ export default function EventDetail() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         >
           {/* The header has the name. */}
-          <Tag tone="plum" className="mb-3">{eventKindLabel(event.kind)}</Tag>
+          <View className="mb-3 flex-row items-center gap-3">
+            <Tag tone="plum">{eventKindLabel(event.kind)}</Tag>
+            {own && !draft ? (
+              <Text className="flex-1 text-[15px] text-un1t-subtle">
+                {eventDateLabel(event.race_date)}{event.start_time ? ` at ${String(event.start_time).slice(0, 5)}` : ''}
+              </Text>
+            ) : null}
+          </View>
 
-          {/* Metadata */}
+          {own ? (
+            <EventSaleCard setup={own} today={today} pageUrl={pageUrl} locationId={own.location_id} onChanged={() => { load(); return loadSetup() }} />
+          ) : (
           <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
             <MetaRow icon="calendar-outline">
               {eventDateLabel(event.race_date)}{event.start_time ? ` · ${String(event.start_time).slice(0, 5)}` : ''}
@@ -163,7 +202,10 @@ export default function EventDetail() {
               </Pressable>
             ) : null}
           </View>
+          )}
 
+          {draft ? <EventDetailsList setup={own} onEdit={openEdit} /> : (
+          <>
           {/* Live attendance */}
           <View className="bg-un1t-surface rounded-2xl p-4 mb-4">
             <Text className="text-[15px] text-un1t-subtle mb-0.5">Checked in</Text>
@@ -254,6 +296,9 @@ export default function EventDetail() {
               <Ionicons name="flag-outline" size={18} color={colors.text} />
               <Text className="shrink text-row font-semibold text-un1t-text ml-2">Race-day control</Text>
             </Pressable>
+          )}
+          {own ? <View className="mt-4"><EventDetailsList setup={own} onEdit={openEdit} /></View> : null}
+          </>
           )}
         </ScrollView>
       ) : null}

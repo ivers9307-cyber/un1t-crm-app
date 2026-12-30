@@ -141,7 +141,7 @@ async function runDrainWithBudget(budgetMs) {
       // the app mid-fetch is the real case) would otherwise wedge
       // drainQueue() forever — and every caller shares this one promise, so
       // a hang here would stall syncGeofences (which awaits the flush
-      // before region sync) and LocationGate right along with it. Racing a
+      // before region sync) and the location page right along with it. Racing a
       // budget means the abandoned drain's eventual write can still land
       // after we've moved on; that's an accepted rare duplicate post, and
       // the server dedups it — the generation check above just keeps it
@@ -158,7 +158,7 @@ async function runDrainWithBudget(budgetMs) {
 /**
  * POST every queued check-in; keep whatever still fails.
  * ARRIVAL.2 — single-flight. Four callers can flush at once (the background
- * task, syncGeofences, the app layout and LocationGate); running them in
+ * task, syncGeofences, the app layout and location-context.jsx); running them in
  * parallel posted the same arrival twice, 100 ms apart, which is how one
  * arrival stamped two shifts on 16 Sep. Every caller now awaits one drain.
  * This only coalesces callers inside THIS JS runtime — an Android headless
@@ -211,7 +211,7 @@ export async function syncGeofences() {
   // whichever staff member's session the kiosk happens to hold — a
   // person who may be at home. It also must never be permission-gated:
   // a reception iPad without "Always" location would otherwise be
-  // blocked out of the app entirely (LocationGate applies the same
+  // blocked out of the app entirely (location-context.jsx applies the same
   // guard). Returning null leaves any prior registration untouched;
   // a device only becomes a kiosk deliberately, via pairing.
   try {
@@ -233,7 +233,7 @@ export async function syncGeofences() {
   if (!res.success || !res.data) return null
   const { required, regions } = res.data
 
-  // GEO-ATT.21 — same resolver LocationGate uses. It used to be a local
+  // GEO-ATT.21 — same resolver location-context.jsx uses. It used to be a local
   // `catch { granted = false }` here while the gate did `setGranted(true)`, so
   // one throw tore the registration down AND hid the screen that would have
   // told the staffer. mayRegister is false for every non-granted state,

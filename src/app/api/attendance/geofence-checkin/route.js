@@ -18,9 +18,12 @@
 // to, so unknown_user / wrong_location can't occur here.
 //
 // Outcomes returned (data.match_outcome):
-//   matched | already_stamped | no_shift_in_window   → audit row written
+//   matched | already_stamped                        → audit row written
 //   duplicate (10-min flap dedup) | geofence_exempt
-//     | impersonation_ignored                        → NO audit row
+//     | impersonation_ignored | no_shift_in_window   → NO audit row
+//
+// ONBOARD.7 — an arrival that matches none of their shifts is not kept: it is
+// somebody visiting the studio in their own time. Two thirds of the rows were.
 //
 // A re-entry ping (the coach is still on/near a shift they already arrived
 // for) is audited as already_stamped with payload.reentry=true and stamps
@@ -116,7 +119,15 @@ export async function POST(request) {
     .maybeSingle()
   if (linkErr) return NextResponse.json({ success: false, error: linkErr.message, transient: true }, { status: 503 })
   if (!link) return NextResponse.json({ success: false, error: 'Location not found' }, { status: 404 })
-  if (link.geofence_exempt) {
+  let excused = link.geofence_exempt === true
+  if (!excused) {
+    // ONBOARD.7 — they have asked not to be recorded, and nobody has answered yet.
+    const { data: ask, error: askErr } = await db.from('location_excuses').select('id')
+      .eq('profile_id', user.id).eq('location_id', location.id).eq('status', 'waiting').limit(1)
+    if (askErr) return NextResponse.json({ success: false, error: askErr.message, transient: true }, { status: 503 })
+    excused = (ask || []).length > 0
+  }
+  if (excused) {
     return NextResponse.json({ success: true, data: { match_outcome: 'geofence_exempt' } })
   }
 
@@ -231,9 +242,10 @@ export async function POST(request) {
     .filter(Boolean)
 
   const decision = decideGeofenceStamp(eventAt, shifts)
-  const matchOutcome = decision.kind === 'stamp'
-    ? 'matched'
-    : decision.kind === 'none' ? 'no_shift_in_window' : 'already_stamped'
+  if (decision.kind === 'none') {
+    return NextResponse.json({ success: true, data: { match_outcome: 'no_shift_in_window' } })
+  }
+  const matchOutcome = decision.kind === 'stamp' ? 'matched' : 'already_stamped'
 
   // Claim first. The mig 465 partial unique index (profile, location, minute)
   // turns a concurrent duplicate into a 23505 HERE, before it can touch a shift.
@@ -299,9 +311,9 @@ export async function POST(request) {
   if (!stamped || stamped.length === 0) {
     // REPLACE.1a review 2 — zero rows is either a lost race (another ping
     // stamped this coach's shift) or a row that is no longer this coach's
-    // (replaced, swapped, cancelled, deleted). The second is no match at all:
-    // the audit row must stop naming the other coach's shift, since a matched
-    // event counts as an arrival (mig 622). An unreadable re-read keeps the
+    // (replaced, swapped, cancelled, deleted). The second is no match at all,
+    // so its row goes too (ONBOARD.7): a matched event counts as an arrival
+    // (mig 622), and an arrival with no shift is not kept. An unreadable re-read keeps the
     // old answer.
     const { data: now, error: rereadErr } = await db
       .from('shift_assignments')
@@ -311,7 +323,7 @@ export async function POST(request) {
     if (!rereadErr && (!now || now.profile_id !== user.id || now.status === 'cancelled')) {
       const { error: unmatchErr } = await db
         .from('staff_attendance_events')
-        .update({ match_outcome: 'no_shift_in_window', matched_assignment_id: null })
+        .delete()
         .eq('id', claim.id)
       if (unmatchErr) {
         logWarn('geofence-checkin', 'shift changed hands before the stamp; audit row still names it', { eventId: claim.id, err: unmatchErr.message })

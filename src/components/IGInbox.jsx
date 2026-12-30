@@ -17,19 +17,23 @@ import { mergeTimeline } from '@shared/approval-cards'
 import { CHANNELS } from '@shared/channels'
 import LinkInstagramContactModal from '@/components/communications/LinkInstagramContactModal'
 import ApprovalActionCard from '@/components/ApprovalActionCard'
-import ChatList, { formatTime } from '@/components/inbox/ChatList'
+import { handledLine } from '@shared/inbox-row-text'
+import ChatHeader, { MoreControls, MoreFacts } from '@/components/inbox/ChatHeader'
+import { BUBBLE_TEXT, ChatBubble, ChatTimeline } from '@/components/inbox/ChatTimeline'
+import { ChatField, SendButton } from '@/components/inbox/ChatField'
+import { useNow } from '@/components/inbox/use-now'
+import ChatList from '@/components/inbox/ChatList'
 import HandledByControl from '@/components/inbox/HandledByControl'
 import SnoozeControl from '@/components/inbox/SnoozeControl'
 import AssignControl from '@/components/inbox/AssignControl'
 import MiaDecisionTrace from '@/components/inbox/MiaDecisionTrace'
-import { ASSIGN, BUBBLE_META, TOUCH, bubbleClasses } from '@/components/inbox/styles'
-import { Button, EmptyState, Tag, buttonClasses } from '@/components/ui'
+import { createNewestOnly, chatSignature } from '@shared/live-rows'
+import { ASSIGN, MENU_ITEM } from '@/components/inbox/styles'
+import { EmptyState, Tag } from '@/components/ui'
 import WAMediaContent from '@/components/WAMediaContent'
 import { isServableInstagramMedia as igHasMedia } from '@shared/whatsapp-media'
-import { ArrowLeft, Send, Check, AlertCircle, Sparkles } from 'lucide-react'
+import { AlertCircle, Check, Link2, Link2Off, UserCheck } from 'lucide-react'
 import { Instagram } from '@/components/icons/InstagramIcon'
-
-const LINK = 'font-semibold text-un1t-text underline underline-offset-4 hover:no-underline max-md:min-h-[44px] max-md:inline-flex max-md:items-center'
 
 function displayName(conv) {
   if (!conv) return ''
@@ -55,8 +59,9 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const endRef = useRef(null)
-  // Phone only: the thread's controls are behind an Actions button.
-  const [showControls, setShowControls] = useState(false)
+  const moreButtonRef = useRef(null)
+  const [showMore, setShowMore] = useState(false)
+  const nowMs = useNow()
 
   const listUrl = locationId
     ? `/api/instagram/conversations?location_id=${encodeURIComponent(locationId)}`
@@ -97,18 +102,27 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
     } catch { /* leave state as-is */ }
   }
 
-  // Signature of the currently-rendered thread (count + last message id).
+  // Realtime needs the current selection without re-subscribing per
+  // click — same ref pattern as WAInbox.
+  const selectedIdRef = useRef(initialConversationId || null)
+  useEffect(() => { selectedIdRef.current = selectedId }, [selectedId])
+
+  // Signature of the currently-rendered thread (its messages and their state).
   // Lets the safety-net poll below skip all state churn — and the
   // scroll-to-bottom yank — when a poll returns nothing new.
   const threadSigRef = useRef('')
+  const [startThreadLoad] = useState(createNewestOnly)
   const loadThread = useCallback(async (id) => {
     if (!id) return
+    const isNewest = startThreadLoad()
     try {
       const res = await fetch(`/api/instagram/conversations/${id}`)
       const data = await res.json()
-      if (data.success) {
+      // A switched thread, or an older load that finished late, changes nothing.
+      if (id !== selectedIdRef.current) return
+      if (data.success && isNewest()) {
         const msgs = data.messages || []
-        const sig = `${msgs.length}:${msgs[msgs.length - 1]?.id || ''}`
+        const sig = chatSignature(msgs)
         if (sig === threadSigRef.current) return
         threadSigRef.current = sig
         setConversation(data.conversation)
@@ -117,7 +131,7 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
     } catch {
       /* ignore */
     }
-  }, [])
+  }, [startThreadLoad])
 
   // IG-LINK.1 — after linking/unlinking, the CONVERSATION changed but the
   // message list didn't, so the signature guard in loadThread would skip the
@@ -151,11 +165,6 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
       /* non-fatal — cards just don't render */
     }
   }, [])
-
-  // Realtime needs the current selection without re-subscribing per
-  // click — same ref pattern as WAInbox.
-  const selectedIdRef = useRef(initialConversationId || null)
-  useEffect(() => { selectedIdRef.current = selectedId }, [selectedId])
 
   useEffect(() => { loadConversations() }, [loadConversations])
   useEffect(() => {
@@ -215,7 +224,7 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   useEffect(() => {
     setApprovals([])
     threadSigRef.current = ''   // force a fresh load when switching threads
-    setShowControls(false)
+    setShowMore(false)
     if (selectedId) {
       loadThread(selectedId)
       fetchApprovals(selectedId)
@@ -230,13 +239,16 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
   // signature guard in loadThread) when nothing changed.
   useEffect(() => {
     if (!selectedId) return
-    const t = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      loadThread(selectedId)
-    }, 10000)
-    return () => clearInterval(t)
+    const check = () => {
+      if (document.visibilityState === 'visible') loadThread(selectedId)
+    }
+    const t = setInterval(check, 10000)
+    // LIVECHAT.1 — coming back to the tab catches up at once.
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check) }
   }, [selectedId, loadThread])
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  const lastMessageId = messages[messages.length - 1]?.id
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [lastMessageId])
 
   async function handleSend(e) {
     e?.preventDefault()
@@ -273,6 +285,9 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
     }
   }
 
+  const firstName = conversation?.contacts?.first_name || conversation?.contacts?.name?.split(' ')[0] || null
+  const refreshThread = () => { threadSigRef.current = ''; loadThread(selectedId) }
+
   return (
     <div className={`flex ${embedded ? 'h-full' : 'h-[calc(100vh-4rem-var(--phone-bar,0px))]'} bg-un1t-bg`}>
       {/* Not in embedded mode: the unified queue replaces it. */}
@@ -302,110 +317,96 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
           </div>
         ) : (
           <>
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-un1t-border px-4 py-3 md:px-6 md:py-4">
-              <div className="flex items-center gap-3 min-w-0 flex-1 basis-48">
-                {!embedded && (
-                  <button type="button" onClick={() => setSelectedId(null)} className="grid h-11 w-11 shrink-0 place-items-center text-un1t-subtle md:hidden" aria-label="Back">
-                    <ArrowLeft size={20} aria-hidden="true" />
-                  </button>
-                )}
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate min-w-0 max-w-full text-lg font-bold leading-tight md:text-xl">{displayName(conversation)}</h2>
-                  {/* IG-LINK.1 — Instagram has no phone/email to match on, so
-                      an unlinked thread needs a human to say who this is (once). */}
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-un1t-subtle">
-                    <span>{CHANNELS.ig.name}</span>
-                    {conversation?.contacts?.id ? (
-                      <>
-                        <Link href={`/contacts/${conversation.contacts.id}`} className={LINK}>View contact</Link>
-                        <button type="button" onClick={unlinkContact} className={LINK}>Unlink</button>
-                      </>
-                    ) : (
-                      <button type="button" onClick={() => setLinkOpen(true)} className={LINK}>Link to a contact</button>
-                    )}
-                  </p>
-                </div>
-                {conversation && (
-                  <Button type="button" variant="secondary" size="sm" aria-expanded={showControls} onClick={() => setShowControls(v => !v)} className="min-h-[44px] shrink-0 md:hidden">
-                    Actions
-                  </Button>
-                )}
-              </div>
-              {/* On a phone these sit behind Actions, so the messages keep the room. */}
-              <div className={`${showControls ? 'flex' : 'hidden md:flex'} ml-auto min-w-0 max-w-full flex-wrap items-start justify-end gap-2 max-md:w-full max-md:justify-start`}>
-                <div className="flex shrink-0 items-center gap-2">
-                  {/* INBOXFOLLOW.2 — snooze until a time; a snoozed thread waits. */}
-                  {conversation && !conversation.resolved_at && (
-                    <SnoozeControl
-                      channel="ig"
-                      conversation={conversation}
-                      zone={timezone}
-                      onChanged={() => { threadSigRef.current = ''; loadThread(selectedId); loadConversations(); onThreadChanged?.() }}
-                    />
-                  )}
-                  {conversation && (
-                    <button
-                      type="button"
-                      onClick={() => toggleResolved(conversation)}
-                      className={buttonClasses({ variant: 'secondary', size: 'sm', className: TOUCH })}
-                    >
-                      {!conversation.resolved_at && <Check size={16} aria-hidden="true" />}
-                      {conversation.resolved_at ? 'Reopen' : 'Resolve'}
-                    </button>
-                  )}
-                </div>
-                {/* INBOXASSIGN.1 — who owns this thread (same control as WhatsApp). */}
-                {conversation && (
-                  <AssignControl channel="instagram" conversationId={conversation.id} assignedTo={conversation.assigned_to || null} className={ASSIGN} />
-                )}
-                <HandledByControl
+            <ChatHeader
+              name={displayName(conversation)}
+              line={conversation ? handledLine({ ...conversation, _ch: 'ig' }) : ''}
+              onBack={embedded ? null : () => setSelectedId(null)}
+              snooze={conversation && !conversation.resolved_at && (
+                // INBOXFOLLOW.2 — snooze until a time; a snoozed thread waits.
+                <SnoozeControl
                   channel="ig"
                   conversation={conversation}
-                  onChanged={() => { loadThread(selectedId); fetchApprovals(selectedId) }}
+                  zone={timezone}
+                  onChanged={() => { refreshThread(); loadConversations(); onThreadChanged?.() }}
                 />
-                {conversation && (
-                  <MiaDecisionTrace conversationId={conversation.id} />
-                )}
-              </div>
-            </div>
-
-            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-5 md:px-6">
-              {mergeTimeline(messages, approvals).map(item => {
-                if (item.kind === 'approval') {
-                  return (
-                    <ApprovalActionCard
-                      key={item.key}
-                      request={item.request}
-                      contactId={conversation?.contact_id || null}
-                      locationId={locationId}
-                      timezone={timezone}
-                      contactFirstName={conversation?.contacts?.first_name || conversation?.ig_username || null}
-                      onDecided={updated => setApprovals(prev => prev.map(r => (r.id === updated.id ? updated : r)))}
-                      onPrefillComposer={text => setNewMessage(text)}
-                      onOpenBookTab={onOpenBookTab}
-                    />
-                  )
-                }
-                const m = item.message
-                const outbound = m.direction === 'outbound'
-                const fromAgent = outbound && m.source === 'agent'
-                return (
-                  <div key={item.key} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`text-un1t-text ${bubbleClasses(fromAgent ? 'mia' : outbound ? 'staff' : 'customer')}`}>
-                      {igHasMedia(m) && <WAMediaContent message={m} endpoint="/api/instagram/media" />}
-                      {m.body && <div className={`whitespace-pre-wrap break-words text-[15px] leading-normal [overflow-wrap:anywhere] ${igHasMedia(m) ? 'mt-1' : ''}`}>{m.body}</div>}
-                      <div className={BUBBLE_META}>
-                        {fromAgent && <span className="inline-flex items-center gap-1 font-semibold text-mia"><Sparkles size={13} aria-hidden="true" />Mia</span>}
-                        {outbound && !fromAgent && <span className="font-semibold">Staff</span>}
-                        <span>{formatTime(m.sent_at || m.created_at)}</span>
-                        {outbound && <Check size={14} aria-hidden="true" />}
-                      </div>
+              )}
+              done={!!conversation?.resolved_at}
+              onDone={conversation ? () => toggleResolved(conversation) : null}
+              moreOpen={showMore}
+              onMoreOpen={setShowMore}
+              moreButtonRef={moreButtonRef}
+              more={conversation && (
+                <>
+                  <MoreFacts facts={[CHANNELS.ig.name, conversation.contacts && conversation.ig_username && `@${conversation.ig_username}`]} />
+                  <MoreControls>
+                    {/* INBOXASSIGN.1 — who owns this thread (same control as WhatsApp). */}
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="pt-1 text-sm text-un1t-subtle" aria-hidden="true">Assigned to</span>
+                      <AssignControl channel="instagram" conversationId={conversation.id} assignedTo={conversation.assigned_to || null} onChanged={refreshThread} className={ASSIGN} />
                     </div>
+                    <HandledByControl
+                      channel="ig"
+                      conversation={conversation}
+                      onChanged={() => { refreshThread(); fetchApprovals(selectedId) }}
+                    />
+                  </MoreControls>
+                  <MiaDecisionTrace conversationId={conversation.id} />
+                  {/* IG-LINK.1 — Instagram has no phone/email to match on, so
+                      an unlinked thread needs a human to say who this is (once). */}
+                  <div role="menu" aria-label="Actions">
+                    {conversation.contacts?.id ? (
+                      <>
+                        <Link href={`/contacts/${conversation.contacts.id}`} role="menuitem" onClick={() => setShowMore(false)} className={MENU_ITEM}>
+                          <UserCheck size={16} aria-hidden="true" />
+                          View contact
+                        </Link>
+                        <button type="button" role="menuitem" onClick={() => { setShowMore(false); unlinkContact() }} className={MENU_ITEM}>
+                          <Link2Off size={16} aria-hidden="true" />
+                          Unlink from this contact
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" role="menuitem" onClick={() => { setShowMore(false); setLinkOpen(true) }} className={MENU_ITEM}>
+                        <Link2 size={16} aria-hidden="true" />
+                        Link to a contact
+                      </button>
+                    )}
                   </div>
-                )
-              })}
-              <div ref={endRef} />
-            </div>
+                </>
+              )}
+            />
+
+            <ChatTimeline
+              items={mergeTimeline(messages, approvals)}
+              nowMs={nowMs}
+              zone={timezone}
+              endRef={endRef}
+              renderApproval={request => (
+                <ApprovalActionCard
+                  request={request}
+                  contactId={conversation?.contact_id || null}
+                  locationId={locationId}
+                  timezone={timezone}
+                  contactFirstName={conversation?.contacts?.first_name || conversation?.ig_username || null}
+                  onDecided={updated => setApprovals(prev => prev.map(r => (r.id === updated.id ? updated : r)))}
+                  onPrefillComposer={text => setNewMessage(text)}
+                  onOpenBookTab={onOpenBookTab}
+                />
+              )}
+              renderMessage={(m, { by, sender }) => (
+                <ChatBubble
+                  by={by}
+                  sender={sender}
+                  zone={timezone}
+                  at={m.sent_at || m.created_at}
+                  // Instagram reports no delivery or read, so a sent message says only that.
+                  status={by && <span className="inline-flex items-center gap-1"><Check size={14} aria-hidden="true" />Sent</span>}
+                >
+                  {igHasMedia(m) && <WAMediaContent message={m} endpoint="/api/instagram/media" />}
+                  {m.body && <p className={`${BUBBLE_TEXT} ${igHasMedia(m) ? 'mt-1' : ''}`}>{m.body}</p>}
+                </ChatBubble>
+              )}
+            />
 
             {error && (
               <div role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-xl bg-tone-rose px-3 py-2.5 text-sm text-tone-rose-ink md:mx-6">
@@ -413,20 +414,14 @@ export default function IGInbox({ locationId, timezone = null, initialConversati
               </div>
             )}
 
-            <form onSubmit={handleSend} className="shrink-0 px-3 pb-3 md:px-6 md:pb-5">
-              <div className="flex items-center gap-2 rounded-[14px] border border-un1t-border bg-un1t-control p-2 focus-within:border-un1t-accent green:border-transparent green:focus-within:border-un1t-accent">
-                <input
-                  value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  placeholder="Reply on Instagram…"
-                  aria-label="Message"
-                  maxLength={1000}
-                  className="min-w-0 flex-1 bg-transparent px-2 py-2 text-base text-un1t-text placeholder:text-un1t-subtle focus:outline-none"
-                />
-                <Button type="submit" size="sm" icon={Send} disabled={sending || !newMessage.trim()} className={TOUCH}>
-                  {sending ? 'Sending…' : 'Send'}
-                </Button>
-              </div>
+            <form onSubmit={handleSend} className="flex shrink-0 items-center gap-2 border-t border-un1t-border px-3 py-3 md:px-6">
+              <ChatField
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                placeholder={firstName ? `Message ${firstName}` : 'Write a message'}
+                maxLength={1000}
+              />
+              <SendButton type="submit" sending={sending} disabled={!newMessage.trim()} />
             </form>
           </>
         )}

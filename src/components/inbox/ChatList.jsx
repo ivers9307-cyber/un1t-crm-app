@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, MessageCircle, RefreshCw } from 'lucide-react'
 import { Button, EmptyState, Loading } from '@/components/ui'
 import { ICON_BUTTON, UNREAD, pillClasses, rowClasses } from './styles'
 
-export function formatTime(dateStr) {
+function formatTime(dateStr) {
   if (!dateStr) return ''
   const d = new Date(dateStr)
   const diffDays = Math.floor((new Date() - d) / 86400000)

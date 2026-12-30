@@ -25,6 +25,7 @@ vi.mock('@/lib/contracts-email', () => ({ sendContractReminderEmail: vi.fn() }))
 vi.mock('@/lib/push', () => ({ sendPush: vi.fn() }))
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
 vi.mock('@/lib/roster-runway-notify', () => ({ runRosterRunwayAlerts: vi.fn(async () => ({})) }))
+vi.mock('@/lib/staff-leaving-run', () => ({ runStaffLeaving: vi.fn(async () => ({ ok: false, outcome: {} })) })) // its own block, or its own test file
 vi.mock('@/lib/qualification-digest', () => ({ runQualificationDigest: vi.fn(async () => ({})) }))
 // TZ.6 — this file's subject is not the daily-slot gate: every location is due,
 // and the clock sits on the 08:00 UTC tick the arms ride (route.tz6.test.js

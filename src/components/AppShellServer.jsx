@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { listPublicPageSlugs, publicOrgIdForHost } from '@/lib/public-pages-edge'
 import { readPersonalLook, resolveLook } from '@/lib/staff-look'
+import { isSetupLocked } from '@/lib/my-setup'
 import AppShell from './AppShell'
 
 export default async function AppShellServer({ children }) {
@@ -14,13 +15,16 @@ export default async function AppShellServer({ children }) {
   let isLinkedHost = false
   // LOOK.1: the person's own look wins over their organisation's.
   let look = resolveLook()
+  let setupLocked = false
   if (user?.id) {
     const db = createServerClient()
-    const [{ data }, personal] = await Promise.all([
+    const [{ data }, personal, locked] = await Promise.all([
       db.from('host_users').select('auth_user_id').eq('auth_user_id', user.id).maybeSingle(),
       readPersonalLook(db, user.id),
+      isSetupLocked(db, user),
     ])
     isLinkedHost = !!data
+    setupLocked = locked
     look = resolveLook({ personal, organization: user.activeOrganization?.staff_look })
   }
   // PAGES.1 — the proxy stamps x-public-page: 1 on a request it admitted as a
@@ -38,5 +42,5 @@ export default async function AppShellServer({ children }) {
   } catch {
     publicPageSlugs = []
   }
-  return <AppShell user={user} isLinkedHost={isLinkedHost} isPublicPage={isPublicPage} publicPageSlugs={publicPageSlugs} look={look}>{children}</AppShell>
+  return <AppShell user={user} isLinkedHost={isLinkedHost} isPublicPage={isPublicPage} publicPageSlugs={publicPageSlugs} setupLocked={setupLocked} look={look}>{children}</AppShell>
 }

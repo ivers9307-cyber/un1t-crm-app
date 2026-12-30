@@ -18,7 +18,7 @@ vi.mock('@/lib/event-sessions', async (importOriginal) => ({ ...(await importOri
 vi.mock('@/lib/event-venue-studio', async (importOriginal) => ({ ...(await importOriginal()), judgeVenueStudio: vi.fn(async (_db, { venueLocationId }) => ({ ok: true, venueLocationId: venueLocationId ?? null })) }))
 
 const { syncEventSessions, judgeSessions } = await import('@/lib/event-sessions')
-const { GET, PUT, DELETE } = await import('./route.js')
+const { GET, PUT, PATCH, DELETE } = await import('./route.js')
 
 const props = () => ({ params: Promise.resolve({ id: E1 }) })
 const BODY = {
@@ -355,5 +355,49 @@ describe('host event: the phone setting', () => {
   it('a body that does not state it leaves the stored setting alone', async () => {
     expect((await put(BODY)).status).toBe(200)
     expect(updated()).not.toHaveProperty('phone_required')
+  })
+})
+
+// HOSTAPP.1 — the staff app sends only what changed.
+describe('PATCH /api/host/events/[id]', () => {
+  const patch = (body) => PATCH(new Request(`https://crm.test/api/host/events/${E1}`, { method: 'PATCH', body: JSON.stringify(body) }), props())
+  const saved = () => db.queries.find((q) => q.table === 'race_events' && q.action === 'update')?.payload
+
+  it('keeps everything the body does not name', async () => {
+    Object.assign(row, {
+      description: 'Two hours.', registration_opens_at: '2026-11-01T09:00:00+00:00', registration_closes_at: null, duration_minutes: 90, phone_required: true, accent_hex: '#112233',
+      hero_image_url: 'https://files.example.test/hero.jpg', venue_address: 'Main Street', venue_location_id: 'a0000000-0000-4000-8000-0000000000a1', series_id: 'a0000000-0000-4000-8000-0000000000a9',
+      pricing_tiers: [{ id: 'a', name: 'Early bird', price_cents: 1500, capacity: 20 }],
+      registration_questions: [{ id: 'q-diet', label: 'Dietary needs', type: 'text', required: false, per: 'person' }],
+      reminder_email_subject: 'See you soon', rating_email_intro: 'How was it?',
+    })
+    const res = await patch({ name: 'Mobility for runners' })
+    expect(res.status).toBe(200)
+    expect(saved()).toMatchObject({
+      name: 'Mobility for runners', kind: 'workshop', description: 'Two hours.', race_date: '2026-12-05', non_member_fee_cents: 2500, duration_minutes: 90,
+      registration_opens_at: '2026-11-01T09:00:00.000Z', registration_closes_at: null, accent_hex: '#112233', hero_image_url: row.hero_image_url,
+      pricing_tiers: [{ id: 'a', name: 'Early bird', price_cents: 1500, capacity: 20 }],
+      registration_questions: [{ id: 'q-diet', label: 'Dietary needs', type: 'text', required: false, per: 'person' }],
+      venue_name: 'Studio 1', venue_address: 'Main Street', reminder_email_subject: 'See you soon', rating_email_intro: 'How was it?',
+    })
+    for (const key of ['venue_location_id', 'series_id', 'phone_required']) expect(saved()).not.toHaveProperty(key)
+    expect(syncEventSessions.mock.calls[0][1].sessions).toEqual([{ id: W1, start_time: '10:00', label: null, capacity: 20 }])
+  })
+  it('writes what it does name, a cleared field included', async () => {
+    row.description = 'Old'
+    await patch({ description: null, ticket_price_cents: 0, sessions: [{ id: W1, start_time: '11:00', capacity: 5 }] })
+    expect(saved()).toMatchObject({ description: null, non_member_fee_cents: 0 })
+    expect(syncEventSessions.mock.calls[0][1].sessions).toEqual([{ id: W1, start_time: '11:00', capacity: 5 }])
+  })
+  it.each([['a studio-only field', { member_pricing_enabled: true }], ['the status', { status: 'published' }], ['a list', []]])('refuses %s and writes nothing', async (_n, body) => {
+    expect((await patch(body)).status).toBe(400)
+    expect(saved()).toBeUndefined()
+  })
+  it('404 for another host\'s event, 401 signed out', async () => {
+    row.host_id = 'h2'
+    expect((await patch({ name: 'x' })).status).toBe(404)
+    session = null
+    expect((await patch({ name: 'x' })).status).toBe(401)
+    expect(saved()).toBeUndefined()
   })
 })

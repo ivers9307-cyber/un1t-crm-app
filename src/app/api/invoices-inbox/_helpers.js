@@ -11,7 +11,7 @@ import { hasPermissionForLocation } from '@/lib/permissions'
 import { logError } from '@/lib/log'
 
 export const ROW_SELECT = `
-  id, location_id, sender_email, subject, email_message_id,
+  id, location_id, source_type, source_contractor_invoice_id, sender_email, subject, email_message_id,
   attachment_bucket, attachment_path, attachment_filename, attachment_size_bytes, attachment_mime_type,
   status, received_at,
   quality_reviewed_at, quality_reviewed_by,

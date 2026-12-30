@@ -99,12 +99,12 @@ describe('LabourPanel', () => {
   })
 
   it('names who worked with no pay on file, with hours and reason', () => {
-    expect(html()).toContain('No pay on file, so not counted: Sam Demo (1h, no salary)')
+    expect(html()).toContain('No pay on file, so not counted: Sam Demo (1h, no salary or hourly rate)')
   })
 
   it('a salaried person with no studio to charge is named on their own line, not as "no pay on file"', () => {
     const out = html({ ...VM, uncosted: [...VM.uncosted, { name: 'Max Beta', reason: 'no_studio', hours: 0 }] })
-    expect(out).toContain('No pay on file, so not counted: Sam Demo (1h, no salary).')
+    expect(out).toContain('No pay on file, so not counted: Sam Demo (1h, no salary or hourly rate).')
     expect(out).toContain('Salary not counted (no active studio): Max Beta.')
     expect(out).not.toContain('no_studio')
     expect(out).not.toContain('Max Beta (0h')

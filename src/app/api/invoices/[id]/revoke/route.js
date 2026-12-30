@@ -36,10 +36,9 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
     return NextResponse.json(
       {
         success: false,
-        error:
-          inv.status === 'approved'
-            ? 'This invoice has already been approved and cannot be revoked.'
-            : `This invoice is in '${inv.status}' state and cannot be revoked.`,
+        error: inv.status === 'approved' || inv.status === 'awaiting_accountant_review'
+          ? 'This invoice has already been approved and cannot be revoked.'
+          : 'This invoice has already been decided and cannot be revoked.',
       },
       { status: 409 }
     )

@@ -37,6 +37,15 @@ describe('sdk.staff', () => {
     expect(fetchImpl).toHaveBeenCalledWith('/api/staff/p1/send-password-reset', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('the archive calls (STAFFARCH.1)', async () => {
+    const fetchImpl = vi.fn(async () => okResponse({ success: true }))
+    const { staff } = createSdk({ baseUrl: '', getAuthHeaders: () => ({}), fetchImpl })
+    await staff.archived(); await staff.archivePlan('p', 'a'); await staff.archive('p', 'a'); await staff.restore('p', 'a')
+    expect(fetchImpl.mock.calls.map(([u, o]) => `${o.method} ${u}`)).toEqual([
+      'GET /api/staff/archived', 'GET /api/staff/p/studios/a/archive', 'POST /api/staff/p/studios/a/archive', 'POST /api/staff/p/studios/a/restore',
+    ])
+  })
+
   it('create(payload) POSTs /api/staff with the payload body', async () => {
     const fetchImpl = vi.fn(async () => okResponse({ success: true, data: { id: 'new1' } }))
     const sdk = createSdk({ baseUrl: '', getAuthHeaders: () => ({}), fetchImpl })

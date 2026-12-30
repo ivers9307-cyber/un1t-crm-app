@@ -43,6 +43,28 @@ describe('AppShell (PERF.6)', () => {
     expect(replace).toHaveBeenCalledWith('/login?redirect=%2Fcontacts')
   })
 
+  it('holds a new person in their setup, except on the pages that stay open', async () => {
+    const shell = <AppShell user={{ id: 'u1' }} setupLocked><p>body</p></AppShell>
+    pathname = '/contacts'
+    expect(render(shell).container.innerHTML).toBe('')
+    expect(replace).toHaveBeenCalledWith('/setup')
+    cleanup(); replace.mockClear()
+    pathname = '/setup/policies'
+    render(shell)
+    expect(screen.getByText('body')).toBeTruthy()
+    expect(screen.queryByTestId('staff-shell')).toBeNull()
+    cleanup()
+    for (const open of ['/account/contracts/1', '/schedule/time-off', '/policies']) {
+      pathname = open
+      render(shell)
+      expect((await screen.findByTestId('staff-shell')).textContent).toBe('body')
+      cleanup()
+    }
+    pathname = '/terms'
+    render(shell)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('still treats a landing page slug as public', () => {
     pathname = '/stillorgan'
     render(<AppShell user={null} publicPageSlugs={['stillorgan']}><p>studio</p></AppShell>)

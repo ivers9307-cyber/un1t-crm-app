@@ -36,7 +36,7 @@ describe('ContractTemplateForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create template' }))
     await waitFor(() => expect(push).toHaveBeenCalledWith('/contracts/templates'))
     expect(sent()).toEqual(['POST', '/api/contract-templates', {
-      name: 'New one', description: null, body_markdown: 'Text {{size}}', employment_type: 'both', active: true,
+      name: 'New one', description: null, body_markdown: 'Text {{size}}', employment_type: 'both', auto_for: null, active: true,
       variables_schema: [{ key: 'size', label: 'Shirt size', type: 'text', required: false }],
     }])
     expect(refresh).toHaveBeenCalled()
@@ -49,9 +49,23 @@ describe('ContractTemplateForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(push).toHaveBeenCalled())
     expect(sent()).toEqual(['PATCH', '/api/contract-templates/t-1', {
-      name: 'Coach', description: 'For coaches', body_markdown: 'Hello {{start_date}}', employment_type: 'fte', active: false,
+      name: 'Coach', description: 'For coaches', body_markdown: 'Hello {{start_date}}', employment_type: 'fte', auto_for: null, active: false,
       variables_schema: initial.variables_schema,
     }])
+  })
+
+  it('is used for new people when chosen, and not once its employment type stops fitting', async () => {
+    render(<ContractTemplateForm initial={{ ...initial, auto_for: 'hourly' }} isEdit />)
+    const auto = screen.getByLabelText('Use it for new people')
+    expect([...auto.options].map((o) => o.value)).toEqual(['', 'salary', 'hourly'])
+    fireEvent.change(auto, { target: { value: 'salary' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(sent()[2].auto_for).toBe('salary'))
+    cleanup()
+    render(<ContractTemplateForm initial={{ ...initial, auto_for: 'hourly' }} isEdit />)
+    fireEvent.change(screen.getByLabelText('Employment type'), { target: { value: 'contractor' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(sent()[2].auto_for).toBeNull())
   })
 
   it('removing a detail leaves it out', async () => {

@@ -83,6 +83,7 @@ import {
   coverNoticesByLocation, swapCounterparties, AUTH_BAN_DURATION,
 } from '@/lib/staff-tombstone'
 import { readLoginDisposition } from '@/lib/staff-login-access'
+import { clearStaffPhotos } from '@/lib/staff-photo'
 import { generateStrongPassword } from '@/lib/strong-password'
 
 export const runtime = 'nodejs'
@@ -251,13 +252,25 @@ export async function DELETE(request, props) {
   // Defence in depth: the deactivate flow already revoked door access. A UniFi
   // failure does not stop the delete — the UniFi user is keyed on its own id
   // and the door flags are about to be deleted with profile_locations.
-  for (const link of profile.profile_locations || []) {
+  // STAFFARCH.1 — doors left on at a studio they were archived from count too:
+  // the delete clears that record.
+  const { data: left, error: leftError } = await db.from('staff_studio_archive').select('link, locations(id, name, settings)').eq('profile_id', id)
+  if (leftError) {
+    console.warn('[permanent-delete] could not read their archived studios:', leftError.message)
+    return NextResponse.json({ success: false, error: 'We could not check whether their doors are still on, so nothing was deleted. Try again.' }, { status: 503 })
+  }
+  const doorsLeftOn = []
+  for (const link of [...(profile.profile_locations || []), ...(left || []).map((a) => ({ ...a.link, locations: a.locations }))]) {
     if (!link.unifi_door_access || !link.unifi_user_id || !link.locations) continue
     const cfg = await getUnifiConfig(db, link.locations)
-    if (!cfg.configured) continue
+    if (!cfg.configured) {
+      doorsLeftOn.push(link.locations.name)
+      continue
+    }
     try {
       await revokeUnifiUserPolicies(cfg, link.unifi_user_id)
     } catch (e) {
+      doorsLeftOn.push(link.locations.name)
       console.warn(`[permanent-delete] unifi revoke failed at ${link.locations.name}:`, e instanceof UnifiError ? e.message : e?.message || e)
     }
   }
@@ -281,6 +294,7 @@ export async function DELETE(request, props) {
   const auth = await finishTombstoneAuth(db, id)
   const disposition = auth.disposition
   const warnings = [...auth.warnings]
+  if (doorsLeftOn.length > 0) warnings.push(`Their doors may still be on at ${doorsLeftOn.join(' and ')}. Remove them in UniFi.`)
 
   try {
     const bucket = db.storage.from('branding')
@@ -290,6 +304,8 @@ export async function DELETE(request, props) {
   } catch (e) {
     console.warn('[permanent-delete] signature photo cleanup failed:', e?.message)
   }
+  // ONBOARD.5 — their own photo. The function has already cleared avatar_url.
+  if (!(await clearStaffPhotos(db, id)).ok) warnings.push('Their profile photo file was not removed. Remove the folder with their id from the staff-photos bucket in Supabase.')
 
   // Role history. Written AFTER the function succeeded (the old route wrote it
   // first and left a "deleted" record behind every failed attempt), from the

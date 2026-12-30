@@ -11,6 +11,8 @@ vi.mock('next/link', () => ({
   default: ({ href, children, className }) => <a href={typeof href === 'string' ? href : ''} className={className}>{children}</a>,
 }))
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+
 import StaffSearchableList from './StaffSearchableList'
 
 const STAFF = [{ id: 's1', full_name: 'Sam', email: 'sam@example.test', role: 'staff', active: true, profile_locations: [] }]

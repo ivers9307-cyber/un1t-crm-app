@@ -52,7 +52,7 @@ function PlatformMemberPrivacyPolicy() {
       <div className="mx-auto max-w-3xl px-6 py-12">
         <header className="mb-10">
           <h1 className="text-3xl font-bold tracking-tight">Privacy policy</h1>
-          <p className="mt-2 text-sm text-gray-500">Last updated 28 December 2026</p>
+          <p className="mt-2 text-sm text-gray-500">Last updated 29 December 2026</p>
         </header>
 
         <section className="prose prose-gray max-w-none">
@@ -229,7 +229,7 @@ function PlatformMemberPrivacyPolicy() {
             our property, CCTV cameras operate in public areas of our premises.
             Signage is displayed where CCTV is in use. Cameras are not installed
             in changing areas or toilets. Footage is retained for{' '}
-            <strong>60 days</strong> unless it is needed to investigate an
+            <strong>30 days</strong> unless it is needed to investigate an
             incident, and is accessed only by authorised personnel or shared with
             An Garda S&iacute;och&aacute;na or other authorities where required by
             law.
@@ -267,7 +267,7 @@ function PlatformMemberPrivacyPolicy() {
           <ul className="list-disc pl-6 space-y-1">
             <li>Membership and booking records: for the duration of your membership plus up to seven years for accounting and legal purposes.</li>
             <li>Marketing leads (no membership): until you opt out or after a period of inactivity.</li>
-            <li>CCTV footage: 60 days, unless needed for an incident.</li>
+            <li>CCTV footage: 30 days, unless needed for an incident.</li>
             <li>Website analytics: as set by the relevant tool&rsquo;s retention settings.</li>
           </ul>
 

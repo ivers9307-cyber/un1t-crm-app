@@ -75,4 +75,4 @@ export const POST = withHostAuth(async ({ session, host, db, request, params }) 
     })
   }
   return NextResponse.json({ success: true, data: { checked_in: members.length } })
-})
+}, { app: true })

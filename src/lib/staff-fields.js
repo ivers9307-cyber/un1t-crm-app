@@ -34,7 +34,7 @@ export const STAFF_MANAGED_FIELDS = Object.freeze([
 // (mobile/lib/staff-edit.js buildStaffAssignmentsPatch). The server leaves
 // every key a PUT omits unchanged, so the rest never needs to travel.
 export const STAFF_MANAGED_LINK_FIELDS = Object.freeze([
-  'location_id', 'role', 'is_default', 'permissions', 'unifi_door_access',
+  'location_id', 'role', 'position', 'is_default', 'permissions', 'unifi_door_access',
 ])
 
 export const STAFF_MANAGED_SELECT =

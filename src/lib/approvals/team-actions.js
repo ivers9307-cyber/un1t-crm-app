@@ -69,6 +69,13 @@ export const TEAM_ACTIONS = {
     reasonLabel: 'Reason for the contractor',
     reasonRequired: true,
     approve: (item) => call(item, `/api/invoices/${item.id}/approve`),
+    // CONTRINV.1 — a third answer: approved, but with nothing sent to accounts.
+    other: {
+      label: 'Already paid',
+      confirm: 'Mark this invoice as already paid? The contractor is told it is approved, and nothing goes to accounts or Xero.',
+      run: (item) => call(item, `/api/invoices/${item.id}/already-paid`),
+      doneText: 'Marked as already paid. No bill was sent to Xero.',
+    },
     decline: (item, reason) => call(item, `/api/invoices/${item.id}/decline`, { body: { reason: orNull(reason) } }),
     approvedText: 'Approved. It goes to the accountant queue.',
     declinedText: 'Declined. The contractor has been told.',
@@ -86,6 +93,16 @@ export const TEAM_ACTIONS = {
     approvedText: 'Approved.',
     declinedText: 'Rejected.',
     pageLabel: 'Time Off',
+  },
+  location_excuses: {
+    approveLabel: 'Excuse them',
+    declineLabel: 'They will use location',
+    reasonRequired: false,
+    declineConfirm: 'Press Confirm only when you have talked and they agreed. Their app then asks for location again.',
+    approve: (item) => call(item, `/api/schedule/location-excuses/${item.id}`, { body: { decision: 'excuse' } }),
+    decline: (item) => call(item, `/api/schedule/location-excuses/${item.id}`, { body: { decision: 'close' } }),
+    approvedText: 'Excused. They clock in by hand from now on.',
+    declinedText: 'Closed. Their app asks for location again.',
   },
   shift_swaps: {
     approveLabel: 'Approve',

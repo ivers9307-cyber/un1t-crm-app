@@ -1,6 +1,6 @@
 // SEQPAGEGATE.1 — the sequence the builder's CLIENT components receive.
 //
-// /automations/[id] used to pass the whole email_sequences row (select('*'))
+// /sequences/[id] used to pass the whole email_sequences row (select('*'))
 // and every step (email HTML, design_json) into SequenceFlowBuilder and
 // AutomationPerformance, both 'use client', so webhook_secret travelled in
 // the RSC payload to anyone who could open the builder. The builder needs

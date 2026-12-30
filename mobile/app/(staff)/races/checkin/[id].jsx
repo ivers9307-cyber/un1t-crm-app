@@ -18,7 +18,7 @@ import Tag from '../../../../components/ui/Tag'
 import { useLocalSearchParams, Stack, useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../../lib/auth-context'
-import { canMobile } from '../../../../lib/permissions'
+import { useEventSide } from '../../../../lib/event-side'
 import { useStudioZone } from '../../../../lib/use-studio-zone'
 import BackHeaderLeft from '../../../../components/BackHeaderLeft'
 import { getCheckinRoster, checkInMember, undoCheckInMember, checkInWholeTeam } from '../../../../lib/event-checkin-api'
@@ -41,8 +41,9 @@ function Chip({ label, tone }) {
 export default function MobileEventCheckin() {
   const { id } = useLocalSearchParams()
   const router = useRouter()
-  const { profile, activeLocation } = useAuth()
-  const canView = canMobile(profile, 'races', activeLocation)
+  const { activeLocation } = useAuth()
+  // HOSTAPP.1 — `mine`: an event of the host this person is linked to.
+  const { mine, canView, q } = useEventSide()
   // The list is opened from the active studio's events, and the roster answer
   // names no studio: the active studio's clock is the event's.
   const zone = useStudioZone()
@@ -70,7 +71,7 @@ export default function MobileEventCheckin() {
     let res = null
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const mark = tapClock.current.mark()
-      const answer = await getCheckinRoster(id, { locationId: activeLocation?.id })
+      const answer = await getCheckinRoster(id, { locationId: activeLocation?.id, mine })
       if (!tapClock.current.isStale(mark)) { res = answer; break }
     }
     if (!res) return // taps kept finishing under it: the rows they set stand
@@ -79,7 +80,7 @@ export default function MobileEventCheckin() {
     setEvent(res.data?.event || null)
     setRegistrations(Array.isArray(res.data?.registrations) ? res.data.registrations : [])
     setOthers(Array.isArray(res.data?.others) ? res.data.others : [])
-  }, [id, activeLocation?.id])
+  }, [id, activeLocation?.id, mine])
 
   useFocusEffect(useCallback(() => {
     if (!canView) { setLoading(false); return }
@@ -116,8 +117,8 @@ export default function MobileEventCheckin() {
       let res = null
       try {
         res = next
-          ? await checkInMember(id, { teamMemberId: member.id, registrationId: regId, locationId: activeLocation?.id })
-          : await undoCheckInMember(id, { teamMemberId: member.id, registrationId: regId, locationId: activeLocation?.id })
+          ? await checkInMember(id, { teamMemberId: member.id, registrationId: regId, locationId: activeLocation?.id, mine })
+          : await undoCheckInMember(id, { teamMemberId: member.id, registrationId: regId, locationId: activeLocation?.id, mine })
       } catch {
         res = null
       }
@@ -151,7 +152,7 @@ export default function MobileEventCheckin() {
     try {
       let res = null
       try {
-        res = await checkInWholeTeam(id, { registrationId: reg.id, locationId: activeLocation?.id })
+        res = await checkInWholeTeam(id, { registrationId: reg.id, locationId: activeLocation?.id, mine })
       } catch {
         res = null
       }
@@ -178,9 +179,9 @@ export default function MobileEventCheckin() {
     <View className="flex-1 bg-un1t-bg">
       <Stack.Screen options={{
         title: 'Check-in',
-        headerLeft: () => <BackHeaderLeft label="Back" fallbackHref={`/events/${id}`} />,
+        headerLeft: () => <BackHeaderLeft label="Back" fallbackHref={mine ? `/events/mine/${id}` : `/events/${id}`} />,
         headerRight: () => (canView ? (
-          <Pressable onPress={() => router.push('/races/scan')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Scan a ticket" className="min-h-[44px] min-w-[44px] active:opacity-60 flex-row items-center justify-center">
+          <Pressable onPress={() => router.push(`/races/scan${q}`)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Scan a ticket" className="min-h-[44px] min-w-[44px] active:opacity-60 flex-row items-center justify-center">
             <Ionicons name="scan-outline" size={20} color={colors.accent} />
             <Text className="text-un1t-accent text-row font-medium ml-1">Scan</Text>
           </Pressable>

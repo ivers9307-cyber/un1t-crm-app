@@ -35,6 +35,8 @@ export function AuthProvider({ children }) {
   // `profile` above is the TARGET's, not the underlying master's.
   // The banner reads this to render "Viewing as X · Stop".
   const [impersonatingFrom, setImpersonatingFrom] = useState(null)
+  // HOSTAPP.1 — { id, name } of the event host this login is linked to, or null.
+  const [host, setHost] = useState(null)
 
   const refresh = useCallback(async (locationOverride) => {
     // PHONEHOME.1 — with no explicit pick, ask for the studio this person last
@@ -59,6 +61,7 @@ export function AuthProvider({ children }) {
       setLocations(result.data.locations || [])
       setActiveLocation(result.data.activeLocation || null)
       setImpersonatingFrom(result.data.impersonatingFrom || null)
+      setHost(result.data.host || null)
       setError(null)
       // STUDIO-NATIVE-PIN — on a paired studio device, cache this user's
       // menu so their next tap-in paints instantly. Best-effort; never
@@ -135,6 +138,7 @@ export function AuthProvider({ children }) {
         hydrateFromCache(newSession.user?.id).finally(() => { refresh().catch(() => {}) })
       } else {
         setProfile(null)
+        setHost(null)
         setLocations([])
         setActiveLocation(null)
       }
@@ -261,6 +265,7 @@ export function AuthProvider({ children }) {
         loading,
         error,
         impersonatingFrom,
+        host,
         signIn,
         requestCode,
         verifyCode,

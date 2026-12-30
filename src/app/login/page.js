@@ -15,6 +15,7 @@ import { Button, Field } from '@/components/ui'
 import SignInFrame, { SignInHeading, SignInNotice, SIGN_IN_BUTTON, SIGN_IN_INPUT, SIGN_IN_LINK } from '@/components/signin/SignInFrame'
 import { createBrowserClient } from '@/lib/supabase'
 import { safeInternalPath } from '@/lib/urlish'
+import { EMAIL_OTP_LENGTH, OTP_PLACEHOLDER, isCompleteOtp, normalizeOtpInput } from 'shared/otp'
 import { DEACTIVATED_MESSAGE, isBannedSignInError, fetchAccountState } from '@/lib/login-account-state'
 
 // useSearchParams wants dynamic rendering; the Suspense boundary lets Next.js
@@ -42,7 +43,9 @@ function LoginInner() {
   const searchParams = useSearchParams()
   // Sanitise the post-login redirect: /login?redirect=//evil.com (or
   // javascript:/backslash variants) is otherwise handed to router.push().
-  const redirect = safeInternalPath(searchParams.get('redirect'))
+  // ONBOARD.3 — from the welcome email. It carries no secret and no address.
+  const welcome = searchParams.get('welcome') === '1'
+  const redirect = safeInternalPath(searchParams.get('redirect'), welcome ? '/setup' : '/')
 
   const [mode, setMode] = useState('magic') // 'magic' | 'password' | 'forgot'
   const [email, setEmail] = useState('')
@@ -50,6 +53,7 @@ function LoginInner() {
   // Seed the error from a failed /auth/confirm bounce (?error=link_expired).
   const [error, setError] = useState(() => CONFIRM_ERRORS[searchParams.get('error')] || null)
   const [success, setSuccess] = useState(null)
+  const [codeSent, setCodeSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [branding, setBranding] = useState(null)
   // ACTIVEUSER.1 — its own state, not `error`: switchMode() clears errors, and
@@ -160,7 +164,8 @@ function LoginInner() {
       } else {
         // Success, or an unknown email: identical message so a login attempt
         // can't confirm whether an email is a staff account.
-        setSuccess(`If ${email} is a staff account, a login link is on its way.`)
+        setSuccess(`If ${email} is a staff account, a sign-in email is on its way.`)
+        setCodeSent(true)
       }
     } catch {
       setError("Couldn't send the link. Try again, or use a password below.")
@@ -199,6 +204,33 @@ function LoginInner() {
       setError(err.message || 'Sign-in failed')
     } finally {
       setBusy(false)
+    }
+  }
+
+  // ONBOARD.3 — the code in the same email as the link. The link only works in
+  // the browser that asked for it, and an email app often opens another one.
+  // Returns the words for a refusal, or null.
+  async function handleCode(token) {
+    try {
+      const supa = createBrowserClient()
+      const { error } = await supa.auth.verifyOtp({ email, token, type: 'email' })
+      if (error) {
+        logAuthEvent({ action: 'auth.sign_in', ok: false, email, reason: error.message })
+        if (isBannedSignInError(error)) { setSuccess(null); setAccountNotice(DEACTIVATED_MESSAGE); return null }
+        return error.status === 429 ? 'Too many tries. Wait a minute, then try again.' : 'That code did not work. Check it, or ask for a new one.'
+      }
+      if ((await fetchAccountState()) === 'deactivated') {
+        logAuthEvent({ action: 'auth.sign_in', ok: false, email, reason: 'account deactivated' })
+        setSuccess(null); setAccountNotice(DEACTIVATED_MESSAGE)
+        await supa.auth.signOut({ scope: 'local' })
+        return null
+      }
+      logAuthEvent({ action: 'auth.sign_in', ok: true, email })
+      router.push(redirect)
+      router.refresh()
+      return null
+    } catch {
+      return 'No answer came back. Check your connection and try again.'
     }
   }
 
@@ -259,16 +291,18 @@ function LoginInner() {
       )}
 
       {success ? (
-        <LinkSent message={success} onBack={() => setSuccess(null)} />
+        <LinkSent message={success} onCode={codeSent ? handleCode : null} onBack={() => { setSuccess(null); setCodeSent(false) }} />
       ) : (
         <>
           {mode === 'magic' && (
             <form onSubmit={handleMagicLink}>
-              <SignInHeading lead="We’ll email you a link to sign in.">Sign in</SignInHeading>
+              {welcome
+                ? <SignInHeading lead="Type the address your welcome email came to. We’ll send you a code to sign in.">Welcome to the team</SignInHeading>
+                : <SignInHeading lead="We’ll email you a link and a code to sign in.">Sign in</SignInHeading>}
               {emailField}
               {alerts}
               <Button type="submit" size="lg" loading={busy} disabled={!email} className={SIGN_IN_BUTTON}>
-                {busy ? 'Sending…' : 'Email me a login link'}
+                {busy ? 'Sending…' : welcome ? 'Send me a code' : 'Email me a login link'}
               </Button>
               <div className="mt-3">{modeLink('password', 'Sign in with a password instead')}</div>
             </form>
@@ -313,8 +347,18 @@ function LoginInner() {
 
 // What the next step is after asking for a link. It replaces the form, so
 // focus moves to its heading and a screen reader reads on from there.
-function LinkSent({ message, onBack }) {
+function LinkSent({ message, onCode, onBack }) {
   const headingRef = useRef(null)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true); setError(null)
+    setError(await onCode(normalizeOtpInput(code)))
+    setBusy(false)
+  }
   useEffect(() => { headingRef.current?.focus() }, [])
   return (
     <>
@@ -322,6 +366,16 @@ function LinkSent({ message, onBack }) {
         <Mail size={28} strokeWidth={1.75} />
       </div>
       <SignInHeading headingRef={headingRef} lead={message}>Check your email</SignInHeading>
+      {onCode && (
+        <form onSubmit={submit} className="mb-3">
+          <Field id="login-code" label={`Code, ${EMAIL_OTP_LENGTH} digits`} error={error} className="mb-[18px]">
+            {(props) => (
+              <input {...props} type="text" inputMode="numeric" autoComplete="one-time-code" value={code} placeholder={OTP_PLACEHOLDER} disabled={busy} onChange={(e) => setCode(normalizeOtpInput(e.target.value))} className={SIGN_IN_INPUT} />
+            )}
+          </Field>
+          <Button type="submit" size="lg" loading={busy} disabled={!isCompleteOtp(code)} className={SIGN_IN_BUTTON}>Continue</Button>
+        </form>
+      )}
       <Button variant="ghost" className={SIGN_IN_LINK} onClick={onBack}>Use a different email</Button>
     </>
   )

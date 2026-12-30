@@ -102,6 +102,7 @@ export const NOTIFIED_AT_SOURCE = Object.freeze({
   agent_requests: 'src/lib/agent/approval-notify.js',
   time_off: 'src/lib/time-off-request.js',
   time_off_cancellations: 'src/lib/time-off-request.js',
+  location_excuses: 'src/lib/location-excuses.js',
   shift_swaps: 'src/app/api/schedule/swaps/[id]/route.js',
   offer_purchases: 'src/lib/sale-offers.js',
   trial_purchases: 'src/lib/trial-purchase-processor.js',

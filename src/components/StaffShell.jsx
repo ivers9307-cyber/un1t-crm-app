@@ -13,6 +13,7 @@ import StudioPhoneBar, { AccountPhoneBar, PlatformPhoneBar } from './PhoneBar'
 import ImpersonationBanner from './ImpersonationBanner'
 import SupportBanner from './SupportBanner'
 import PendingContractsAlert from './PendingContractsAlert'
+import SetupReminder from './SetupReminder'
 import CommandPalette from './CommandPalette'
 import { isAccountTierPath } from '@/lib/account-nav'
 import { isPlatformTierPath } from '@/lib/platform-nav'
@@ -122,6 +123,7 @@ export default function StaffShell({ user, isLinkedHost, pathname, look, childre
             prompted to sign. It fetches the caller's OWN pending contracts
             and hides itself on /account/contracts. */}
         <PendingContractsAlert />
+        <SetupReminder />
         {/* Keying the page subtree on the active location remounts it
             when the location switches. The Sidebar already updates from
             the refreshed `user` prop, but client components inside a

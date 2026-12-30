@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// INBOXFOLLOW.1 — the inbox's five queues, longest-waiting-first sort, row
-// chips, the studio's follow-up config from the list response, and the
-// one-minute tick that moves threads between queues. Fictional names only.
+// INBOXFOLLOW.1, MSGLIST.1 — the list's four tabs, newest first with the older
+// chats under their own heading, one label a row, the studio's follow-up config
+// from the list response, and the one-minute tick that moves threads between
+// tabs. Fictional names only.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, cleanup, screen, fireEvent, within, act } from '@testing-library/react'
 
@@ -35,11 +36,11 @@ let FOLLOWUP
 beforeEach(() => {
   FOLLOWUP = { quietHours: 48, nudgeEnabled: false }
   WA = [
-    // Newest message first in the list, but the longest wait is Bea.
+    // Bea wrote 30 hours ago: too long ago for an ordinary reply.
     waiting('w1', 'Cara Newest', 1),
-    waiting('w2', 'Bea Longest', 30),
+    waiting('w2', 'Bea Older', 30, { window_expires_at: ago(6 * H) }),
     { id: 'w3', contacts: { name: 'Dan Mia' }, last_message_at: ago(2 * H), last_message_direction: 'outbound', handoff_requested_at: ago(2 * H), last_message_preview: 'Mia: a person will help', window_expires_at: ahead(2 * H) },
-    { id: 'w4', contacts: { name: 'Eve Coach' }, last_message_at: ago(5 * H), last_message_direction: 'outbound', staff_owned_since: ago(5 * H), staff_waiting_since: ago(5 * H), last_message_preview: 'Coach: see you Friday', window_expires_at: ahead(5 * H), assigned_to: ME },
+    { id: 'w4', contacts: { name: 'Eve Coach' }, last_message_at: ago(5 * H), last_message_direction: 'outbound', staff_owned_since: ago(5 * H), staff_waiting_since: ago(5 * H), last_message_preview: 'see you Friday', last_sender: 'Sam', window_expires_at: ahead(5 * H), assigned_to: ME },
     { id: 'w5', contacts: { name: 'Fay Snoozed' }, last_message_at: ago(6 * H), last_message_direction: 'inbound', customer_waiting_since: ago(6 * H), snoozed_until: '2026-11-27T09:00:00Z', snooze_note: 'Away until Friday', last_message_preview: 'Can I move my class?' },
     { id: 'w6', contacts: { name: 'Gus Approval' }, last_message_at: ago(8 * H), last_message_direction: 'outbound', pending_approval: true, last_message_preview: 'Pending pack', window_expires_at: ago(H) },
   ]
@@ -71,37 +72,49 @@ const names = () => screen.getAllByRole('button')
   .filter(t => /Cara|Bea|Dan|Eve|Fay|Gus|ivy/.test(t))
 const chip = (label) => screen.getByRole('button', { name: new RegExp(`^${label}`) })
 
-describe('queue chips', () => {
-  it('shows the five queues in order with their counts, and opens on Needs reply', async () => {
+const firstNames = () => names().map(n => /Cara|Bea|Dan|Eve|Fay|Gus|ivy/.exec(n)[0])
+const labels = () => screen.queryAllByTestId('row-label').map(l => l.textContent)
+
+describe('the tabs', () => {
+  it('shows four tabs in order, with a count on Needs reply and Follow up only', async () => {
+    // Hal's chat has been quiet past the 48 hours, so it is the one to follow up.
+    WA.push({ id: 'w7', contacts: { name: 'Hal Quiet' }, last_message_at: ago(60 * H), last_message_direction: 'outbound', staff_owned_since: ago(60 * H), staff_waiting_since: ago(60 * H), last_message_preview: 'any luck?', last_sender: 'You' })
     await renderInbox()
-    const labels = screen.getAllByRole('button').map(b => b.textContent).filter(t => /^(Needs reply|Mia needs help|Waiting|Approvals|All)/.test(t))
-    expect(labels.map(l => l.replace(/\W+/g, ' ').trim())).toEqual(['Needs reply 3', 'Mia needs help 1', 'Waiting 2', 'Approvals 1', 'All'])
-    // Needs reply is selected: the answered, snoozed and Mia-only threads are not listed.
-    expect(names().map(n => n.replace(/ preview.*/, '')).length).toBe(3)
+    const group = screen.getByRole('group', { name: 'Filter by queue' })
+    const tabs = within(group).getAllByRole('button')
+    expect(tabs.map(t => t.textContent)).toEqual(['Needs reply 5', 'Follow up 1', 'Waiting', 'All'])
+    expect(tabs[0].getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(chip('Follow up'))
+    expect(screen.getByText('Hal Quiet')).toBeTruthy()
+    expect(names()).toHaveLength(0)
+    expect(labels()).toEqual(['Quiet 2 days'])
   })
 
-  it('Needs reply lists the longest wait first; the other queues keep newest first', async () => {
+  it('Needs reply is newest first, with the chats past 24 hours under Older', async () => {
     await renderInbox()
-    expect(names().map(n => /Bea|ivy|Cara/.exec(n)[0])).toEqual(['Bea', 'ivy', 'Cara'])
+    // Gus has a request to approve, but his window has closed, so he is with the older ones.
+    expect(firstNames()).toEqual(['Cara', 'Dan', 'ivy', 'Gus', 'Bea'])
+    const older = screen.getByRole('heading', { name: 'Older' })
+    const after = (name) => !!(older.compareDocumentPosition(screen.getByText(name)) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(['@ivy.gram', 'Gus Approval', 'Bea Older'].map(after)).toEqual([false, true, true])
+    expect(screen.getByText('More than 24 hours since they wrote. WhatsApp only lets you send a template.')).toBeTruthy()
+  })
+
+  it('has no Older heading on the other tabs, or when nothing is older', async () => {
+    await renderInbox()
     fireEvent.click(chip('All'))
-    expect(names().map(n => /Cara|Bea|Dan|Eve|Fay|Gus|ivy/.exec(n)[0])).toEqual(['Cara', 'Dan', 'ivy', 'Eve', 'Fay', 'Gus', 'Bea'])
+    expect(firstNames()).toEqual(['Cara', 'Dan', 'ivy', 'Eve', 'Fay', 'Gus', 'Bea'])
+    expect(screen.queryByRole('heading', { name: 'Older' })).toBeNull()
+    cleanup()
+    WA = [WA[0]]
+    await renderInbox()
+    expect(screen.queryByRole('heading', { name: 'Older' })).toBeNull()
   })
 
-  it('Mia needs help, Waiting and Approvals each show their own threads', async () => {
-    await renderInbox()
-    fireEvent.click(chip('Mia needs help'))
-    expect(names()).toHaveLength(1)
-    expect(names()[0]).toContain('Dan Mia')
-    fireEvent.click(chip('Waiting'))
-    expect(names().map(n => /Eve|Fay/.exec(n)[0]).sort()).toEqual(['Eve', 'Fay'])
-    fireEvent.click(chip('Approvals'))
-    expect(names()).toHaveLength(1)
-    expect(names()[0]).toContain('Gus Approval')
-  })
-
-  it('the owner filter narrows every queue', async () => {
+  it('the owner filter narrows every tab', async () => {
     await renderInbox()
     fireEvent.click(chip('Waiting'))
+    expect(firstNames().sort()).toEqual(['Eve', 'Fay'])
     const group = screen.getByRole('group', { name: 'Filter by owner' })
     fireEvent.click(within(group).getByRole('button', { name: 'Mine' }))
     expect(names()).toHaveLength(1)
@@ -110,41 +123,44 @@ describe('queue chips', () => {
 })
 
 describe('rows', () => {
-  it('shows the wait chip and window chip, and the amber Needs human badge', async () => {
+  it('each row has at most one label; an older chat has none unless a person is needed', async () => {
     await renderInbox()
-    expect(screen.getAllByTestId('wait-chip').map(c => c.textContent)).toEqual(['waiting 1 day', 'waiting 3h', 'waiting 1h'])
-    expect(screen.getAllByTestId('window-chip').map(c => c.textContent)).toEqual(['closes in 10h', 'closes in 10h'])
-    fireEvent.click(chip('Mia needs help'))
-    expect(screen.getByText('Needs human')).toBeTruthy()
-    expect(screen.getByTestId('window-chip').textContent).toBe('closes in 2h')
+    // Cara, Dan, then (older) Gus. Instagram has no reply window, so ivy has none.
+    expect(labels()).toEqual(['10h left to reply', 'Mia needs help', 'Request to approve'])
   })
 
-  it('a coach-owned thread says quiet, and a snoozed one replaces its preview with the snooze line', async () => {
+  it('always shows the last message, with who wrote it when it was us', async () => {
     await renderInbox()
     fireEvent.click(chip('Waiting'))
-    expect(screen.getByTestId('wait-chip').textContent).toBe('quiet 5h')
-    expect(screen.getByTestId('state-line').textContent).toBe('Snoozed until Fri 09:00 · Away until Friday')
-    expect(screen.queryByText('Can I move my class?')).toBeNull()
-    expect(screen.getByText('Coach: see you Friday')).toBeTruthy()
+    expect(labels()).toEqual(['Snoozed until Fri 09:00 · Away until Friday'])
+    expect(screen.getAllByTestId('row-preview').map(p => p.textContent)).toEqual(['Sam: see you Friday', 'Can I move my class?'])
   })
 
-  it('Mark handled shows on rows that need a reply or Mia\'s help, and not on a waiting row', async () => {
+  it('Done shows on rows that ask something of a person, and not on a waiting row', async () => {
     await renderInbox()
-    expect(screen.getAllByTitle('Mark handled: no reply needed')).toHaveLength(3)
-    fireEvent.click(chip('Mia needs help'))
-    expect(screen.getAllByTitle('Mark handled: hand back to Mia')).toHaveLength(1)
+    expect(screen.getAllByTitle('Done: no reply needed')).toHaveLength(3)
+    expect(screen.getAllByTitle('Done: hand back to Mia')).toHaveLength(1)
     fireEvent.click(chip('Waiting'))
-    expect(screen.queryAllByTitle(/Mark handled/)).toHaveLength(0)
+    expect(screen.queryAllByTitle(/^Done/)).toHaveLength(0)
+  })
+
+  it('pressing Done resolves that chat and takes it off the tab', async () => {
+    await renderInbox()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Done: no reply needed (Cara Newest)' })) })
+    const call = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(call[0]).toBe('/api/whatsapp/conversations/w1')
+    expect(JSON.parse(call[1].body)).toEqual({ resolved: true })
+    expect(screen.queryByText('Cara Newest')).toBeNull()
   })
 })
 
 describe('search and config', () => {
-  it('search ignores the queue chips', async () => {
+  it('search ignores the tabs', async () => {
     await renderInbox()
-    fireEvent.change(screen.getByPlaceholderText('Search people & messages'), { target: { value: 'Gus' } })
+    fireEvent.change(screen.getByPlaceholderText('Search people & messages'), { target: { value: 'Eve' } })
     await act(async () => { vi.advanceTimersByTime(400) })
     expect(names()).toHaveLength(1)
-    expect(names()[0]).toContain('Gus Approval')
+    expect(names()[0]).toContain('Eve Coach')
   })
 
   it('uses the studio\'s quiet window from the list response', async () => {
@@ -152,26 +168,29 @@ describe('search and config', () => {
     WA = [{ id: 'w4', contacts: { name: 'Eve Coach' }, last_message_at: ago(10 * H), last_message_direction: 'outbound', staff_owned_since: ago(10 * H), staff_waiting_since: ago(10 * H), last_message_preview: 'Coach: see you Friday' }]
     IG = []
     await renderInbox()
+    fireEvent.click(chip('Follow up'))
     expect(screen.queryByText('Eve Coach')).toBeNull()
     cleanup()
     FOLLOWUP = { quietHours: 4, nudgeEnabled: false }
     await renderInbox()
+    fireEvent.click(chip('Follow up'))
     expect(screen.getByText('Eve Coach')).toBeTruthy()
-    expect(screen.getByTestId('state-line').textContent).toBe('Gone quiet')
+    expect(labels()).toEqual(['Quiet 10h'])
   })
 })
 
 describe('the one-minute tick', () => {
-  it('moves a thread from Waiting to Needs reply when its quiet window ends, with no reload', async () => {
+  it('moves a thread from Waiting to Follow up when its quiet window ends, with no reload', async () => {
     // Quiet for 47 h 40 m of a 48 h window: it comes back in 20 minutes.
     WA = [{ id: 'w4', contacts: { name: 'Eve Coach' }, last_message_at: ago(47 * H + 40 * 60_000), last_message_direction: 'outbound', staff_owned_since: ago(48 * H), staff_waiting_since: ago(47 * H + 40 * 60_000), last_message_preview: 'Coach: see you Friday' }]
     IG = []
     await renderInbox()
+    fireEvent.click(chip('Follow up'))
     expect(screen.queryByText('Eve Coach')).toBeNull()
-    expect(chip('Waiting').textContent).toMatch(/^Waiting\W*1$/)
     await act(async () => { vi.advanceTimersByTime(21 * 60_000) })
     expect(screen.getByText('Eve Coach')).toBeTruthy()
-    expect(chip('Needs reply').textContent).toMatch(/^Needs reply\W*1$/)
-    expect(chip('Waiting').textContent).toBe('Waiting')
+    expect(chip('Follow up').textContent).toBe('Follow up 1')
+    fireEvent.click(chip('Waiting'))
+    expect(screen.queryByText('Eve Coach')).toBeNull()
   })
 })

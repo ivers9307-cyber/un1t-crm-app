@@ -60,6 +60,7 @@ export function mapProfileLocationToAssignment(pl) {
   return {
     location_id: pl.location_id,
     role: pl.role,
+    position: pl.position ?? null,
     is_default: !!pl.is_default,
     unifi_door_access: !!pl.unifi_door_access,
     // Surfaced so the staff edit UniFi user picker (mig 120) can show

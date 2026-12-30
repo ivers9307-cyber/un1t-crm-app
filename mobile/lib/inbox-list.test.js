@@ -7,40 +7,31 @@ const ago = (ms) => new Date(NOW - ms).toISOString()
 const CFG = { quietHours: 48, nudgeEnabled: false }
 
 const inbound = (id, waitedH, extra = {}) => ({
-  id, channel: 'whatsapp', last_message_direction: 'inbound',
+  id, channel: 'whatsapp', last_message_direction: 'inbound', window_expires_at: new Date(NOW + (24 - waitedH) * H).toISOString(),
   last_message_at: ago(waitedH * H), customer_waiting_since: ago(waitedH * H), ...extra,
 })
+const ids = ({ current, older }) => [current.map(c => c.id), older.map(c => c.id)]
 
 describe('rowsForQueue', () => {
-  it('Needs reply: the longest wait first, whatever the newest message', () => {
-    const list = [inbound('new', 1), inbound('oldest', 30), inbound('mid', 5)]
-    expect(rowsForQueue(list, 'needs_reply', NOW, CFG).map(c => c.id)).toEqual(['oldest', 'mid', 'new'])
+  it('Needs reply: the newest first, then the ones past 24 hours', () => {
+    const list = [inbound('oldest', 90), inbound('mid', 5), inbound('new', 1), inbound('late', 30), { ...inbound('ig', 40), channel: 'instagram' }]
+    expect(ids(rowsForQueue(list, 'needs_reply', NOW, CFG))).toEqual([['new', 'mid'], ['late', 'ig', 'oldest']])
   })
-  it('the other queues: newest message first', () => {
+  it('the other tabs: newest message first, nothing set apart', () => {
     const waiting = (id, h) => ({ id, channel: 'whatsapp', last_message_direction: 'outbound', last_message_at: ago(h * H), staff_waiting_since: ago(h * H) })
-    const list = [waiting('old', 20), waiting('new', 2), waiting('mid', 10)]
-    expect(rowsForQueue(list, 'waiting', NOW, CFG).map(c => c.id)).toEqual(['new', 'mid', 'old'])
-    expect(rowsForQueue([inbound('a', 9), inbound('b', 2)], 'all', NOW, CFG).map(c => c.id)).toEqual(['b', 'a'])
-  })
-  it('an Instagram row (channel: instagram) sorts and filters with the shared rules', () => {
-    const ig = { ...inbound('ig1', 40), channel: 'instagram' }
-    expect(rowsForQueue([inbound('wa1', 3), ig], 'needs_reply', NOW, CFG).map(c => c.id)).toEqual(['ig1', 'wa1'])
+    expect(ids(rowsForQueue([waiting('old', 20), waiting('new', 2), waiting('mid', 10)], 'waiting', NOW, CFG))).toEqual([['new', 'mid', 'old'], []])
+    expect(ids(rowsForQueue([inbound('a', 90), inbound('b', 2)], 'all', NOW, CFG))).toEqual([['b', 'a'], []])
   })
 })
 
 describe('rowDecor', () => {
-  it('wait chip, window chip and state line for a WhatsApp row', () => {
-    const conv = inbound('a', 2, { window_expires_at: new Date(NOW + 3 * H).toISOString(), snoozed_until: null })
-    const d = rowDecor(conv, NOW, CFG, 'Europe/Dublin')
-    expect(d.wait).toEqual({ text: 'waiting 2h', tone: 'amber' })
-    expect(d.window).toEqual({ text: 'closes in 3h', tone: 'amber' })
-    expect(d.stateLine).toBeNull()
+  it('time, last message and one label', () => {
+    expect(rowDecor(inbound('a', 2, { last_message_preview: 'Hello' }), NOW, CFG, 'Europe/Dublin'))
+      .toEqual({ time: '10:00', preview: 'Hello', label: { text: '22h left to reply', tone: 'apricot' } })
   })
-  it('Instagram shows no window chip; a snoozed row shows its state line', () => {
-    const conv = { ...inbound('b', 1), channel: 'instagram', window_expires_at: ago(H), snoozed_until: new Date(NOW + 24 * H).toISOString(), snooze_note: 'quote' }
-    const d = rowDecor(conv, NOW, CFG, 'Europe/Dublin')
-    expect(d.window).toBeNull()
-    expect(d.stateLine).toBe('Snoozed until Thu 12:00 · quote')
+  it('a snoozed row keeps its last message', () => {
+    const conv = inbound('b', 1, { last_message_preview: 'Hello', snoozed_until: new Date(NOW + 24 * H).toISOString() })
+    expect(rowDecor(conv, NOW, CFG, 'Europe/Dublin')).toMatchObject({ preview: 'Hello', label: { text: 'Snoozed until Thu 12:00' } })
   })
 })
 

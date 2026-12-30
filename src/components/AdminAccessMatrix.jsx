@@ -178,6 +178,7 @@ export default function AdminAccessMatrix({ organizations, locationsByOrg, staff
       } else {
         clearSelection()
       }
+      if (body.warning) setBulkError((was) => [was, body.warning].filter(Boolean).join(' '))
       router.refresh()
     } catch (e) {
       setBulkError(changeProblem(e))

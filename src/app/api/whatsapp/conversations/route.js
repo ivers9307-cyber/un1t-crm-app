@@ -5,6 +5,7 @@ import { inboxLocationIds } from '@/lib/inbox-location-ids'
 import { withAuth } from '@/lib/with-auth'
 import { logError } from '@/lib/log'
 import { attachAssigneeNames } from '@/lib/inbox-assignment'
+import { attachLastSenders } from '@/lib/last-senders'
 import { INBOX_SEARCH_MIN_LENGTH, buildInboxSearchOr, searchInboxContactIds, searchWhatsAppMessageHits } from '@/lib/inbox-search-server'
 import { DEFAULT_FOLLOWUP_CFG } from '@/lib/inbox-queues'
 import { readInboxFollowupConfig } from '@/lib/inbox-followup-config'
@@ -135,7 +136,10 @@ export const GET = withAuth({ permission: null, location: false }, async ({ user
 
   // INBOXASSIGN.1 — each row's owner name for the queue (best effort;
   // profiles has no client grant, so the name resolves here or nowhere).
-  await attachAssigneeNames(db, conversations)
+  await Promise.all([
+    attachAssigneeNames(db, conversations),
+    attachLastSenders(db, 'wa', conversations, user.id), // MSGLIST.1
+  ])
 
   return NextResponse.json({ success: true, conversations, followup })
 })

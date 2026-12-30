@@ -4,7 +4,7 @@ import { groupMoreItems } from './more-groups'
 const tiles = (...keys) => keys.map((key) => ({ key }))
 const keysOf = (items) => items.map((t) => t.key)
 const ALL = [
-  'schedule', 'whatsapp', 'email', 'studio', 'tasks', 'bookings', 'pipeline', 'contacts', 'briefs', 'plan', 'accounting',
+  'schedule', 'whatsapp', 'email', 'studio', 'tasks', 'bookings', 'pipeline', 'contacts', 'briefs', 'plan', 'setup', 'accounting',
   'radar', 'reports', 'contracts', 'policies', 'approvals', 'hyrox', 'staff', 'events', 'cars', 'features', 'widgets',
   'customise', 'impersonate',
 ]
@@ -16,7 +16,7 @@ describe('groupMoreItems', () => {
     expect(keysOf(top)).toEqual(['approvals', 'briefs'])
     expect(groups.map((g) => [g.title, keysOf(g.items)])).toEqual([
       ['Sales and members', ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar']],
-      ['Team and money', ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'contracts', 'policies']],
+      ['Team and money', ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'setup', 'contracts', 'policies']],
       ['Operations', ['studio', 'events', 'hyrox', 'reports', 'cars', 'features', 'impersonate']],
     ])
     expect(keysOf(settings)).toEqual(['customise', 'widgets'])

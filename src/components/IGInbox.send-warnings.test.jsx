@@ -74,7 +74,7 @@ afterEach(() => {
 
 async function sendOne(text = 'hi there') {
   render(<IGInbox locationId="loc1" initialConversationId="conv1" embedded />)
-  const input = await screen.findByPlaceholderText(/reply on instagram/i)
+  const input = await screen.findByLabelText('Message')
   fireEvent.change(input, { target: { value: text } })
   fireEvent.submit(input.closest('form'))
 }

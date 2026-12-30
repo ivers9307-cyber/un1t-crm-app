@@ -56,7 +56,6 @@
 import { getPendingApprovals, getPendingApprovalsCount } from '@/lib/approvals/registry'
 import { hasPermission, hasPermissionForLocation } from '@/lib/permissions'
 import { needsAction } from '@/lib/inbox-queues'
-import { readInboxFollowupConfig } from '@/lib/inbox-followup-config'
 import {
   loadVisibleMailboxes,
   scopeToVisibleMailboxes,
@@ -250,8 +249,7 @@ function toInboxRow(row, channel) {
 
 async function fetchNeedsActionConversations(db, locationId) {
   const nowMs = Date.now()
-  const [cfg, wa, ig] = await Promise.all([
-    readInboxFollowupConfig(db, locationId),
+  const [wa, ig] = await Promise.all([
     db.from('whatsapp_conversations')
       .select(`${INBOX_COLUMNS}, wa_phone`)
       .eq('location_id', locationId)
@@ -265,8 +263,8 @@ async function fetchNeedsActionConversations(db, locationId) {
   if (ig.error) throw new Error(`inbox ig: ${ig.error.message}`)
 
   // Explicit arguments: Array.filter would pass its index as nowMs.
-  const waRows = (wa.data || []).filter((c) => needsAction(c, nowMs, cfg, 'wa')).map((c) => toInboxRow(c, 'wa'))
-  const igRows = (ig.data || []).filter((c) => needsAction(c, nowMs, cfg, 'ig')).map((c) => toInboxRow(c, 'ig'))
+  const waRows = (wa.data || []).filter((c) => needsAction(c, nowMs)).map((c) => toInboxRow(c, 'wa'))
+  const igRows = (ig.data || []).filter((c) => needsAction(c, nowMs)).map((c) => toInboxRow(c, 'ig'))
   return [...waRows, ...igRows]
 }
 

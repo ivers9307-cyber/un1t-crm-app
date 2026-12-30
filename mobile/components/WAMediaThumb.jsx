@@ -16,6 +16,7 @@ import { Text } from './ui/Text'
 import { api } from '../lib/api'
 import { mediaRenderKind } from 'shared/whatsapp-media'
 import { voiceNoteCaption, voiceReplyLabel } from 'shared/voice-note'
+import { senderOf } from 'shared/inbox-row-text'
 import { bubbleLook } from '../lib/ui-styles'
 
 const MEDIA_ENDPOINT = {
@@ -24,7 +25,7 @@ const MEDIA_ENDPOINT = {
 }
 
 // The colours that read on the bubble this message sits in.
-const lookOf = (msg) => bubbleLook({ direction: msg?.direction, byMia: msg?.source === 'agent' })
+const lookOf = (msg) => bubbleLook(msg && senderOf(msg)?.by)
 
 export default function WAMediaThumb({ msg, channel = 'whatsapp' }) {
   const { quiet } = lookOf(msg)

@@ -2,6 +2,8 @@
 //
 // POST a multipart/form-data body with:
 //   file:  the image (PNG/JPEG/WebP, ≤5MB)
+// or, from the staff app (EVENTFORM.APP), JSON { path }: a photo it uploaded to
+// the private bucket through hero/upload-sign (src/lib/event-hero-upload.js).
 //
 // Stores the file in the existing 'branding' Supabase Storage bucket
 // at race-hero/<race_id>/hero.<ext> (upserted so re-uploads
@@ -16,6 +18,7 @@ import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccessOr404 } from '@/lib/auth'
 import { hasPermissionAtAnyLocation, hasPermissionForLocation } from '@/lib/permissions'
+import { clearUploadedHeroes, readUploadedHero } from '@/lib/event-hero-upload'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -56,8 +59,18 @@ export async function POST(request, props) {
     return NextResponse.json({ success: false, error: 'Races feature is disabled at this location' }, { status: 403 })
   }
 
-  const form = await request.formData()
-  const file = form.get('file')
+  // The app's upload: its bytes are read back and checked before anything here
+  // is public, and then stored exactly as the web's own file is.
+  let file
+  const fromApp = /json/i.test(request.headers.get('content-type') || '')
+  if (fromApp) {
+    const body = await request.json().catch(() => null)
+    const read = await readUploadedHero(db, race.id, body?.path)
+    if (!read.ok) return NextResponse.json({ success: false, error: read.error }, { status: 400 })
+    file = new Blob([read.bytes], { type: read.type })
+  } else {
+    file = (await request.formData()).get('file')
+  }
   if (!file || typeof file === 'string') {
     return NextResponse.json({ success: false, error: 'file is required' }, { status: 400 })
   }
@@ -67,7 +80,7 @@ export async function POST(request, props) {
       error: 'Unsupported file type. Use PNG, JPEG, or WebP.',
     }, { status: 400 })
   }
-  if (file.size > MAX_BYTES) {
+  if (!fromApp && file.size > MAX_BYTES) {
     return NextResponse.json({
       success: false,
       error: `File is too large (${Math.round(file.size / 1024)}KB). Max is 5MB.`,
@@ -103,6 +116,8 @@ export async function POST(request, props) {
   if (uploadErr) {
     return NextResponse.json({ success: false, error: uploadErr.message }, { status: 400 })
   }
+
+  if (fromApp) await clearUploadedHeroes(db, race.id)
 
   const { data: urlData } = db.storage.from('branding').getPublicUrl(path)
   // Cache-bust so a re-upload surfaces immediately rather than hitting

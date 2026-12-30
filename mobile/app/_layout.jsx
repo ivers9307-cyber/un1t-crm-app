@@ -47,7 +47,8 @@ import { reloadWidgets } from '../lib/widget-bridge'
 import { shouldReloadWidgetsForPush } from '../lib/widget-push-reload'
 import { BiometricLockProvider } from '../lib/biometric-lock'
 import { StudioPinProvider } from '../lib/studio-pin'
-import LocationGate from '../components/LocationGate'
+import { SetupProvider } from '../lib/setup-context'
+import { LocationProvider } from '../lib/location-context'
 import { splashHideDelay } from '../lib/splash-gate'
 import RootErrorBoundary from '../components/RootErrorBoundary'
 
@@ -250,6 +251,8 @@ export default function RootLayout() {
           <IdentityProvider>
           <StudioPinProvider>
           <BiometricLockProvider>
+          <SetupProvider>
+          <LocationProvider>
             <StatusBar style="dark" />
             <SplashGate fontsReady={fontsReady} firstScreenUp={firstScreenUp} />
             <NotificationRouter />
@@ -269,13 +272,8 @@ export default function RootLayout() {
               <Stack.Screen name="(staff)" options={{ headerShown: false }} />
               <Stack.Screen name="(member)" options={{ headerShown: false }} />
             </Stack>
-            {/* GEO-ATT.12 — full-screen permission-gate OVERLAY. Sibling
-                of <Stack> (SplashGate pattern: reads useAuth in its own
-                component, never wraps the navigator) and rendered AFTER
-                it so the absolute-fill block sits above every screen —
-                including deep-linked sibling groups that a (tabs)-only
-                wrap missed. Renders null unless gating applies. */}
-            <LocationGate />
+          </LocationProvider>
+          </SetupProvider>
           </BiometricLockProvider>
           </StudioPinProvider>
           </IdentityProvider>

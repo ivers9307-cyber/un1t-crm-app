@@ -134,14 +134,14 @@ describe('findUnifiUserByEmail', () => {
 describe('createUnifiUser', () => {
   it('posts the expected payload and returns the created user', async () => {
     mockFetch.mockReturnValueOnce(ok({ id: 'new-id', first_name: 'A', last_name: 'B' }))
-    const user = await createUnifiUser(cfg, { firstName: 'A', lastName: 'B', email: 'a@b.com', employeeNumber: 'p-1' })
+    const user = await createUnifiUser(cfg, { firstName: 'A', lastName: 'B', email: 'a@b.com' })
     expect(user.id).toBe('new-id')
     const [url, init] = mockFetch.mock.calls[0]
     expect(url).toBe('https://example.test:12445/api/v1/developer/users')
     expect(init.method).toBe('POST')
     const sentBody = JSON.parse(init.body)
     expect(sentBody).toEqual({
-      first_name: 'A', last_name: 'B', user_email: 'a@b.com', employee_number: 'p-1',
+      first_name: 'A', last_name: 'B', user_email: 'a@b.com',
     })
   })
 
@@ -165,8 +165,9 @@ describe('findOrCreateUnifiUser', () => {
     const id = await findOrCreateUnifiUser(cfg, { email: 'a@b.com', full_name: 'Aoife Byrne', id: 'crm-uuid' })
     expect(id).toBe('fresh')
     const [, createInit] = mockFetch.mock.calls[1]
-    expect(JSON.parse(createInit.body)).toMatchObject({
-      first_name: 'Aoife', last_name: 'Byrne', employee_number: 'crm-uuid',
+    // Exact: the CRM id must not go out as employee_number.
+    expect(JSON.parse(createInit.body)).toEqual({
+      first_name: 'Aoife', last_name: 'Byrne', user_email: 'a@b.com',
     })
   })
 

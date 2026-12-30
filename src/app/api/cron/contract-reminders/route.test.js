@@ -22,6 +22,7 @@ vi.mock('@/lib/contracts-email', () => ({ sendContractReminderEmail: vi.fn(async
 vi.mock('@/lib/push', () => ({ sendPush: vi.fn(async () => ({ sent: 0 })) }))
 vi.mock('@/lib/log', () => ({ logWarn: vi.fn(), logError: vi.fn() }))
 vi.mock('@/lib/roster-runway-notify', () => ({ runRosterRunwayAlerts: vi.fn() }))
+vi.mock('@/lib/staff-leaving-run', () => ({ runStaffLeaving: vi.fn(async () => ({ ok: false, outcome: {} })) })) // its own block, or its own test file
 vi.mock('@/lib/qualification-digest', () => ({ runQualificationDigest: vi.fn() }))
 // TZ.6 — this file's subject is not the daily-slot gate: every location is due
 // for the contract half AND both arms' own slots, on the 08:00 UTC tick
@@ -274,5 +275,26 @@ describe('GET /api/cron/contract-reminders — qualification digest arm', () => 
     expect(res.status).toBe(200)
     expect(stampedNames()).toEqual(['contract-reminders', 'roster-runway', 'qualification-digest'])
     expect(logWarn).toHaveBeenCalledWith('cron.contract-reminders', 'arm heartbeat failed', { arm: 'qualification-digest', err: expect.any(Error) })
+  })
+})
+
+describe('GET /api/cron/contract-reminders — staff leaving arm (ONBOARD.2)', () => {
+  const OUT = { doors_closed: 1, doors_failed: 0, told: 0, notices_failed: 0 }
+  it('runs every hour, slot or no slot, and stamps its own row', async () => {
+    const { runStaffLeaving } = await import('@/lib/staff-leaving-run')
+    gateDailySlot.mockImplementation(() => ({ due: [], waiting: [], skipped: [] }))
+    runStaffLeaving.mockResolvedValueOnce({ ok: true, outcome: OUT })
+    await GET(req())
+    expect(stampHeartbeat.mock.calls).toContainEqual(['staff-leaving', OUT])
+  })
+  it('a door that would not go off, or a throw, leaves only its own row unstamped', async () => {
+    const { runStaffLeaving } = await import('@/lib/staff-leaving-run')
+    runStaffLeaving.mockResolvedValueOnce({ ok: false, outcome: { ...OUT, doors_failed: 1 } })
+    expect((await GET(req())).status).toBe(200)
+    runStaffLeaving.mockRejectedValueOnce(new Error('down'))
+    expect((await GET(req())).status).toBe(200)
+    expect(stampedNames()).not.toContain('staff-leaving')
+    expect(stampedNames().filter((n) => n === 'contract-reminders')).toHaveLength(2)
+    expect(logError).toHaveBeenCalled()
   })
 })

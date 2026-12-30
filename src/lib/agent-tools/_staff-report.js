@@ -12,7 +12,7 @@
 // template's, the figure the calendar and the Reporting tab show.
 
 import { fetchScheduledShiftRows } from '@/lib/report-generator'
-import { shiftHours } from '@/lib/payroll'
+import { implicitHourlyRate, shiftHours } from '@/lib/payroll'
 
 const MAX_ROWS = 50
 const round1 = (n) => Math.round(n * 10) / 10
@@ -67,10 +67,7 @@ export async function staffCostReport(db, { locationId, start, end }) {
 
   const rates = new Map()
   for (const p of profiles) {
-    let rate = 0
-    if (p.employment_type === 'contractor') rate = Number(p.hourly_rate) || 0
-    else if (p.annual_salary && p.contracted_hours_per_week) rate = Number(p.annual_salary) / (Number(p.contracted_hours_per_week) * 52)
-    rates.set(p.id, { name: p.full_name, rate: round2(rate) })
+    rates.set(p.id, { name: p.full_name, rate: round2(implicitHourlyRate(p)) })
   }
 
   const shifts = await loadShifts(db, { locationId, start, end })

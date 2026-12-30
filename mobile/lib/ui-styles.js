@@ -88,7 +88,8 @@ export function initialsOf(name) {
 }
 
 // ── Chat bubbles ───────────────────────────────────────────────────
-// Grey: the customer. Mint: Mia. Green with white words: a person on the team.
+// Grey: the customer. Mint: Mia. Plum: a colleague, or the studio when no person
+// is recorded. Dark green with white words: you.
 // `icon` and the ticks are colour values, for Ionicons.
 const BUBBLES = Object.freeze({
   customer: Object.freeze({
@@ -99,19 +100,24 @@ const BUBBLES = Object.freeze({
     box: 'bg-tone-mint', text: 'text-un1t-text', quiet: 'text-tone-mint-ink', link: 'text-tone-mint-ink',
     icon: colors.tone.mint.ink, tick: colors.subtle, tickRead: colors.accent, tickFailed: colors.danger,
   }),
-  staff: Object.freeze({
-    box: 'bg-un1t-accent', text: 'text-white', quiet: 'text-white', link: 'text-white',
+  colleague: Object.freeze({
+    box: 'bg-tone-plum', text: 'text-un1t-text', quiet: 'text-tone-plum-ink', link: 'text-tone-plum-ink',
+    icon: colors.tone.plum.ink, tick: colors.subtle, tickRead: colors.accent, tickFailed: colors.danger,
+  }),
+  you: Object.freeze({
+    box: 'bg-un1t-menu', text: 'text-white', quiet: 'text-white', link: 'text-white',
     icon: colors.semantic.white, tick: colors.menuText, tickRead: colors.semantic.white, tickFailed: colors.semantic.white,
   }),
 })
 
 /**
  * How a chat bubble looks.
- * @param {{ direction?: string, byMia?: boolean }} msg
+ * @param {'mia'|'you'|'colleague'|'studio'|null} [by]  shared senderOf(msg)?.by
  */
-export function bubbleLook({ direction, byMia = false } = {}) {
-  if (direction !== 'outbound') return BUBBLES.customer
-  return byMia ? BUBBLES.mia : BUBBLES.staff
+export function bubbleLook(by) {
+  if (!by) return BUBBLES.customer
+  if (by === 'mia' || by === 'you') return BUBBLES[by]
+  return BUBBLES.colleague
 }
 
 export const CARD_PADDING = Object.freeze({ none: '', sm: 'p-3', md: 'p-4', lg: 'p-5' })
@@ -125,8 +131,8 @@ export function cardClasses({ padding = 'md', className = '' } = {}) {
 // Active = pale green with green words; inactive = plain. The
 // shell wraps the row in a horizontal ScrollView on phone (overflow)
 // and a plain row on tablet.
-export function tabItemClasses({ active = false } = {}) {
-  return ['min-h-[44px] justify-center rounded-[10px] px-4 py-2', active ? 'bg-un1t-selected' : '']
+export function tabItemClasses({ active = false, tight = false } = {}) {
+  return ['min-h-[44px] justify-center rounded-[10px] py-2', tight ? 'px-2.5' : 'px-4', active ? 'bg-un1t-selected' : '']
     .filter(Boolean).join(' ')
 }
 export function tabTextClasses({ active = false } = {}) {
