@@ -285,7 +285,8 @@ describe('pushBriefReady — who is told (Review Focus 1)', () => {
       expect(message.body).toBe('Test Studio: 5 people to speak to across 3 classes.')
       expect(message.channelId).toBe('updates')
       expect(message.sound).toBe('default')
-      expect(message.data).toEqual({ type: 'brief_ready', run_id: RUN, location_id: STUDIO })
+      // list_key marks it read in the person's own notifications (NOTIFCENTRE.1).
+      expect(message.data).toEqual({ list_key: expect.stringMatching(/^[0-9a-f]{40}$/), type: 'brief_ready', run_id: RUN, location_id: STUDIO })
     }
   })
 
