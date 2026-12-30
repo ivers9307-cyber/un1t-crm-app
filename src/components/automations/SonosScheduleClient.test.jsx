@@ -69,6 +69,13 @@ describe('SonosScheduleClient — a failed connection read (CHANNELREAD.1)', () 
     expect(screen.queryByText(/Could not load/)).toBeNull()
   })
 
+  it('someone who may not link accounts is told who can, with no Connect button (ROLEDEFAULTS.1)', async () => {
+    mockHousehold({ success: true, connected: false, reason: 'not_connected' })
+    render(<SonosScheduleClient locationName="Test Studio" canConnect={false} />)
+    expect(await screen.findByText('Ask an owner or manager to connect it.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Connect Sonos/ })).toBeNull()
+  })
+
   it('pin: genuinely not connected still offers Connect Sonos', async () => {
     mockHousehold({ success: true, connected: false, reason: 'not_connected' })
     render(<SonosScheduleClient locationName="Test Studio" />)

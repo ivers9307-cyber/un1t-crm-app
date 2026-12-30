@@ -40,8 +40,8 @@ describe('shouldShowLocationNudge', () => {
 })
 
 describe('hasOnSiteFeatures', () => {
-  // master short-circuits every tile gate; staff holds only class_timer by
-  // default — both still count as "something to unlock". A profile with no
+  // master short-circuits every tile gate; staff holds class_timer and
+  // tv_displays by default — both still count as "something to unlock". A profile with no
   // tiles anywhere does not.
   const STILL = { id: 'loc-still', name: 'Stillorgan' }
   it('true when ANY assigned location yields at least one tile', () => {
@@ -52,7 +52,7 @@ describe('hasOnSiteFeatures', () => {
   })
   it('false when no location yields a tile', () => {
     const staff = { role: 'staff', permissions: {} }
-    const gated = [{ id: 'x', features: { class_timer: false }, permissions: {}, roleTemplate: {} }]
+    const gated = [{ id: 'x', features: { class_timer: false, tv_displays: false }, permissions: {}, roleTemplate: {} }]
     expect(hasOnSiteFeatures(staff, gated)).toBe(false)
     expect(hasOnSiteFeatures(null, [STILL])).toBe(false)
     expect(hasOnSiteFeatures(staff, [])).toBe(false)

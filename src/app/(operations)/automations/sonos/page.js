@@ -5,6 +5,8 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
+import { hasRoleAtLocation } from '@/lib/role-at-location'
+import { ADMIN_ROLES } from '@/lib/schemas'
 import { PageHeader } from '@/components/ui'
 import SonosScheduleClient from '@/components/automations/SonosScheduleClient'
 
@@ -23,7 +25,7 @@ export default async function SonosPage() {
         title="Studio music"
         context={`Scheduled Sonos playback for ${location?.name || 'your studio'} — when the music starts, what plays, and how loud.`}
       />
-      <SonosScheduleClient locationName={location?.name || ''} />
+      <SonosScheduleClient locationName={location?.name || ''} canConnect={hasRoleAtLocation(user, location?.id, ADMIN_ROLES)} />
     </div>
   )
 }

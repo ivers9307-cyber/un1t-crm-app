@@ -77,7 +77,7 @@ describe('contactWorkGates.canTask — membership AND Contacts at the contact\'s
   const contactAt = (loc) => ({ id: 'c0000000-0000-4000-8000-000000000001', location_id: loc })
 
   it('a member with Contacts there: shows', () => {
-    const u = person({ [LOC_A]: { role: 'owner' }, [LOC_B]: { role: 'staff' } }, LOC_A)
+    const u = person({ [LOC_A]: { role: 'owner' }, [LOC_B]: { role: 'staff', permissions: { contacts: true, activities: true } } }, LOC_A)
     expect(contactWorkGates(u, contactAt(LOC_B)).canTask).toBe(true)
   })
 

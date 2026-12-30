@@ -170,6 +170,12 @@ describe('listAllowedDoors — a failed allowlist read fails closed', () => {
 })
 
 describe('readDoorAllowlist', () => {
+  it('a head coach nobody chose doors for opens none, not all (ROLEDEFAULTS.1)', async () => {
+    expect(await readDoorAllowlist(mockDb({ assignment: { role: 'head_coach', unifi_door_ids: null } }), 'u', LOC)).toEqual({ ok: true, allowlist: [] })
+    expect(await readDoorAllowlist(mockDb({ assignment: { role: 'head_coach', unifi_door_ids: ['d1'] } }), 'u', LOC)).toEqual({ ok: true, allowlist: ['d1'] })
+    expect(await readDoorAllowlist(mockDb({ assignment: { role: 'manager', unifi_door_ids: null } }), 'u', LOC)).toEqual({ ok: true, allowlist: null })
+  })
+
   it('null and a missing row are unrestricted; an array is the list; an error is not ok', async () => {
     expect(await readDoorAllowlist(mockDb({ assignment: { unifi_door_ids: null } }), 'u', LOC)).toEqual({ ok: true, allowlist: null })
     expect(await readDoorAllowlist(mockDb({ assignment: null }), 'u', LOC)).toEqual({ ok: true, allowlist: null })

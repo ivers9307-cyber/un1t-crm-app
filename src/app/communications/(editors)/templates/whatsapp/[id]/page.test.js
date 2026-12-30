@@ -148,7 +148,7 @@ describe('/communications/templates/whatsapp/[id] page', () => {
 describe('/communications/templates/whatsapp/[id] — canManage at the template\'s location (WATPLROLE.1)', () => {
   it.each([
     ['a manager there: can manage', person({ [LOC_B]: 'manager' }, LOC_B), true],
-    ['a head coach there: can manage', person({ [LOC_B]: 'head_coach' }, LOC_B), true],
+    ['a head coach there: can manage', person({ [LOC_B]: 'head_coach' }, LOC_B, { [LOC_B]: { whatsapp: true } }), true],
     ['staff at the active studio, manager at the template\'s: can manage', person({ [LOC_A]: 'staff', [LOC_B]: 'manager' }, LOC_A), true],
     ['a master: can manage', MASTER, true],
     ['staff there: cannot', person({ [LOC_B]: 'staff' }, LOC_B), false],

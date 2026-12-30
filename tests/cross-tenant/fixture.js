@@ -543,8 +543,9 @@ function baseUser({ id, name, email, role, profileRole = role, locations, rolesB
     organizationsById,
     orgAdminOrgIds,
     rolesByLocation,
-    assignmentsByLocation: Object.fromEntries(Object.entries(rolesByLocation).map(([l, r]) => [l, { role: r, permissions: {}, is_default: false, unifi_door_access: false }])),
-    activeAssignment: activeLocation ? { role: rolesByLocation[activeLocation.id] || role, permissions: {}, is_default: false, unifi_door_access: false } : null,
+    assignmentsByLocation: Object.fromEntries(Object.entries(rolesByLocation).map(([l, r]) => [l, { role: r, permissions: r === 'staff' ? { contacts: true } : {}, is_default: false, unifi_door_access: false }])),
+    // A coach's Contacts is given by the studio (ROLEDEFAULTS.1), not a default.
+    activeAssignment: activeLocation ? { role: rolesByLocation[activeLocation.id] || role, permissions: (rolesByLocation[activeLocation.id] || role) === 'staff' ? { contacts: true } : {}, is_default: false, unifi_door_access: false } : null,
     roleTemplatesByLocation: {},
     activeRoleTemplate: null,
     impersonatingFrom: null,

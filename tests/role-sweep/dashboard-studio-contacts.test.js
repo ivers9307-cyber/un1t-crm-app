@@ -30,11 +30,11 @@ const NOT_MEMBER = { status: 403, body: { success: false, error: 'Forbidden — 
 
 beforeEach(() => vi.clearAllMocks())
 
-// The key's code default: master, owner, manager, head_coach hold it; staff
-// and reception do not.
+// The key's code default: master, owner and manager hold it; head coach, staff
+// and reception do not (ROLEDEFAULTS.1).
 describeGate('GET /api/dashboard/studio-contacts (role defaults at the target)', {
   call, forbidden: FORBIDDEN, hidden: NOT_MEMBER,
-  cases: roleCases(['owner', 'manager', 'head_coach']),
+  cases: roleCases(['owner', 'manager']),
 }, T)
 
 describeGate('GET /api/dashboard/studio-contacts (dashboard_studio at the target)', {
@@ -47,7 +47,7 @@ describeGate('GET /api/dashboard/studio-contacts (Contacts off does not refuse)'
   call, forbidden: FORBIDDEN, hidden: NOT_MEMBER,
   cases: [
     ['head coach at B with Contacts off (web and phone)',
-      person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'head_coach', permissions: { contacts: false, mobile: { contacts: false } } } }, LOC_A),
+      person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'head_coach', permissions: { dashboard_studio: true, contacts: false, mobile: { contacts: false } } } }, LOC_A),
       LOC_B, 'pass'],
   ],
 }, T)

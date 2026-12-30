@@ -34,6 +34,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { boot, asUser, asRole, IDS, abortMessage, policiesOf } from './helpers/member-write-sweep.js'
+import './helpers/role-defaults-before-944.js'
 import { hasPermissionForLocation, hasMobilePermissionForLocation } from '../src/lib/permissions.js'
 import { mergeTemplates } from '../shared/permissions.js'
 

@@ -35,7 +35,7 @@ const LOC = 'a0000000-0000-0000-0000-000000000001'
 const LOCATION_ROW = { id: LOC, name: 'Stillorgan', settings: {} }
 const CFG = { configured: true, host: 'unifi.test', token: 't' }
 
-// studio_management defaults: manager/owner true, staff/front_desk/head_coach
+// studio_management defaults: manager/owner/head_coach true, staff/reception
 // false (shared/permissions.js DEFAULT_WEB_PERMISSIONS_BY_ROLE) — the REAL
 // hasPermission runs here, it is not mocked.
 const manager = {
@@ -150,6 +150,13 @@ describe('POST /api/studio-management/unlock — preserved door-scope behaviour'
     const res = await POST(postReq(validBody()))
     expect(res.status).toBe(200)
     expect(remoteUnlockDoor).toHaveBeenCalled()
+  })
+
+  it('refuses a head coach nobody chose doors for (ROLEDEFAULTS.1)', async () => {
+    getCurrentUser.mockResolvedValue({ ...manager, role: 'head_coach' })
+    mockDb({ assignment: { role: 'head_coach', unifi_door_ids: null } })
+    expect((await POST(postReq(validBody()))).status).toBe(403)
+    expect(remoteUnlockDoor).not.toHaveBeenCalled()
   })
 
   // mig 182 left manager+ roles NULL = legacy fallback, all doors permitted.

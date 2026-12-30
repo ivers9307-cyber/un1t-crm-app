@@ -240,7 +240,8 @@ function world({ recipientsError = null } = {}) {
     tables: {
       profiles,
       profile_locations,
-      location_role_permissions: [],
+      // Contacts is not a coach default (ROLEDEFAULTS.1): this studio gives it.
+      location_role_permissions: [{ location_id: STUDIO, role: 'staff', employment_type: 'all', permissions: { contacts: true } }],
       device_tokens: [1, 2, 3, 4, 5, 6].map(token),
       push_event_sends: [],
       agent_jobs: [{ id: JOB, kind: 'todays_classes' }],

@@ -167,7 +167,8 @@ export function jobWorld({ jobs, recipients, runs = [], calls = [], errors = {},
         link(3, 'manager', { location_id: FOREIGN_STUDIO }),
         link(4, 'manager', { permissions: { contacts: false } }),
       ],
-      location_role_permissions: [],
+      // Contacts is not a coach default (ROLEDEFAULTS.1): this studio gives it.
+      location_role_permissions: [{ location_id: STUDIO, role: 'staff', employment_type: 'all', permissions: { contacts: true } }],
       studio_agents: [
         agentRow(AGENT, ORG, STUDIO),
         agentRow(SIBLING_AGENT, ORG, STUDIO, { name: 'Sibling Agent' }),

@@ -82,6 +82,8 @@ function world({ errors = {}, recipientsError = null, extraRecipients = [] } = {
   ]
   const location_role_permissions = [
     { location_id: STUDIO, role: 'head_coach', employment_type: 'all', permissions: { contacts: false } },
+    // Contacts is not a coach default (ROLEDEFAULTS.1): this studio gives it.
+    { location_id: STUDIO, role: 'staff', employment_type: 'all', permissions: { contacts: true } },
     // Another studio's template never applies here.
     { location_id: OTHER_STUDIO, role: 'staff', employment_type: 'all', permissions: { contacts: false } },
   ]

@@ -136,8 +136,8 @@ describe.each(ROUTES)('%s — gate', (_label, handler, makeReq, isMutation) => {
   })
 
   it('403s a member of this location who lacks studio_management', async () => {
-    // head_coach on the code default — the real Stillorgan population.
-    getCurrentUser.mockResolvedValue(userAt(LOC, 'head_coach', { studio: null }))
+    // reception on the code default: off, and no template.
+    getCurrentUser.mockResolvedValue(userAt(LOC, 'reception', { studio: null }))
     createServerClient.mockReturnValue(throwingDb())
     expect((await handler(makeReq(), props)).status).toBe(403)
   })
@@ -195,7 +195,7 @@ describe('POST /api/live/sessions/[id]/end — no existence oracle', () => {
   })
 
   it('404s a real session at the caller’s own location when they lack studio_management', async () => {
-    getCurrentUser.mockResolvedValue(userAt(LOC, 'head_coach', { studio: null }))
+    getCurrentUser.mockResolvedValue(userAt(LOC, 'head_coach', { studio: false }))
     createServerClient.mockReturnValue(dbReturning({ id: 'sess1', location_id: LOC }))
     expect((await sessionEndPOST(jsonReq(), sessionProps)).status).toBe(404)
   })

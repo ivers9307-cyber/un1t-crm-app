@@ -40,7 +40,9 @@ import { logError } from '@/lib/log'
  * was restricted. A failed read is now its own answer and every caller
  * refuses on it. No row is still unrestricted (masters and organisation
  * admins may hold no profile_locations row at the studio; mig 182 left
- * manager+ rows NULL), and NULL is still unrestricted.
+ * manager+ rows NULL), and NULL is still unrestricted, except for a head
+ * coach (ROLEDEFAULTS.1): they hold studio_management by default, so a row
+ * nobody chose doors on opens none, never all of them.
  *
  * @returns {Promise<{ ok: true, allowlist: string[]|null } | { ok: false }>}
  *   allowlist null = every door; [] = none.
@@ -48,7 +50,7 @@ import { logError } from '@/lib/log'
 export async function readDoorAllowlist(db, userId, locationId) {
   const { data, error } = await db
     .from('profile_locations')
-    .select('unifi_door_ids')
+    .select('role, unifi_door_ids')
     .eq('profile_id', userId)
     .eq('location_id', locationId)
     .maybeSingle()
@@ -57,7 +59,8 @@ export async function readDoorAllowlist(db, userId, locationId) {
     return { ok: false }
   }
   const ids = data?.unifi_door_ids
-  return { ok: true, allowlist: Array.isArray(ids) ? ids : null }
+  if (Array.isArray(ids)) return { ok: true, allowlist: ids }
+  return { ok: true, allowlist: data?.role === 'head_coach' ? [] : null }
 }
 
 export const ALLOWLIST_UNREADABLE_MESSAGE = 'Could not check which doors you can open, so none are shown. Try again in a moment.'

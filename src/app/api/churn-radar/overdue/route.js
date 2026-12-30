@@ -6,7 +6,7 @@
 // money, highest owed first. Other failed charges live under
 // /api/churn-radar/unpaid-charges.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'
