@@ -1,7 +1,7 @@
 // APPLOOK.2: which group an item of the More screen sits in, and its place
 // there. Who sees an item is decided in more.jsx, never here.
 
-const TOP = ['approvals', 'briefs']
+const TOP = ['approvals', 'notifications', 'briefs']
 const GROUPS = [
   { title: 'Sales and members', keys: ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar'] },
   { title: 'Team and money', keys: ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'setup', 'contracts', 'policies'] },

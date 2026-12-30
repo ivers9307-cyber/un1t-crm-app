@@ -182,6 +182,12 @@ export function createPollStore({
       }
     },
 
+    /** Ask for a count now: the page just changed it. Nothing when nobody shows it. */
+    refresh(url) {
+      const entry = entries.get(url)
+      if (entry && !halted) load(entry)
+    },
+
     /** Auth report: the current user's id, or null when signed out. */
     setAuth(nextId) {
       const prev = userId
@@ -252,4 +258,9 @@ function ensureWired() {
 export function subscribePolledCount(url, cb) {
   ensureWired()
   return pollStore.subscribe(url, cb)
+}
+
+/** Read a badge's count again at once, after an action on the page changed it. */
+export function refreshPolledCount(url) {
+  pollStore.refresh(url)
 }

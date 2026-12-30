@@ -58,6 +58,7 @@ export async function sendInvoiceReminders(db, { nowMs = Date.now() } = {}) {
           ? `1 contractor invoice has waited ${days} days for you to approve or decline it.`
           : `${count} contractor invoices are waiting for you to approve or decline them. The oldest has waited ${days} days.`,
         data: { type: 'agent_request' },
+        list: { title: 'Contractor invoices still waiting', body: 'Open Approvals to approve or decline them.' },
       },
       { locationScoped: true },
     )

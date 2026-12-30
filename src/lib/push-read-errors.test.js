@@ -61,6 +61,7 @@ function fakeDb() {
       b.in = (col, vals) => { b.inCol = col; b.inVals = vals; return b }
       b.eq = () => b
       b.not = () => b
+      b.upsert = () => { b.op = 'upsert'; return b } // the person's list (NOTIFCENTRE.1)
       b.delete = () => { b.op = 'delete'; return b }
       b.then = (res, rej) => {
         h.calls.push({ table, op: b.op })

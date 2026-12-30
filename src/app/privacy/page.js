@@ -36,7 +36,7 @@ export default function PrivacyPolicy() {
         <header className="mb-10">
           <h1 className="text-3xl font-bold tracking-tight">Privacy policy</h1>
           <p className="mt-2 text-sm text-gray-500">
-            Last updated 29 December 2026
+            Last updated 30 December 2026
           </p>
         </header>
 
@@ -88,6 +88,7 @@ export default function PrivacyPolicy() {
             </li>
             <li>a clear headshot. A manager checks it before your studio doors are turned on, and your team sees it on the rota. A person looks at it: we do not use face recognition</li>
             <li>which version of each staff policy you agreed to or read, and when</li>
+            <li>the notifications sent to you in the staff app and on the website, whether you opened them, and any message a manager wrote to you or that you wrote to your team</li>
             <li>device push notification tokens once you grant permission</li>
             <li>audit logs of significant actions (sign-ins, role changes, data exports, master &ldquo;view as user&rdquo; sessions)</li>
           </ul>
@@ -182,6 +183,7 @@ export default function PrivacyPolicy() {
           <ul className="list-disc pl-6 space-y-1">
             <li>Active staff and contractor accounts: while your engagement with us continues, plus the periods required by Irish employment and tax law.</li>
             <li>Staff arrivals at a studio: three years, in line with the rules on working-time records.</li>
+            <li>Staff notifications and messages from managers to staff: 90 days.</li>
             <li>Contact records (members of the public): until you ask us to delete them or for a maximum of seven years from the last interaction, whichever is earlier.</li>
             <li>Message history (email, SMS, WhatsApp): up to seven years for compliance and dispute resolution.</li>
             <li>Audit logs: six years.</li>

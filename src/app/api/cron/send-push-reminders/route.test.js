@@ -34,12 +34,14 @@ vi.mock('@/lib/shift-reminders', () => ({ runShiftReminders: vi.fn() }))
 vi.mock('@/lib/shift-replace-notify', () => ({ runReplaceNotices: vi.fn() }))
 vi.mock('@/lib/block-edit-notify', () => ({ runShiftTimeChangeNotices: vi.fn() }))
 vi.mock('@/lib/shift-offer-server', () => ({ runShiftOfferSweep: vi.fn() }))
+vi.mock('@/lib/staff-notifications/ring', () => ({ runStaffMessageRing: vi.fn() }))
 
 const { GET } = await import('./route.js')
 const { runShiftReminders } = await import('@/lib/shift-reminders')
 const { runReplaceNotices } = await import('@/lib/shift-replace-notify')
 const { runShiftTimeChangeNotices } = await import('@/lib/block-edit-notify')
 const { runShiftOfferSweep } = await import('@/lib/shift-offer-server')
+const { runStaffMessageRing } = await import('@/lib/staff-notifications/ring')
 const { stampHeartbeat } = await import('@/lib/cron-heartbeat')
 const { logError, logInfo, logWarn } = await import('@/lib/log')
 
@@ -47,7 +49,9 @@ const req = (auth = 'Bearer test-secret') => ({
   headers: { get: (k) => (k.toLowerCase() === 'authorization' ? auth : null) },
 })
 // HEARTBEAT.1 — the heartbeat rows this tick stamped, in call order.
-const stampedNames = () => stampHeartbeat.mock.calls.map((c) => c[0])
+// The staff-message arm (NOTIFCENTRE.1) stamps on every clean tick; it has its
+// own block at the end, so the other arms' exact lists leave it out.
+const stampedNames = () => stampHeartbeat.mock.calls.map((c) => c[0]).filter((n) => n !== 'staff-message-ring')
 
 beforeEach(() => {
   process.env.CRON_SECRET = 'test-secret'
@@ -60,6 +64,7 @@ beforeEach(() => {
   runReplaceNotices.mockReset()
   // REPLACE.1b — idle by default too, for the same reason.
   runShiftOfferSweep.mockReset()
+  runStaffMessageRing.mockResolvedValue({ ok: true, outcome: { due: 0, rang: 0, gave_up: 0 } })
   runShiftReminders.mockResolvedValue({
     shift_candidates: 2, shift_pushed: 1, shift_emailed: 0,
     shift_skipped_dup: 1, shift_skipped_no_recipient: 0, shift_send_failed: 0,
@@ -507,5 +512,24 @@ describe('GET /api/cron/send-push-reminders — REPLACENITS.1 flag and tick log'
     runShiftOfferSweep.mockResolvedValue({ ...OFFER_IDLE, open: 1, quiet_hours: 1 })
     await GET(req())
     expect(logInfo).not.toHaveBeenCalled()
+  })
+})
+
+describe('GET /api/cron/send-push-reminders — staff messages (NOTIFCENTRE.1)', () => {
+  const stamped = () => stampHeartbeat.mock.calls.map((c) => c[0])
+  it('rings what is waiting with the tick clock and the studios, and stamps its own row', async () => {
+    runStaffMessageRing.mockResolvedValue({ ok: true, outcome: { due: 2, rang: 2, gave_up: 0 } })
+    const body = await (await GET(req())).json()
+    expect(runStaffMessageRing.mock.calls[0][1].locations).toEqual(LOCATIONS)
+    expect(body).toMatchObject({ messages_rang: 2, message_arm_failed: 0 })
+    expect(stampHeartbeat).toHaveBeenCalledWith('staff-message-ring', { due: 2, rang: 2, gave_up: 0 })
+  })
+  it('stamps nothing of its own when a ring was not recorded, or it threw; the rest goes on', async () => {
+    runStaffMessageRing.mockResolvedValue({ ok: false, outcome: { due: 1, rang: 0, gave_up: 0 } })
+    expect((await (await GET(req())).json()).message_arm_failed).toBe(1)
+    runStaffMessageRing.mockRejectedValue(new Error('down'))
+    expect((await (await GET(req())).json()).message_arm_failed).toBe(1)
+    expect(stamped()).not.toContain('staff-message-ring')
+    expect(stamped()).toContain('send-push-reminders')
   })
 })

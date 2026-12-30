@@ -35,6 +35,9 @@
 //     Own heartbeat row 'replace-notices' (mig 640).
 //   - Shift offers (REPLACE.1b, "Offer to team"): src/lib/shift-offer-server.js
 //     runShiftOfferSweep. Own heartbeat row 'shift-offer-sweep' (mig 642).
+//   - Managers' messages written at night (NOTIFCENTRE.1): phones ring from
+//     07:00 studio time, src/lib/staff-notifications/ring.js. Own heartbeat row
+//     'staff-message-ring' (mig 945).
 //
 // Bookings fan out to a role-set rather than a single staff member
 // because the bookings table has no "assigned coach" column — the
@@ -61,6 +64,7 @@ import { REPLACE_NOTICES_HEARTBEAT, replaceNoticeArmHealthy, pushReminderTickIsN
 // REPLACE.1b — the "Offer to team" arm, self-contained (see its block below).
 import { runShiftOfferSweep } from '@/lib/shift-offer-server'
 import { SHIFT_OFFER_SWEEP_HEARTBEAT, offerSweepArmHealthy } from '@/lib/cron-arm-health'
+import { runStaffMessageRing } from '@/lib/staff-notifications/ring'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -144,6 +148,7 @@ export async function GET(request) {
     shift_arm_failed: 0, // 1 = the shift arm THREW this tick (see the SHIFTS block)
     time_change_arm_failed: 0, // 1 = the time-change arm THREW this tick (BLOCKEDIT.1)
     replace_arm_failed: 0, // 1 = the held replace-notice arm threw or reported a fault of its own (errors or stamp_failed; REPLACE.1a, REPLACENITS.1)
+    message_arm_failed: 0, // 1 = the staff-message arm threw or could not record a ring (NOTIFCENTRE.1)
     offer_arm_failed: 0, // 1 = the shift-offer arm threw or reported a fault of its own (REPLACE.1b)
     lead_time_buckets: [], // for logging / debugging
   }
@@ -165,7 +170,7 @@ export async function GET(request) {
     try {
       tasks = await selectAll((from, to) => db
         .from('activities')
-        .select('id, subject, assignee_id, location_id, due_date, due_time')
+        .select('id, subject, contact_id, deal_id, assignee_id, location_id, due_date, due_time')
         .eq('kind', 'task')
         .in('status', ['todo', 'in_progress'])
         .not('assignee_id', 'is', null)
@@ -259,6 +264,8 @@ export async function GET(request) {
             body: t.subject || 'Untitled task',
             category: 'tasks',
             data: { type: 'task_reminder', task_id: t.id, lead_minutes: lead },
+            // The list keeps a task's words only when it is about no customer.
+            list: { title: `Task due ${label}`, body: t.contact_id || t.deal_id ? 'Open it to see what to do.' : (t.subject || 'Untitled task') },
           })
 
           // Ledger only when the send didn't outright FAIL. sent=0 with
@@ -566,6 +573,21 @@ export async function GET(request) {
   if (summary.offer_arm_failed === 0 && offerSweepArmHealthy(offerSummary)) {
     await stampHeartbeat(SHIFT_OFFER_SWEEP_HEARTBEAT, offerSummary).catch((err) =>
       logWarn('cron-push-reminders', 'shift-offer-sweep heartbeat failed', { err }))
+  }
+
+  // -------------------------- STAFF MESSAGES --------------------------
+  // NOTIFCENTRE.1 — isolated like the arms above; its own row is stamped only
+  // on a clean run, under its own catch.
+  try {
+    const messages = await runStaffMessageRing(db, { nowMs, locations: locations || [] })
+    summary.messages_rang = messages.outcome.rang
+    if (messages.ok) {
+      await stampHeartbeat('staff-message-ring', messages.outcome).catch((err) =>
+        logWarn('cron-push-reminders', 'staff-message-ring heartbeat failed', { err }))
+    } else summary.message_arm_failed = 1
+  } catch (err) {
+    summary.message_arm_failed = 1
+    logError('cron-push-reminders', 'staff message arm threw', { err })
   }
 
   // quiet_hours alone is not news: it is 1 on every tick from 22:00 to 07:00.

@@ -132,6 +132,15 @@
 //   'purge-staff-arrivals' — purgeStaffArrivals (src/lib/staff-arrivals-purge.js),
 //                       the three-year retention arm of purge-contact-ip-log.
 //
+// NOTIFCENTRE.1 adds two, seeded by mig 945, applied BEFORE the deploy (their
+// clocks start a day ahead). Both say themselves whether they were clean:
+//
+//   'staff-message-ring' — runStaffMessageRing (src/lib/staff-notifications/ring.js),
+//                       the */5 send-push-reminders arm: rings phones from 07:00
+//                       for a manager's message written at night.
+//   'purge-staff-notifications' — purgeStaffNotifications (…/purge.js), the 90-day
+//                       retention arm of purge-contact-ip-log.
+//
 // THE RULE. Stamp only when the arm RETURNED an outcome object (a throw, or a
 // resolved non-object, has not shown it ran) and that outcome carries no
 // fault in the arm's own machinery. A run with nothing to send is healthy (a

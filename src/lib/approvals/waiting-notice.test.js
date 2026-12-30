@@ -105,6 +105,8 @@ describe('sendApprovalWaitingNotices', () => {
     expect(payload).toEqual({
       title: 'Trial help request',
       body: 'Someone could not buy a trial on the website, or asked for help with one. Nobody was charged. Open Approvals, Paid trials, in the CRM on the web.',
+      // fixed words, so the person's own list may keep them (NOTIFCENTRE.1)
+      list: { title: 'Trial help request', body: 'Someone could not buy a trial on the website, or asked for help with one. Nobody was charged. Open Approvals, Paid trials, in the CRM on the web.' },
       // a tap opens the person's contact: the phone's own Approvals screen does not list these cards
       data: { type: 'sale_new', contact_id: 'c-1' },
     })

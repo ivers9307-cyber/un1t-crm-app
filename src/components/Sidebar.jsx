@@ -128,11 +128,15 @@ export default function Sidebar({ user, isLinkedHost = false, mobileOpen = false
   })
   const messagesBadge = (waBadgeCount || 0) + (mailBadgeCount || 0)
 
+  // NOTIFCENTRE.1 — the person's own unread notifications.
+  const notificationsBadge = usePolledCount({ enabled: !!user, url: '/api/me/notifications/count' })
+
   // NAV-BADGE.1 — which rows carry a number. A row absent from this map gets
   // no pill. Keep it a map, not a chain of ternaries at the render site.
   const navBadges = {
     '/communications': messagesBadge,
     '/approvals': approvalsBadge,
+    '/notifications': notificationsBadge,
   }
 
   const nav = visibleNav(user)
@@ -151,7 +155,9 @@ export default function Sidebar({ user, isLinkedHost = false, mobileOpen = false
   // left in the app: /dashboard/today calls assembleHomeQueue(db, user)
   // directly (src/app/dashboard/today/page.js) and never fetches this
   // route. It stays published anyway — it's a registered OpenAPI endpoint.
-  const titleCount = nav.reduce((sum, item) => sum + (navBadges[item.href] ?? 0), 0)
+  // NOTIFCENTRE.1 — not Notifications: a waiting chat or approval also leaves a
+  // notification, and the title would count it twice.
+  const titleCount = nav.reduce((sum, item) => sum + (item.href === '/notifications' ? 0 : navBadges[item.href] ?? 0), 0)
 
   // Browser tab title prefix — surfaces the pending count even when the
   // operator is on a different tab. Format: "(3) UN1T Stillorgan". Strips
@@ -212,7 +218,7 @@ export default function Sidebar({ user, isLinkedHost = false, mobileOpen = false
     />
   )
 
-  // Account home, Dashboard, Approvals and Briefs have no section and come first.
+  // Account home, Dashboard, Approvals, Notifications and Briefs have no section and come first.
   const pinned = nav.filter((item) => !item.section)
 
   const accountLinks = [

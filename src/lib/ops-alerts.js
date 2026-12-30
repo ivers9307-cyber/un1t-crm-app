@@ -72,6 +72,7 @@ export async function sendOpsAlert(alert, { db, sendEmail, sendPush } = {}) {
         await push(alert.locationId, ADMIN_ROLES, {
           title: alert.subject,
           body: alert.pushBody || alert.subject,
+          list: { title: 'Studio alert', body: 'Something at the studio needs an owner or manager to look at it.' },
         })
       }
       return alert.pushFallback === false ? { channel: 'none' } : { channel: 'push_fallback' }

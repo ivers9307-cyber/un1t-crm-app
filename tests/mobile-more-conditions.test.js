@@ -19,6 +19,8 @@ const ITEMS = [
   ["if (inMore.has('bookings'))", 'bookings', "router.push('/bookings')"],
   ["if (inMore.has('pipeline'))", 'pipeline', "router.push('/pipeline')"],
   ["if (canMobile(profile, 'contacts', activeLocation))", 'contacts', "router.push('/contacts')"],
+  // NOTIFCENTRE.1 — everybody has a list, so the row has no condition.
+  ['', 'notifications', "router.push('/notifications')"],
   ["if (canDashboard(profile, 'contacts', activeLocation))", 'briefs', "router.push('/briefs')"],
   ['if (planLabel)', 'plan', "router.push('/plan')"],
   ['if (accLanding) {', 'accounting', 'router.push(ACCOUNTING_ROUTES[accLanding])'],

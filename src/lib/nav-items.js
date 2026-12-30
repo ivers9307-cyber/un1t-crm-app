@@ -58,7 +58,7 @@ import {
   Settings, Car,
   Megaphone, Building2,
   Wrench, Handshake, HeartPulse, Wallet, UsersRound,
-  ClipboardCheck, Newspaper,
+  ClipboardCheck, Newspaper, Bell,
 } from 'lucide-react'
 
 // The sidebar Dashboard link is visible if ANY of these are true. The
@@ -103,8 +103,12 @@ export const ALL_NAV = [
   // the hub programme's section groups stay as HUBS.2 left them.
   { href: '/approvals',  label: 'Approvals',   icon: ClipboardCheck,  permission: 'approvals_inbox' },
 
+  // NOTIFCENTRE.1 — the person's own notifications, on the website for people
+  // with no phone app and to look back at. Everybody has a list, so no key.
+  { href: '/notifications', label: 'Notifications', icon: Bell,       openToAll: true },
+
   // MCPAGENT.2 — the briefs a studio's agents prepared (/briefs, spec 2.5).
-  // Pinned beneath Approvals: a brief is read first thing, like the queue
+  // Pinned beneath Notifications: a brief is read first thing, like the queue
   // above it, and it belongs to no one hub. Gated on the existing `contacts`
   // key (no new permission key): a brief carries member names, and Contacts
   // at the active studio is the floor the page and its routes apply. Holding

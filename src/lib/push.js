@@ -55,6 +55,7 @@
 
 import { createServerClient } from './supabase'
 import { logError } from './log'
+import { recordNotifications } from './staff-notifications/record'
 import { androidChannelId } from '@shared/push-channels'
 import { resolvePermission, mergeTemplates, DEFAULT_MOBILE_PERMISSIONS_BY_ROLE } from '@shared/permissions'
 
@@ -206,11 +207,15 @@ function pushReadFailed(what, meta, payload, error, { skipped = 0, failed }) {
  * @param {string} [opts.locationId]  the location this notification belongs to
  * @param {number} [opts.readRetryDelayMs]  pause before the one retry of a
  *   failed read (default READ_RETRY_DELAY_MS; tests pass 0)
- * @returns {Promise<{ allowed: Set<string>, error: object|null, templatesError: object|null }>}
+ * `listed` (NOTIFCENTRE.1) is who keeps the notification in their list: the
+ * same rule without the master push switch.
+ *
+ * @returns {Promise<{ allowed: Set<string>, listed: Set<string>, error: object|null, templatesError: object|null }>}
  */
 export async function readPushAllowedIds(db, ids, category, opts = {}) {
   const allowed = new Set()
-  if (!ids?.length) return { allowed, error: null, templatesError: null }
+  const listed = new Set()
+  if (!ids?.length) return { allowed, listed, error: null, templatesError: null }
   const retryDelay = opts.readRetryDelayMs ?? READ_RETRY_DELAY_MS
   // Each read gets one retry before it counts as failed (see the file header).
   // Without these two nobody can be judged: `active` and every opt-out live
@@ -218,12 +223,12 @@ export async function readPushAllowedIds(db, ids, category, opts = {}) {
   const { data: profiles, error: profilesErr } = await readWithOneRetry(
     () => db.from('profiles').select('id, active, employment_type').in('id', ids), retryDelay,
   )
-  if (profilesErr) return { allowed, error: profilesErr, templatesError: null }
+  if (profilesErr) return { allowed, listed, error: profilesErr, templatesError: null }
   const { data: links, error: linksErr } = await readWithOneRetry(
     () => db.from('profile_locations').select('profile_id, location_id, role, permissions').in('profile_id', ids),
     retryDelay,
   )
-  if (linksErr) return { allowed, error: linksErr, templatesError: null }
+  if (linksErr) return { allowed, listed, error: linksErr, templatesError: null }
 
   // Role templates (mig 364) for every (location, role) pair in play.
   // RECEPTION.2 (mig 367): 'all' rows apply to everyone of the role;
@@ -286,14 +291,17 @@ export async function readPushAllowedIds(db, ids, category, opts = {}) {
       const atLocation = userLinks.filter(l => l.location_id === opts.locationId)
       if (atLocation.length) gateLinks = atLocation
     }
-    if (gateLinks.some(l => !resolves(l, 'push_notifications'))) continue
     if (category && gateLinks.some(l => !resolves(l, `notify_${category}`))) continue
     // Optional capability gate — e.g. only staff who actually hold the mobile
     // WhatsApp Inbox permission should get "Mia is handling a chat" pings.
     if (opts.requireMobileKey && gateLinks.some(l => !resolves(l, opts.requireMobileKey))) continue
+    // NOTIFCENTRE.1 — the master switch is about the phone ringing: with it off
+    // the notification is still in the person's own list.
+    listed.add(id)
+    if (gateLinks.some(l => !resolves(l, 'push_notifications'))) continue
     allowed.add(id)
   }
-  return { allowed, error: null, templatesError }
+  return { allowed, listed, error: null, templatesError }
 }
 
 /**
@@ -331,6 +339,9 @@ export function resolvePushSound(sound) {
  * @param {string} [payload.category]  One of: time_off, schedule, swap,
  *                                     lead, whatsapp. Filters by
  *                                     permissions.mobile.notify_<category>.
+ * @param {{title?:string, body?:string}} [payload.list]  Words for the
+ *                                  recipient's list, when the caller knows they
+ *                                  name no customer (staff-notifications/words.js).
  * @param {object} [payload.data]   Custom data delivered to the app —
  *                                  used for in-app routing (which screen
  *                                  to open when the user taps the
@@ -347,6 +358,8 @@ export function resolvePushSound(sound) {
  * @param {string} [opts.requireMobileKey]  Extra mobile-permission capability
  *                                    the recipient must hold (e.g. 'whatsapp'
  *                                    inbox access) on top of the category gate.
+ * @param {boolean} [opts.record]     false: do not keep it in the recipients'
+ *                                    lists (a manager's message is there already).
  * @param {number} [opts.readRetryDelayMs]  Pause before the one retry of a
  *                                    failed read (default READ_RETRY_DELAY_MS).
  *
@@ -366,13 +379,19 @@ export async function sendPush(userIds, payload, opts = {}) {
   // profiles.permissions is stale and must NOT be read here.
   const meta = { candidates: ids.length, locationId: opts.locationId ?? null }
   const retryDelay = opts.readRetryDelayMs ?? READ_RETRY_DELAY_MS
-  const { allowed: allowedSet, error: permErr, templatesError } = await readPushAllowedIds(
+  const { allowed: allowedSet, listed: listedSet, error: permErr, templatesError } = await readPushAllowedIds(
     db, ids, payload.category,
     { locationId: opts.locationId, requireMobileKey: opts.requireMobileKey, readRetryDelayMs: retryDelay },
   )
   // C16 PUSHREADERR.1 (D1/D2) — nobody could be judged: report it, never as
   // opt-outs.
   if (permErr) return pushReadFailed('permissions', meta, payload, permErr, { failed: ids.length })
+
+  // NOTIFCENTRE.1 — kept in each person's list before the phones are asked, so
+  // somebody with no phone finds it too. Never throws; null when not kept.
+  const listKey = opts.record === false
+    ? null
+    : await recordNotifications(db, ids.filter(id => listedSet.has(id)), payload, { locationId: opts.locationId })
 
   const allowedIds = ids.filter(id => allowedSet.has(id))
   const refused = ids.length - allowedIds.length
@@ -432,7 +451,8 @@ export async function sendPush(userIds, payload, opts = {}) {
     sound: resolvePushSound(payload.sound),
     badge: payload.badge,
     channelId,
-    data: payload.data || {},
+    // The app sends list_key back when this is tapped, which marks it read.
+    data: { ...(payload.data || {}), ...(listKey ? { list_key: listKey } : {}) },
   }))
 
   let sent = 0

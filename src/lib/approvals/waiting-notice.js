@@ -205,6 +205,7 @@ export async function sendApprovalWaitingNotices(db, { nowMs = Date.now(), scanM
       result = await sendPushToRolesAtLocationOnce(db, n.key, n.locationId, n.spec.roles, {
         title: n.spec.title,
         body: n.spec.body,
+        list: { title: n.spec.title, body: n.spec.body }, // fixed words, safe to keep
         // The type installed phones already open Approvals for, unless the
         // type says where its own tap goes.
         data: n.data || { type: 'agent_request' },

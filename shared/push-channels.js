@@ -142,6 +142,9 @@ const TYPE_CHANNELS = Object.freeze({
   // category (an unregistered notify_ key resolves to false and would
   // suppress the send), so the type is the only routing signal it has.
   app_update: 'updates',
+  // NOTIFCENTRE.1 — a manager's message to staff. No category, so it has no
+  // switch of its own: only the master push switch keeps the phone quiet.
+  team_message: 'updates',
   // WA health/template webhooks ride category 'whatsapp' (for the
   // notify_whatsapp opt-in) but are ops alerts, not chat.
   wa_quality: 'alerts',
