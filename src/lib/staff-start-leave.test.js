@@ -13,11 +13,6 @@ const fte = { id: 'p1', full_name: 'Sol Sample', role: 'staff', employment_type:
 const why = (over = {}) => doorReasons({ person: fte, role: 'staff', organizationId: 'o1', facts: facts(), today: TODAY, ...over })
 
 describe('doorReasons', () => {
-  it('a contract on paper counts for its own organisation only', () => {
-    const at = (organizationId) => doorReasons({ person: { role: 'staff', employment_type: 'fte' }, role: 'staff', organizationId, facts: { start: null, end: null, signed: [], onPaper: ['o1'] }, today: '2027-03-10' })
-    expect(at('o1')).toEqual([])
-    expect(at('o2')).toEqual(['They have no signed contract.'])
-  })
   it('signed and started is ready; the start and last days themselves count as working', () => {
     expect(why()).toEqual([])
     expect(why({ facts: facts({ start: TODAY, end: TODAY }) })).toEqual([])

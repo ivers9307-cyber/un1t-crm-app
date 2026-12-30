@@ -51,6 +51,13 @@ export async function clearStaffPhotos(db, profileId, keep = null) {
 const setUrl = (db, profileId, url) => checkedWrite('staff-photo', () => db.from('profiles')
   .update({ avatar_url: url }).eq('id', profileId).select('id'), { message: 'photo not saved on the profile', expectRows: 1, meta: { profileId } })
 
+/**
+ * Where the photo of somebody with a setup row stands, for the doors. Undefined:
+ * none is asked for. Somebody who already works here owes one only once an
+ * owner has asked them for it (ONEASK.1).
+ */
+export const photoStateOf = (setup) => (setup.here_before && !setup.photo_state && setup.asked_step !== 'photo' ? undefined : setup.photo_state ?? null)
+
 /** Why their doors must wait for a photo, or null. `state` undefined: not being set up, so none is asked for. */
 export function photoReason(state) {
   if (state === undefined || state === 'ok') return null
@@ -60,12 +67,12 @@ export function photoReason(state) {
 
 /** Read it for the door switch. A read that fails is a reason to wait. */
 export async function loadPhotoReason(db, profileId) {
-  const { data, error } = await db.from('staff_setups').select('photo_state').eq('profile_id', profileId).maybeSingle()
+  const { data, error } = await db.from('staff_setups').select('photo_state, here_before, asked_step').eq('profile_id', profileId).maybeSingle()
   if (error) {
     logError('staff-photo', 'could not check the photo before doors', { profileId, err: error.message })
     return 'We could not check their photo. Try again.'
   }
-  return data ? photoReason(data.photo_state) : null
+  return data ? photoReason(photoStateOf(data)) : null
 }
 
 /** Store a new photo, point the profile at it, and ask for it to be checked. */

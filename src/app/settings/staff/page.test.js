@@ -30,7 +30,7 @@ vi.mock('@/lib/auth', async (importOriginal) => ({
 }))
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
-vi.mock('@/lib/staff-setup', async (importOriginal) => ({ ...(await importOriginal()), loadStaffSetups: vi.fn(async () => []), loadNotAsked: vi.fn(async () => []) }))
+vi.mock('@/lib/staff-setup', async (importOriginal) => ({ ...(await importOriginal()), loadStaffSetups: vi.fn(async () => []), loadAskable: vi.fn(async () => []) }))
 
 import StaffIndexPage from './page.js'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'

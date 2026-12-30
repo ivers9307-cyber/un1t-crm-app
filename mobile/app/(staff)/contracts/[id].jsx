@@ -181,7 +181,7 @@ export default function ContractDetail() {
         >
           {statusDetail}
         </Notice>
-        {setup && !pending ? <Button size="lg" className="mb-4" label="Back to your setup" onPress={() => router.dismissTo(SETUP_HOME)} /> : null}
+        {setup && !setup.hereBefore && !pending ? <Button size="lg" className="mb-4" label="Back to your setup" onPress={() => router.dismissTo(SETUP_HOME)} /> : null}
 
         {/* Body — frozen at issue time. Rendered as real markdown
             (headings, lists, emphasis, rules) in its own

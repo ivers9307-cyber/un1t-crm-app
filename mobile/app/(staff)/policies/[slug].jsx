@@ -18,6 +18,7 @@ import { Button, Notice } from '../../../components/ui'
 import { listPolicies, startPolicyView, endPolicyView } from '../../../lib/policies-api'
 import { dateOnlyLabel } from '../../../lib/studio-zone'
 import { useSetup } from '../../../lib/setup-context'
+import { useStepDone } from '../../../lib/use-step-done'
 import { agreeToPolicy } from '../../../lib/setup-api'
 import { policyToAgree } from '../../../lib/setup'
 import { colors } from '../../../lib/colors'
@@ -58,7 +59,8 @@ function splitBodyIntoSections(body) {
 // words are the server's, which stores them with the agreement.
 function AgreeBlock({ slug, versionId, words, onChanged }) {
   const router = useRouter()
-  const { reload } = useSetup()
+  const { setup, reload } = useSetup()
+  const done = useStepDone()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   async function agree() {
@@ -70,6 +72,7 @@ function AgreeBlock({ slug, versionId, words, onChanged }) {
       setBusy(false)
       return
     }
+    if (setup?.hereBefore && res.data?.left === 0) { await done(); return }
     await reload()
     router.dismissTo('/setup/policies')
   }

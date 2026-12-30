@@ -37,7 +37,7 @@ export default function DetailsForm({ name: startName, canRename, facts, nextHre
       </dl>
       <p className="text-sm text-un1t-subtle">Something wrong in the box above? {hereBefore ? 'Tell your manager.' : 'Tell your manager before you sign your contract.'}</p>
       {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
-      <Button type="submit" size="lg" className={WIDE} loading={busy} disabled={!name.trim()}>Save and continue</Button>
+      <Button type="submit" size="lg" className={WIDE} loading={busy} disabled={!name.trim()}>{hereBefore ? 'Save' : 'Save and continue'}</Button>
     </form>
   )
 }

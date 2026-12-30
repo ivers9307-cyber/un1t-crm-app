@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
-import { loadPhotoReason, saveStaffPhoto, squarePhoto } from './staff-photo.js'
+import { loadPhotoReason, photoStateOf, saveStaffPhoto, squarePhoto } from './staff-photo.js'
 
 const picture = () => sharp({ create: { width: 900, height: 600, channels: 3, background: '#345' } })
   .withExif({ IFD0: { Copyright: 'hidden words' } }).jpeg().toBuffer()
@@ -61,5 +61,14 @@ describe('saving and removing', () => {
     expect(await loadPhotoReason(db, 'other')).toBeNull()
     const down = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'down' } }) }) }) }) }
     expect(await loadPhotoReason(down, 'me')).toMatch(/could not check/)
+  })
+})
+
+describe('photoStateOf', () => {
+  it('somebody who already works here owes a photo only once asked for one', () => {
+    expect(photoStateOf({ here_before: true, asked_step: 'details', photo_state: null })).toBeUndefined()
+    expect(photoStateOf({ here_before: true, asked_step: 'photo', photo_state: null })).toBeNull()
+    expect(photoStateOf({ here_before: true, asked_step: 'details', photo_state: 'again' })).toBe('again')
+    expect(photoStateOf({ here_before: false, photo_state: null })).toBeNull()
   })
 })

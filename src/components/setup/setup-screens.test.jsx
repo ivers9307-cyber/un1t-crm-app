@@ -11,6 +11,7 @@ import SetupHome from './SetupHome.jsx'
 import DetailsForm from './DetailsForm.jsx'
 import AgreeForm from './AgreeForm.jsx'
 import PhotoForm from './PhotoForm.jsx'
+import { StepHead } from './parts.jsx'
 
 const answer = (body, ok = true) => { global.fetch = vi.fn(async () => ({ ok, json: async () => body })) }
 beforeEach(() => {
@@ -36,6 +37,19 @@ describe('the list', () => {
     home({ next: null, locked: false, start: '2027-03-01' })
     expect(screen.getByText('1 of 2 done.')).toBeTruthy()
     expect(screen.getByText('Go to the CRM')).toBeTruthy()
+  })
+})
+
+describe('one step somebody was asked for', () => {
+  it('has no list to go back to and no count', () => {
+    render(<StepHead setup={{ steps: [steps[1]], hereBefore: true }} step="policies" title="Our policies" />)
+    expect(screen.getByRole('link', { name: 'Back to the CRM' }).getAttribute('href')).toBe('/')
+    expect(screen.queryByText(/Step 1/)).toBeNull()
+  })
+  it('an earlier photo is not offered as the one asked for', () => {
+    render(<PhotoForm url="https://files.example.test/me.jpg" state={null} nextHref="/setup/done" laterHref="/" />)
+    expect(screen.queryByRole('link', { name: 'Continue' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Do this later' }).getAttribute('href')).toBe('/')
   })
 })
 

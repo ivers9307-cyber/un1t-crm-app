@@ -24,7 +24,7 @@ const ITEMS = [
   ['if (accLanding) {', 'accounting', 'router.push(ACCOUNTING_ROUTES[accLanding])'],
   ["if (inMore.has('radar'))", 'radar', "router.push('/radar')"],
   ["if (inMore.has('issues') || canMobile(profile, 'issue_triage', activeLocation)) {", 'reports', "router.push('/issues/hub')"],
-  ['if (setup)', 'setup', 'router.push(SETUP_HOME)'],
+  ['if (setup && !setup.hereBefore)', 'setup', 'router.push(SETUP_HOME)'],
   ["if (inMore.has('contracts'))", 'contracts', "router.push('/contracts')"],
   ["if (inMore.has('policies'))", 'policies', "router.push('/policies')"],
   ["if (canMobile(profile, 'approvals', activeLocation))", 'approvals', "router.push('/approvals')"],

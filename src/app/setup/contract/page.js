@@ -9,7 +9,7 @@ import { checkedWrite } from '@/lib/checked-write'
 import { after, loadSetupPage } from '../load'
 
 export default async function SetupContractPage() {
-  const { user, db, setup } = await loadSetupPage()
+  const { user, db, setup } = await loadSetupPage('contract')
   const step = setup.steps.find((s) => s.key === 'contract')
   if (!step) redirect('/setup')
   const next = <WideLink href={after(setup, 'contract')}>Continue</WideLink>

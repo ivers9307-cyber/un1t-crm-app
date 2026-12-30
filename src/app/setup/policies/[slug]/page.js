@@ -8,7 +8,7 @@ import { after, loadSetupPage } from '../../load'
 
 export default async function SetupPolicyPage({ params }) {
   const { slug } = await params
-  const { user, setup } = await loadSetupPage()
+  const { user, setup } = await loadSetupPage('policies')
   const mine = setup.policies.find((p) => p.slug === slug)
   if (!mine) notFound()
   const policy = await getPolicyBySlug(slug, user)

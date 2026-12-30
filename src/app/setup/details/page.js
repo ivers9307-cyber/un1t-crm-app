@@ -4,7 +4,7 @@ import { setupFacts } from '@/lib/my-setup'
 import { after, loadSetupPage } from '../load'
 
 export default async function SetupDetailsPage() {
-  const { user, setup } = await loadSetupPage()
+  const { user, setup } = await loadSetupPage('details')
   return (
     <>
       <StepHead setup={setup} step="details" title="Check your details" />

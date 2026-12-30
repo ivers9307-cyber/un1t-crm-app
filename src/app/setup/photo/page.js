@@ -9,7 +9,7 @@ const LEAD = {
 }
 
 export default async function SetupPhotoPage() {
-  const { user, setup } = await loadSetupPage()
+  const { user, setup } = await loadSetupPage('photo')
   return (
     <>
       <StepHead setup={setup} step="photo" title="Add your photo" lead={LEAD[setup.photoState] || (setup.hereBefore ? 'Your team sees it on the rota. Your manager checks that it is clear.' : 'Your studio doors can be turned on once your manager has checked it. Your team sees it on the rota.')} />
@@ -20,7 +20,7 @@ export default async function SetupPhotoPage() {
           <li>Nothing covering your face, and no filter</li>
         </ul>
       )}
-      <PhotoForm url={user.avatar_url || null} state={setup.photoState} nextHref={after(setup, 'photo')} />
+      <PhotoForm url={user.avatar_url || null} state={setup.photoState} nextHref={after(setup, 'photo')} laterHref={setup.hereBefore ? '/' : undefined} />
     </>
   )
 }

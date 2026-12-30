@@ -4,7 +4,7 @@ import { createFakeDb } from '../../tests/helpers/fake-db.js'
 
 vi.mock('@/lib/staff-form-locations', () => ({ loadStaffFormLocations: vi.fn(async (db) => ({ locations: db.tables.locations.map((l) => ({ ...l, unifi_configured: false })), error: null })) }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
-import { loadNotAsked, loadStaffSetups, setupRow, setupsWaitingOnYou } from './staff-setup.js'
+import { loadAskable, loadStaffSetups, setupRow, setupsWaitingOnYou } from './staff-setup.js'
 
 const TODAY = '2027-03-10'
 const NOW = Date.parse('2027-03-10T10:00:00Z')
@@ -60,18 +60,19 @@ describe('setupRow', () => {
     expect(row({ ...over, policies: { total: 3, left: 1 } })).toMatchObject({ state: 'them', next: { key: 'policies', words: '2 of 3 agreed' } })
     expect(row({ ...over, policies: { total: 3, left: 0 } }).state).toBe('done')
   })
-  it('somebody who already worked here: their doors are not offered, and an admin can say the contract is on paper', () => {
-    const setup = { welcome_status: 'sent', photo_state: 'ok', here_before: true }
-    const r = row({ signedIn: true, setup, callerIsAdmin: true })
-    expect(r).toMatchObject({ state: 'you', next: { key: 'contract' }, can_say_paper: true, here_before: true })
-    expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'contract', 'details', 'photo'])
-    expect(row({ signedIn: true, setup }).can_say_paper).toBe(false)
-    const paper = row({ signedIn: true, setup: { ...setup, paper_contract_org_ids: ['o1'], details_at: 'x' }, callerIsAdmin: true })
-    expect(paper).toMatchObject({ state: 'done', can_say_paper: false })
-    expect(step(row({ setup: { ...setup, paper_contract_org_ids: ['o2'] }, callerIsAdmin: true }), 'contract').state).toBe('you')
-    // One sent since is shown, whatever was said before.
-    expect(step(row({ setup: { ...setup, paper_contract_org_ids: ['o1'] }, contracts: [{ status: 'issued' }] }), 'contract').state).toBe('them')
-    expect(row({ signedIn: true, callerIsAdmin: true }).can_say_paper).toBe(false)
+  it('somebody who already works here has the one step they were asked for, and the email while it is undone', () => {
+    const asked = (asked_step, over = {}, rest = {}) => row({ signedIn: true, callerIsAdmin: true, setup: { welcome_status: 'sent', here_before: true, asked_step, ...over }, policies: { total: 3, left: 1 }, photoUrl: 'u', ...rest })
+    const r = asked('details')
+    expect(r).toMatchObject({ state: 'them', next: { key: 'details' }, asked: { key: 'details' }, here_before: true, can_send: true })
+    expect(r.steps.map((s) => s.key)).toEqual(['welcome', 'details'])
+    expect(asked('policies').next.words).toBe('2 of 3 agreed')
+    expect(asked('photo', { photo_state: 'waiting' })).toMatchObject({ state: 'you', photo: { url: 'u' }, can_send: false })
+    expect(asked('app', { welcome_status: 'bounced' }, { signedIn: false })).toMatchObject({ state: 'failed', can_fix_email: true })
+    for (const done of [asked('details', { details_at: 'x' }), asked('policies', { policies_agreed_at: 'x' }), asked('photo', { photo_state: 'ok' }), asked('app', { app_at: 'x' })]) {
+      expect(done).toMatchObject({ state: 'done', next: null, asked: { state: 'done' }, can_send: false })
+      expect(done.steps).toHaveLength(1)
+    }
+    expect(row().asked).toBeNull()
   })
   it('a read that failed is never "not yet", and never lets the address change', () => {
     const r = row({ signedIn: null, hasPhone: null })
@@ -112,12 +113,31 @@ describe('loadStaffSetups', () => {
     expect(rows.map((r) => r.profile_id).sort()).toEqual(['elsewhere', 'new', 'peer'])
     expect(rows.find((r) => r.profile_id === 'new').steps.find((s) => s.key === 'app').state).toBe('done')
   })
-  it('people not asked yet: once each, the caller too, nobody who has left or is on the list', async () => {
+  it('who can be asked: once each, the caller too, and nobody still on a list of their own', async () => {
     db.tables.profiles.push({ ...db.tables.profiles[0], id: 'me', full_name: 'Person me', role: 'owner' })
     db.tables.profile_locations.push({ ...db.tables.profile_locations[0], id: '8', profile_id: 'me', role: 'owner' })
-    const people = await loadNotAsked({ db, user: owner })
-    expect(people.map((p) => [p.profile_id, p.location_name])).toEqual([['me', 'a'], ['old', 'a']])
-    expect(await loadNotAsked({ db, user: { ...owner, rolesByLocation: { a: 'manager' } } })).toEqual([])
+    const ids = async (user = owner) => (await loadAskable({ db, user })).map((p) => p.profile_id)
+    expect(await ids()).toEqual(['me', 'old'])
+    expect(await ids({ ...owner, rolesByLocation: { a: 'manager' } })).toEqual([])
+    // A new person whose list is behind them, unless a contract still waits for them.
+    const was = db.tables.staff_setups.find((s) => s.profile_id === 'done-long-ago')
+    Object.assign(was, { details_at: 'x', policies_agreed_at: 'x' })
+    expect(await ids()).toEqual(['done-long-ago', 'me', 'old'])
+    db.tables.contracts.push({ id: 'c', profile_id: 'done-long-ago', organization_id: 'o1', status: 'issued', created_at: '2027-01-01' })
+    expect(await ids()).toEqual(['me', 'old'])
+    // An employee whose contract nobody has sent; then signed, but for another organisation.
+    Object.assign(db.tables.profiles.find((x) => x.id === 'done-long-ago'), { employment_type: 'fte' })
+    const contract = db.tables.contracts.pop()
+    expect(await ids()).toEqual(['me', 'old'])
+    db.tables.contracts.push({ ...contract, status: 'signed', organization_id: 'other' })
+    expect(await ids()).toEqual(['me', 'old'])
+    db.tables.contracts[0].organization_id = 'o1'
+    expect(await ids()).toEqual(['done-long-ago', 'me', 'old'])
+    // Asked before: again, but not while their photo waits to be checked.
+    Object.assign(was, { here_before: true, asked_step: 'photo', photo_state: 'waiting' })
+    expect(await ids()).toEqual(['me', 'old'])
+    was.photo_state = 'again'
+    expect(await ids()).toEqual(['done-long-ago', 'me', 'old'])
   })
   it('a manager who owns nothing gets nothing, and reads nothing', async () => {
     expect(await loadStaffSetups({ db, user: { ...owner, rolesByLocation: { a: 'manager' } }, nowMs: NOW })).toEqual([])

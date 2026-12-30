@@ -23,7 +23,7 @@ export default function SetupPolicies() {
         />
       ))}
       <Text className="my-5 text-[15px] text-un1t-subtle">None of these switches on location. The app asks you about that separately.</Text>
-      <Button size="lg" label={next ? `Read: ${next.title}` : 'Back to your setup'} onPress={next ? () => read(next) : () => router.dismissTo(SETUP_HOME)} />
+      <Button size="lg" label={next ? `Read: ${next.title}` : setup.hereBefore ? 'Go to the app' : 'Back to your setup'} onPress={next ? () => read(next) : () => router.dismissTo(SETUP_HOME)} />
     </ScrollView>
   )
 }

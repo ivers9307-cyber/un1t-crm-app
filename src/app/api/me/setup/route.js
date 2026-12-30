@@ -15,16 +15,21 @@ export const runtime = 'nodejs'
 const Body = z.object({ full_name: z.string().trim().min(1, 'Type your full name.').max(200) })
 const no = (error, status) => NextResponse.json({ success: false, error }, { status })
 
-export const GET = withAuth({ permission: null, location: false }, async ({ user, db }) => {
-  const setup = isViewingAs(user) ? null : await loadMySetup({ db, user })
+export const GET = withAuth({ permission: null, location: false }, async ({ user, db, request }) => {
+  let setup = isViewingAs(user) ? null : await loadMySetup({ db, user })
+  // Only the app sends a Bearer token, so an answer to one is "they have it",
+  // notifications on or off. The website asks with its cookie.
+  if (setup?.hereBefore && setup.next?.key === 'app' && /^bearer /i.test(request.headers.get('authorization') || '')) {
+    await checkedWrite('my-setup', () => db.from('staff_setups').update({ app_at: new Date().toISOString() })
+      .eq('profile_id', user.id).eq('asked_step', 'app'), { message: 'app not noted', meta: { profileId: user.id } })
+    setup = null
+  }
   if (!setup) return NextResponse.json({ success: true, data: null })
   return NextResponse.json({ success: true, data: {
     // The app has screens of its own for these, so the web addresses stay here.
     steps: setup.steps.map(({ key, label, state, words }) => ({ key, label, state, words })),
     locked: setup.locked && !user.isMaster,
     hereBefore: setup.hereBefore,
-    finishBy: setup.finishBy,
-    remind: setup.remind,
     start: setup.start,
     today: setup.today,
     photoState: setup.photoState,

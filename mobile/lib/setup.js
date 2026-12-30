@@ -4,6 +4,7 @@
 // through GET /api/me/setup); nothing here decides it again.
 
 export const SETUP_HOME = '/setup'
+const HOME = '/(tabs)'
 
 // Their own work, open while the rest waits. The same list as the website's
 // SETUP_KEEPS_OPEN (src/components/AppShell.jsx), and the phone's own location
@@ -42,6 +43,8 @@ const LOCATION = {
  */
 export function appSteps(setup, permission, location = null) {
   const steps = setup.steps.filter((s) => s.key !== 'app')
+  // Asked for one step, they are shown that and nothing else (ONEASK.1).
+  if (setup.hereBefore) return steps
   if (permission) {
     const [state, words] = NOTIFICATIONS[permission] || ['todo', 'Rota changes and messages']
     steps.push({ key: 'notifications', label: 'Notifications', state, words })
@@ -63,11 +66,20 @@ export function stepPath(step, setup) {
 }
 
 /**
- * The step the reminder on the tabs names, or null. Somebody who already worked
- * here gets two weeks first (`remind`, the server's answer; ONBOARD.8).
- * Never notifications or location: the tabs, and the location page, ask about those.
+ * Where /setup leads somebody asked for one step (ONEASK.1): to it, or Home when
+ * there is nothing left. Null for a new person, who has the list.
  */
-export const reminderStep = (setup) => (setup && setup.remind !== false ? nextStep(appSteps(setup, null)) : null)
+export function oneStepPath(setup) {
+  if (setup && !setup.hereBefore) return null
+  const next = setup && nextStep(appSteps(setup, null))
+  return next ? stepPath(next, setup) : HOME
+}
+
+/**
+ * The step the reminder on the tabs names, or null. Never notifications or
+ * location: the tabs, and the location page, ask about those.
+ */
+export const reminderStep = (setup) => (setup ? nextStep(appSteps(setup, null)) : null)
 
 /** How many things on the list are still theirs to do, for its row on More. */
 export const stepsLeft = (setup) => (setup ? appSteps(setup, null).filter((s) => s.state === 'todo').length : 0)

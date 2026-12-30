@@ -39,4 +39,9 @@ describe('a new person’s setup in the app', () => {
   it('never says a photo is optional', () => {
     expect(read(`${SETUP}/photo.jsx`)).not.toMatch(/optional/i)
   })
+  it('somebody asked for one step has no "Your setup", and looks again when the app comes back', () => {
+    expect(read('app/(staff)/(tabs)/more.jsx')).toMatch(/if \(setup && !setup\.hereBefore\) tiles\.push/)
+    expect(read(`${SETUP}/index.jsx`)).toMatch(/<Redirect href=\{straightTo\}/)
+    expect(read('lib/setup-context.jsx')).toMatch(/again \|\| Date\.now\(\) - askedAt\.current > ASK_AGAIN_MS/)
+  })
 })
