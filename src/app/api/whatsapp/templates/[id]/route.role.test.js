@@ -64,7 +64,7 @@ const put = (body) => PUT(new Request('https://crm.test/api/whatsapp/templates/t
 
 const ALLOWED = [
   ['a manager there', person({ [LOC_B]: 'manager' }, LOC_B)],
-  ['a head coach there', person({ [LOC_B]: 'head_coach' }, LOC_B)],
+  ['a head coach there', person({ [LOC_B]: 'head_coach' }, LOC_B, { [LOC_B]: { whatsapp: true } })],
   ['an owner there', person({ [LOC_B]: 'owner' }, LOC_B)],
   ['staff at the active studio, manager at the template\'s', person({ [LOC_A]: 'staff', [LOC_B]: 'manager' }, LOC_A)],
   ['a master', MASTER],

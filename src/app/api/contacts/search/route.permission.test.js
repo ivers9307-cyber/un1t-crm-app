@@ -62,7 +62,7 @@ describe('POST /api/contacts/search — who may read a studio\'s contacts', () =
   })
 
   it('a member who holds Contacts lists the studio as before, with the total', async () => {
-    getCurrentUser.mockResolvedValue(staff({}))
+    getCurrentUser.mockResolvedValue(staff({ contacts: true }))
     const res = await search({ filter: EMPTY, location_id: LOC_A })
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -72,7 +72,7 @@ describe('POST /api/contacts/search — who may read a studio\'s contacts', () =
   })
 
   it('Contacts is judged at the studio asked for, not the active one', async () => {
-    getCurrentUser.mockResolvedValue(staff({}, { [LOC_B]: { role: 'staff', permissions: allOff } }))
+    getCurrentUser.mockResolvedValue(staff({ contacts: true }, { [LOC_B]: { role: 'staff', permissions: allOff } }))
     expect((await search({ filter: EMPTY, location_id: LOC_B })).status).toBe(403)
     expect((await search({ filter: EMPTY, location_id: LOC_A })).status).toBe(200)
   })

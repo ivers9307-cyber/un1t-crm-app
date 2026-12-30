@@ -9,7 +9,7 @@
 //          dormant; both decisions log a churn_radar_actions row so
 //          the record drops off the quarantine list.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'

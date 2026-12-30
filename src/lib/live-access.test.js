@@ -15,7 +15,7 @@ const OTHER = 'b0000000-0000-0000-0000-000000000002'
 /**
  * A getCurrentUser()-shaped user. `studio` mirrors the per-location override
  * bag: true / false = explicit, null = unset (falls through to the role
- * default, which is FALSE for staff, reception and head_coach).
+ * default, which is FALSE for staff and reception).
  */
 function userAt(locationId, role, { studio = true, isMaster = false, extra = [] } = {}) {
   return {
@@ -73,13 +73,12 @@ describe('guardLiveLocation — read gate', () => {
 
   // These two are refused the /live PAGE and were able to poll the same
   // payload from the API. NOTE (SEC-LIVE-API.2): the first case is the
-  // RESOLVER's behaviour with no role template — at Stillorgan a template row
-  // grants head_coach `studio_management`, so no real head_coach there is in
-  // this state. The second case is the one prod actually has: exactly one
+  // RESOLVER's behaviour with no role template (reception, since a head coach
+  // holds `studio_management` by default from ROLEDEFAULTS.1). The second case is the one prod actually has: exactly one
   // account, a manager with an explicit false. `roleTemplatesByLocation: {}`
   // in the fixture is what makes the first case reachable at all.
-  it('403s a head_coach on the role default (studio_management unset, no template)', () => {
-    const res = guardLiveLocation(userAt(LOC, 'head_coach', { studio: null }), LOC)
+  it('403s reception on the role default (studio_management unset, no template)', () => {
+    const res = guardLiveLocation(userAt(LOC, 'reception', { studio: null }), LOC)
     expect(res?.status).toBe(403)
   })
 
@@ -98,7 +97,7 @@ describe('guardLiveLocation — read gate', () => {
   // `studio_management` there. Reasoning from the defaults alone reported 6
   // locked-out accounts when the real number is 1.
   it('lets the role template grant the permission over a false code default', () => {
-    const user = userAt(LOC, 'head_coach', { studio: null })
+    const user = userAt(LOC, 'staff', { studio: null })
     user.roleTemplatesByLocation = { [LOC]: { [LIVE_PERMISSION]: true } }
     expect(guardLiveLocation(user, LOC)).toBeNull()
   })
@@ -126,7 +125,7 @@ describe('guardLiveLocation — mutation gate', () => {
   })
 
   it('403s a coach role that lacks the permission (the new half of the gate)', () => {
-    const res = guardLiveLocation(userAt(LOC, 'head_coach', { studio: null }), LOC, { roles: LIVE_MUTATION_ROLES })
+    const res = guardLiveLocation(userAt(LOC, 'head_coach', { studio: false }), LOC, { roles: LIVE_MUTATION_ROLES })
     expect(res?.status).toBe(403)
   })
 
@@ -159,7 +158,7 @@ describe('roleAtLocation', () => {
 describe('guardLiveSession — no existence oracle', () => {
   const missing = guardLiveSession(userAt(LOC, 'head_coach'), null)
   const foreign = guardLiveSession(userAt(LOC, 'head_coach'), { location_id: OTHER })
-  const unpermitted = guardLiveSession(userAt(LOC, 'head_coach', { studio: null }), { location_id: LOC })
+  const unpermitted = guardLiveSession(userAt(LOC, 'head_coach', { studio: false }), { location_id: LOC })
 
   it('404s a session id that does not exist', () => {
     expect(missing?.status).toBe(404)

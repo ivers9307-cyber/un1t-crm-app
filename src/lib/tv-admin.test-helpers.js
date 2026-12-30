@@ -22,7 +22,8 @@ const owner = (permissions) => ({ role: 'owner', ...(permissions ? { permissions
 /** An owner at A (tv_displays on, web and mobile, by role default). */
 export const OWNER_A = person({ [LOC_A]: owner() }, LOC_A)
 /** Plain staff at A: no tv_displays on the web or the phone (role defaults). */
-export const STAFF_A = person({ [LOC_A]: { role: 'staff' } }, LOC_A)
+// Reception: the one role whose TV default is off (ROLEDEFAULTS.1).
+export const STAFF_A = person({ [LOC_A]: { role: 'reception' } }, LOC_A)
 /** The web key alone at A. */
 export const WEB_ONLY_A = person({ [LOC_A]: owner({ tv_displays: true, mobile: { tv_displays: false } }) }, LOC_A)
 /** The mobile toggle alone at A. */

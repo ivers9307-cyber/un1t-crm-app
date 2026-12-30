@@ -74,7 +74,7 @@ describeGate('POST /api/sequences/[id]/audience/seed — email at the sequence',
 }, T)
 describeGate('DELETE /api/sequences/[id]/audience/seed', {
   call: () => seed.DELETE(bare('DELETE'), params({ id: SEQ_ID })),
-  gateReads: SEQ_ROW, forbidden: MANAGER_REQUIRED, hidden: NOT_FOUND, cases: roleCases(MANAGER_ROLES),
+  gateReads: SEQ_ROW, forbidden: MANAGER_REQUIRED, hidden: NOT_FOUND, cases: roleCases(MANAGER_ROLES, 'email'),
 }, T)
 
 describeGate('POST /api/sequences/[id]/clone (email at the source)', {
@@ -139,6 +139,6 @@ describe('enrol / exit / resume: missing and foreign sequences are indistinguish
 for (const [name, handler] of [['runs', () => runs.GET(bare('GET'), params({ id: SEQ_ID }))],
                                ['stats', () => stats.GET(bare('GET'), params({ id: SEQ_ID }))]]) {
   describeGate(`/api/sequences/[id]/${name} (MANAGER_ROLES at the sequence)`, {
-    call: handler, gateReads: SEQ_ROW, forbidden: MANAGER_REQUIRED, hidden: NOT_FOUND, cases: roleCases(MANAGER_ROLES),
+    call: handler, gateReads: SEQ_ROW, forbidden: MANAGER_REQUIRED, hidden: NOT_FOUND, cases: roleCases(MANAGER_ROLES, 'email'),
   }, T)
 }

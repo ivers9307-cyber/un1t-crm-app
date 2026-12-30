@@ -210,24 +210,24 @@ describe('canViewContact', () => {
     expect(await canViewContact(rel([], { fail: true }), user, contact)).toBe(true)
   })
   it('any contact_studios row at one of the caller\'s Contacts studios opens the contact, an ENDED one included', async () => {
-    const user = { isMaster: false, locations: [{ id: 'L1', role: 'staff' }] }
+    const user = { isMaster: false, locations: [{ id: 'L1', role: 'reception' }] }
     expect(await canViewContact(rel([{ location_id: 'L1', status: 'active' }]), user, contact)).toBe(true)
     expect(await canViewContact(rel([{ location_id: 'L1', status: 'ended' }]), user, contact)).toBe(true)
   })
   it('a row at a studio where the caller lacks Contacts grants nothing; no row anywhere denies', async () => {
     const noContactsAtL3 = {
       isMaster: false,
-      locations: [{ id: 'L1', role: 'staff' }, { id: 'L3', role: 'manager' }],
+      locations: [{ id: 'L1', role: 'reception' }, { id: 'L3', role: 'manager' }],
       assignmentsByLocation: { L3: { role: 'manager', permissions: { contacts: false, mobile: { contacts: false } } } },
     }
     let seen = null
     const db = stubFrom({ contact_studios: (calls) => { seen = calls; return { data: calls.filters.location_id.includes('L3') ? [{ location_id: 'L3' }] : [] } } })
     expect(await canViewContact(db, noContactsAtL3, contact)).toBe(false)
     expect(seen.filters).toEqual({ contact_id: 'c1', location_id: ['L1'] })
-    expect(await canViewContact(rel([]), { isMaster: false, locations: [{ id: 'L1', role: 'staff' }] }, contact)).toBe(false)
+    expect(await canViewContact(rel([]), { isMaster: false, locations: [{ id: 'L1', role: 'reception' }] }, contact)).toBe(false)
   })
   it('phone-only or web-only Contacts at the studio both open it (mig 690\'s rule)', async () => {
-    const hatch = (permissions) => ({ isMaster: false, locations: [{ id: 'L1', role: 'staff' }], assignmentsByLocation: { L1: { role: 'staff', permissions } } })
+    const hatch = (permissions) => ({ isMaster: false, locations: [{ id: 'L1', role: 'reception' }], assignmentsByLocation: { L1: { role: 'reception', permissions } } })
     const row = rel([{ location_id: 'L1', status: 'active' }])
     expect(await canViewContact(row, hatch({ contacts: false, mobile: { contacts: true } }), contact)).toBe(true)
     expect(await canViewContact(row, hatch({ contacts: true, mobile: { contacts: false } }), contact)).toBe(true)
@@ -236,7 +236,7 @@ describe('canViewContact', () => {
   it('a failed read denies and is logged; null user / contact / no studios deny without a probe', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const user = { isMaster: false, locations: [{ id: 'L1', role: 'staff' }] }
+      const user = { isMaster: false, locations: [{ id: 'L1', role: 'reception' }] }
       expect(await canViewContact(rel([], { fail: true }), user, contact)).toBe(false)
       expect(error).toHaveBeenCalledTimes(1)
       expect(await canViewContact(stubFrom({ contact_studios: () => { throw new Error('down') } }), user, contact)).toBe(false)

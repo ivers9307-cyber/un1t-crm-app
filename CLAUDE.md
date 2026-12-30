@@ -61,6 +61,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A new person's setup (`/setup`) is read only through `mySetup` (`src/lib/my-setup.js`) and holds the CRM back only for people in `staff_setups`; a policy agreement is written once with the words shown (`policy_agreements`), by the person themselves, never while viewed as, and a privacy notice is "read", never "agreed". A staff photo is stored only through `saveStaffPhoto`, and a new person's doors go on only once an owner has accepted it as a clear headshot (`photo_state`, refused in `syncStaffAssignments`).
 - The staff Setup list (`src/lib/staff-setup.js`) shows a failed read as "Could not check", never "not yet", and the phone step to organisation admins only; the whole-team table under it (`src/lib/staff-overview.js`) only reads, by the same rules, and a phone never recorded is "Not seen", never "no app".
 - Views use `WITH (security_invoker = on)`; policies wrap `auth.uid()` as `(SELECT auth.uid())`.
+- A role's default permissions are in `shared/permissions.js`; Contacts and four phone keys are also in SQL and change only with a migration. A coach starts with no customer screens. Before lowering a default, write down what current staff hold through it (`location_role_permissions`, mig 944).
 - Phone-direct RLS uses the `(SELECT …)::uuid[]` permission form, never a per-row function call.
 - A restrictive `FOR ALL` policy denies SELECT too; deny writes per command. Keep one permissive policy per table and command.
 

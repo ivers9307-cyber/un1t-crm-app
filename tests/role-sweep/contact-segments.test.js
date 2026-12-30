@@ -73,14 +73,14 @@ const NOT_MEMBER = { status: 403, body: { success: false, error: 'Forbidden — 
 // The live shape (30 Sep): 6 of 7 Stillorgan staff have Contacts off.
 const STAFF_B_CONTACTS_OFF = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'staff', permissions: { contacts: false } } }, LOC_A)
 const MANAGER_A_STAFF_B_CONTACTS_OFF = person({ [LOC_A]: { role: 'manager' }, [LOC_B]: { role: 'staff', permissions: { contacts: false } } }, LOC_A)
-// Contacts on by default; no email, no whatsapp (the staff default).
-const STAFF_B = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'staff' } }, LOC_A)
+// Contacts given by the studio; no email, no whatsapp (the staff default).
+const STAFF_B = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'staff', permissions: { contacts: true } } }, LOC_A)
 // Stillorgan's head-coach template: Email and WhatsApp off.
 const HEAD_COACH_B_NO_MESSAGING = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'head_coach', template: { email: false, whatsapp: false } } }, LOC_A)
 // Contacts on, Email off, WhatsApp on: loses Save and delete under R1, still lists.
-const HEAD_COACH_B_NO_EMAIL = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'head_coach', template: { email: false } } }, LOC_A)
+const HEAD_COACH_B_NO_EMAIL = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'head_coach', template: { email: false, whatsapp: true } } }, LOC_A)
 // A staff member granted Email at B keeps Save and delete.
-const STAFF_B_WITH_EMAIL = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'staff', permissions: { email: true } } }, LOC_A)
+const STAFF_B_WITH_EMAIL = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'staff', permissions: { contacts: true, email: true } } }, LOC_A)
 const OWNER_B_CONTACTS_OFF = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'owner', permissions: { contacts: false } } }, LOC_A)
 const RECEPTION_B = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'reception' } }, LOC_A)
 const MANAGER_B = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'manager' } }, LOC_A)
@@ -88,7 +88,7 @@ const MANAGER_B = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role: 'manager
 const READ_CASES = [
   ['staff at B with Contacts off (main: pass)', STAFF_B_CONTACTS_OFF, LOC_B, 'forbidden'],
   ['manager at A, staff at B with Contacts off, A active (main: pass)', MANAGER_A_STAFF_B_CONTACTS_OFF, LOC_B, 'forbidden'],
-  ['staff at B (Contacts on by default)', STAFF_B, LOC_B, 'pass'],
+  ['staff at B (Contacts given by the studio)', STAFF_B, LOC_B, 'pass'],
   ['head coach at B with Contacts but Email off (R1: still lists)', HEAD_COACH_B_NO_EMAIL, LOC_B, 'pass'],
   ['head coach at B with Email and WhatsApp off (Contacts on)', HEAD_COACH_B_NO_MESSAGING, LOC_B, 'pass'],
   ['owner at B with Contacts off (Email still on: the composer lists segments)', OWNER_B_CONTACTS_OFF, LOC_B, 'pass'],
@@ -273,10 +273,10 @@ describe('who the segment rules admit (pinned)', () => {
   })
   // Each role on the code defaults (no override, no template) at B.
   it.each([
-    ['owner', true], ['manager', true], ['head_coach', true], ['staff', false], ['reception', false],
-  ])('%s at B on the defaults may list; may save and delete: %s', (role, write) => {
+    ['owner', true, true], ['manager', true, true], ['head_coach', true, false], ['staff', false, false], ['reception', true, false],
+  ])('%s at B on the defaults may list: %s; may save and delete: %s', (role, read, write) => {
     const caller = person({ [LOC_A]: { role: 'staff' }, [LOC_B]: { role } }, LOC_A)
-    expect(canReadSegmentsAt(caller, LOC_B)).toBe(true)
+    expect(canReadSegmentsAt(caller, LOC_B)).toBe(read)
     expect(canWriteSegmentsAt(caller, LOC_B)).toBe(write)
   })
   it('a master may list, save and delete anywhere', () => {

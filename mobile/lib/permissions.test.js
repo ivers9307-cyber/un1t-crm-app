@@ -266,19 +266,18 @@ describe('canMobile — staff_management default (STAFF-C3 parity inversion)', (
 })
 
 describe('canMobile — issue_triage default (W1 parity inversion)', () => {
-  // The handler inbox is gated by this key. Defaults must be owner/master
-  // only — matching the isHandler gate on every triage route, so granting
-  // it to a non-handler role wouldn't actually let them act.
+  // The handler inbox is gated by this key. Defaults must match the web
+  // `issues_inbox` key, which isIssueHandler asks on every triage route.
   const roleDefaultLoc = { features: {}, permissions: { mobile: {} } }
 
-  it('defaults ON for master / owner', () => {
+  it('defaults ON for master / owner / head_coach', () => {
+    expect(canMobile({ role: 'head_coach' }, 'issue_triage', roleDefaultLoc)).toBe(true)
     expect(canMobile({ role: 'master' }, 'issue_triage', roleDefaultLoc)).toBe(true)
     expect(canMobile({ role: 'owner' }, 'issue_triage', roleDefaultLoc)).toBe(true)
   })
 
-  it('defaults OFF for manager / head_coach / staff (not handlers)', () => {
+  it('defaults OFF for manager / staff (not handlers)', () => {
     expect(canMobile({ role: 'manager' }, 'issue_triage', roleDefaultLoc)).toBe(false)
-    expect(canMobile({ role: 'head_coach' }, 'issue_triage', roleDefaultLoc)).toBe(false)
     expect(canMobile({ role: 'staff' }, 'issue_triage', roleDefaultLoc)).toBe(false)
   })
 })
@@ -286,14 +285,15 @@ describe('canMobile — issue_triage default (W1 parity inversion)', () => {
 describe('canMobile — contacts default (W1 parity inversion)', () => {
   const roleDefaultLoc = { features: {}, permissions: { mobile: {} } }
 
-  it('defaults ON for every role (mirrors the web contacts list)', () => {
-    for (const role of ['master', 'owner', 'manager', 'head_coach', 'staff']) {
+  it('defaults ON for every role but a coach (mirrors the web contacts list)', () => {
+    for (const role of ['master', 'owner', 'manager', 'head_coach', 'reception']) {
       expect(canMobile({ role }, 'contacts', roleDefaultLoc)).toBe(true)
     }
+    expect(canMobile({ role: 'staff' }, 'contacts', roleDefaultLoc)).toBe(false)
   })
 
   it('respects a per-user revoke and the location feature gate', () => {
-    expect(canMobile({ role: 'staff' }, 'contacts', { features: {}, permissions: { mobile: { contacts: false } } })).toBe(false)
+    expect(canMobile({ role: 'owner' }, 'contacts', { features: {}, permissions: { mobile: { contacts: false } } })).toBe(false)
     expect(canMobile({ role: 'owner' }, 'contacts', { features: { contacts: false }, permissions: { mobile: {} } })).toBe(false)
   })
 })

@@ -5,7 +5,7 @@
 // fees, custom charges, class bookings, class packs, products — at any amount
 // (the old <€50 rule is gone). Same row shape as Overdue.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'

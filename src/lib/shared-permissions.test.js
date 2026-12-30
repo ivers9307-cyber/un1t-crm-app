@@ -296,11 +296,11 @@ describe('mig 093 — studio_management replaces door_unlock', () => {
     expect(MOBILE_PERMISSION_KEYS).not.toContain('studio_management')
   })
 
-  it('role defaults: master/owner/manager on, head_coach/staff off', () => {
+  it('role defaults: master/owner/manager/head_coach on, staff off', () => {
     expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.master.studio_management).toBe(true)
     expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.owner.studio_management).toBe(true)
     expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.manager.studio_management).toBe(true)
-    expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.head_coach.studio_management).toBe(false)
+    expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.head_coach.studio_management).toBe(true)
     expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.staff.studio_management).toBe(false)
   })
 
@@ -329,10 +329,9 @@ describe('mig 092 audit — orders + races permission keys', () => {
 
   it('races is a valid permission key with role defaults', () => {
     expect(WEB_PERMISSION_KEYS).toContain('races')
-    // Race-day starts/finishes are a front-of-house duty, so every
-    // role defaults to true — same shape as `events`.
+    // Every role but a coach (ROLEDEFAULTS.1) — same shape as `events`.
     for (const r of ROLES) {
-      expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE[r].races, `${r}/events`).toBe(true)
+      expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE[r].races, `${r}/races`).toBe(r !== 'staff')
     }
   })
 
@@ -514,11 +513,11 @@ describe('MOBILE-RADAR — radar mobile permissions', () => {
     }
   })
 
-  it('role defaults: owner/head_coach on, manager/staff off', () => {
+  it('role defaults: owner/manager/head_coach on, staff off', () => {
     for (const key of ['churn_radar']) {
       expect(DEFAULT_MOBILE_PERMISSIONS_BY_ROLE.owner[key]).toBe(true)
       expect(DEFAULT_MOBILE_PERMISSIONS_BY_ROLE.head_coach[key]).toBe(true)
-      expect(DEFAULT_MOBILE_PERMISSIONS_BY_ROLE.manager[key]).toBe(false)
+      expect(DEFAULT_MOBILE_PERMISSIONS_BY_ROLE.manager[key]).toBe(true)
       expect(DEFAULT_MOBILE_PERMISSIONS_BY_ROLE.staff[key]).toBe(false)
     }
   })
@@ -540,7 +539,7 @@ describe('hasMobilePermission — server-side .mobile gate', () => {
     expect(hasMobilePermission(u({ role: 'head_coach' }), 'churn_radar')).toBe(true)
     expect(hasMobilePermission(u({ role: 'staff' }), 'churn_radar')).toBe(false)
     expect(hasMobilePermission(u({ role: 'owner' }), 'churn_radar')).toBe(true)
-    expect(hasMobilePermission(u({ role: 'manager' }), 'churn_radar')).toBe(false)
+    expect(hasMobilePermission(u({ role: 'manager' }), 'churn_radar')).toBe(true)
   })
 
   it('reads the per-user override from the .mobile namespace', () => {

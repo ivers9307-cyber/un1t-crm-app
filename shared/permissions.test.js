@@ -350,9 +350,9 @@ describe('resolvePermission — tier 2.5 (role template)', () => {
   })
 
   it('template explicit false beats a code default of true', () => {
-    expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.staff.pipeline).toBe(true)
+    expect(DEFAULT_WEB_PERMISSIONS_BY_ROLE.staff.schedule).toBe(true)
     expect(resolvePermission({
-      ...base, permissions: null, roleTemplate: { pipeline: false }, key: 'pipeline',
+      ...base, permissions: null, roleTemplate: { schedule: false }, key: 'schedule',
     })).toBe(false)
   })
 
@@ -367,7 +367,7 @@ describe('resolvePermission — tier 2.5 (role template)', () => {
 
   it('missing key in the template falls through to the code default', () => {
     expect(resolvePermission({
-      ...base, permissions: null, roleTemplate: { email: true }, key: 'pipeline',
+      ...base, permissions: null, roleTemplate: { email: true }, key: 'schedule',
     })).toBe(true) // staff code default
   })
 

@@ -16,12 +16,12 @@ describe('canUseChannelHere', () => {
   it('takes the web OR the mobile whatsapp key for WhatsApp and Instagram', () => {
     expect(canUseChannelHere({ channel: 'whatsapp', link: { role: 'staff', permissions: {} }, profile: { ...profile, role: 'staff' } })).toBe(false)
     expect(canUseChannelHere({ channel: 'whatsapp', link: { role: 'staff', permissions: { mobile: { whatsapp: true } } }, profile: { ...profile, role: 'staff' } })).toBe(true)
-    expect(canUseChannelHere({ channel: 'instagram', link: { role: 'head_coach', permissions: {} }, profile })).toBe(true)
+    expect(canUseChannelHere({ channel: 'instagram', link: { role: 'manager', permissions: {} }, profile })).toBe(true)
   })
   it('honours the studio switch and the role template', () => {
-    expect(canUseChannelHere({ channel: 'whatsapp', link: { role: 'head_coach', permissions: {} }, profile, features: { whatsapp: false } })).toBe(false)
-    const templates = [{ role: 'head_coach', employment_type: 'all', permissions: { whatsapp: false, mobile: { whatsapp: false } } }]
-    expect(canUseChannelHere({ channel: 'whatsapp', link: { role: 'head_coach', permissions: {} }, profile, templates })).toBe(false)
+    expect(canUseChannelHere({ channel: 'whatsapp', link: { role: 'manager', permissions: {} }, profile, features: { whatsapp: false } })).toBe(false)
+    const templates = [{ role: 'manager', employment_type: 'all', permissions: { whatsapp: false, mobile: { whatsapp: false } } }]
+    expect(canUseChannelHere({ channel: 'whatsapp', link: { role: 'manager', permissions: {} }, profile, templates })).toBe(false)
   })
   it('mail needs email_inbox AND sight of the mailbox (grant, owner or master)', () => {
     const link = { role: 'head_coach', permissions: { email_inbox: true } }

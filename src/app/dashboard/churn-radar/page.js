@@ -6,7 +6,7 @@
 //
 // Server gate only; the dashboard itself is the ChurnRadar client
 // component (it polls the API for fresh scores). Access is the
-// churn_radar permission — owner + head_coach by default. The
+// churn_radar permission — owner + manager + head_coach by default. The
 // dashboard layout provides the page header + segmented control, so
 // this page renders just the radar's explainer line + body.
 
