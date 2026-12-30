@@ -102,15 +102,15 @@ const HEADING = 'text-base font-semibold text-un1t-text green:text-lg green:font
 
 // useSearchParams wants dynamic rendering; the Suspense boundary lets
 // Next.js skip prerender at build time (same pattern as src/app/login/page.js).
-export default function SonosScheduleClient({ locationName }) {
+export default function SonosScheduleClient({ locationName, canConnect = true }) {
   return (
     <Suspense fallback={<Loading />}>
-      <SonosScheduleInner locationName={locationName} />
+      <SonosScheduleInner locationName={locationName} canConnect={canConnect} />
     </Suspense>
   )
 }
 
-function SonosScheduleInner({ locationName }) {
+function SonosScheduleInner({ locationName, canConnect }) {
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -252,7 +252,7 @@ function SonosScheduleInner({ locationName }) {
       )}
 
       {!loading && !loadError && household && !household.connected && showGenericNotConnected && (
-        <NotConnectedPanel reason={household.reason} />
+        <NotConnectedPanel canConnect={canConnect} reason={household.reason} />
       )}
 
       {!loading && !loadError && household?.connected && !household.reachable && (
@@ -295,7 +295,7 @@ function SonosScheduleInner({ locationName }) {
   )
 }
 
-function NotConnectedPanel({ reason }) {
+function NotConnectedPanel({ reason, canConnect }) {
   if (reason === 'not_configured') {
     return (
       <div className="rounded-xl bg-un1t-surface p-5 green:rounded-[16px]">
@@ -324,12 +324,16 @@ function NotConnectedPanel({ reason }) {
         <h2 className={HEADING}>Studio music</h2>
       </div>
       <p className="mt-1 max-w-prose text-sm text-un1t-subtle">{detail}</p>
-      <a
-        href="/api/sonos/connect"
-        className={buttonClasses({ className: 'mt-4 max-md:min-h-[44px]' })}
-      >
-        <ExternalLink size={16} aria-hidden="true" /> {buttonLabel}
-      </a>
+      {canConnect ? (
+        <a
+          href="/api/sonos/connect"
+          className={buttonClasses({ className: 'mt-4 max-md:min-h-[44px]' })}
+        >
+          <ExternalLink size={16} aria-hidden="true" /> {buttonLabel}
+        </a>
+      ) : (
+        <p className="mt-3 text-sm text-un1t-text">Ask an owner or manager to connect it.</p>
+      )}
     </div>
   )
 }

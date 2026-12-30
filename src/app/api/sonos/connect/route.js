@@ -7,6 +7,8 @@ import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import { withAuth } from '@/lib/with-auth'
 import { hasPermission } from '@/lib/permissions'
+import { hasRoleAtLocation } from '@/lib/role-at-location'
+import { ADMIN_ROLES } from '@/lib/schemas'
 import { getSonosConfig, buildAuthorizeUrl } from '@/lib/sonos/client'
 
 export const runtime = 'nodejs'
@@ -31,8 +33,11 @@ export function verifyState(state, secret) {
 // device_control at the active studio ('Forbidden' 403), then the active
 // studio (400), in that order and with these texts, as before. A signed-out
 // call is answered (401 JSON), never redirected, as before.
+// ROLEDEFAULTS.1: linking a Sonos account changes whose speakers the studio
+// plays, so it also needs an owner or manager there; device_control alone (a
+// head coach's default) runs the music and no more.
 export const GET = withAuth(
-  { permission: null, location: false, allow: (user) => hasPermission(user, 'device_control'), forbiddenMessage: 'Forbidden' },
+  { permission: null, location: false, allow: (user) => hasPermission(user, 'device_control') && hasRoleAtLocation(user, user.activeLocation?.id, ADMIN_ROLES), forbiddenMessage: 'Forbidden' },
   async ({ user, request }) => {
     const locationId = user.activeLocation?.id
     if (!locationId) return NextResponse.json({ success: false, error: 'No active location' }, { status: 400 })
