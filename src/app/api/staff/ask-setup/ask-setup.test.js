@@ -8,9 +8,11 @@ vi.mock('@/lib/supabase', () => ({ createServerClient: () => h.db }))
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('@/lib/audit', () => ({ logAuditEvent: vi.fn(async () => ({})) }))
 vi.mock('@/lib/staff-welcome', () => ({ sendStaffWelcome: vi.fn(async () => ({ sent: true })) }))
+vi.mock('@/lib/rate-limit', async (orig) => ({ ...(await orig()), checkRateLimit: vi.fn(async () => ({ allowed: true })) }))
 vi.mock('@/lib/staff-form-locations', () => ({ loadStaffFormLocations: vi.fn(async (db) => ({ locations: db.tables.locations, error: null })) }))
 import { POST as ask } from './route.js'
 import { sendStaffWelcome } from '@/lib/staff-welcome'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 const id = (n) => `a0000000-0000-4000-8000-00000000000${n}`
 const [A, B, P, Q, FAR] = [id(1), id(2), id(3), id(4), id(5)]
@@ -34,7 +36,7 @@ beforeEach(() => {
 
 describe('asking for one step', () => {
   it('writes the step, and emails each once about it', async () => {
-    expect((await (await go('photo', P, Q)).json()).data).toEqual({ asked: 2, emailed: 2, already: 0, failed: 0 })
+    expect((await (await go('photo', P, Q)).json()).data).toEqual({ asked: 2, emailed: 2, already: 0, failed: 0, limited: 0 })
     expect(setups()).toHaveLength(2)
     expect(setups()[0]).toMatchObject({ here_before: true, asked_step: 'photo', location_id: A })
     expect(sendStaffWelcome).toHaveBeenCalledWith(expect.objectContaining({ askedStep: 'photo' }))
@@ -48,10 +50,31 @@ describe('asking for one step', () => {
     await go('photo', P)
     expect(setups()[0]).toMatchObject({ asked_step: 'photo', photo_state: null })
   })
-  it('a photo that was turned down is let go when something else is asked', async () => {
+  it('a photo that was turned down stays turned down, whatever is asked for next', async () => {
     setups().push({ profile_id: P, here_before: true, asked_step: 'photo', photo_state: 'again', started_at: 'then' })
     await go('details', P)
-    expect(setups()[0]).toMatchObject({ asked_step: 'details', photo_state: null })
+    expect(setups()[0]).toMatchObject({ asked_step: 'details', photo_state: 'again' })
+    await go('photo', P)
+    await go('details', P)
+    expect(setups()[0]).toMatchObject({ asked_step: 'details', photo_state: 'again' })
+  })
+  it('never writes over a photo they sent in meanwhile', async () => {
+    setups().push({ profile_id: P, here_before: true, asked_step: 'photo', photo_state: null, started_at: 'then' })
+    checkRateLimit.mockImplementationOnce(async () => { setups()[0].photo_state = 'waiting'; return { allowed: true } })
+    expect((await (await go('photo', P)).json()).data.asked).toBe(0)
+    expect(setups()[0].photo_state).toBe('waiting')
+    expect(sendStaffWelcome).not.toHaveBeenCalled()
+  })
+  it('somebody emailed several times just now is passed over, on the welcome email\'s own limit', async () => {
+    checkRateLimit.mockResolvedValueOnce({ allowed: false })
+    expect((await (await go('photo', P, Q)).json()).data).toMatchObject({ asked: 1, emailed: 1, limited: 1 })
+    expect(checkRateLimit).toHaveBeenCalledWith(expect.anything(), `staff-welcome:${P}`, { max: 3, windowMs: 900_000 })
+    expect(setups()).toHaveLength(1)
+  })
+  it('an owner who is not an organisation admin learns nothing about phones', async () => {
+    h.db.tables.device_tokens.push({ id: 'd', user_id: P })
+    expect((await (await go('app', P)).json()).data).toMatchObject({ asked: 1, already: 0 })
+    expect(setups()[0].app_at).toBeNull()
   })
   it('two presses at once email them once', async () => {
     setups().push({ profile_id: P, here_before: true, asked_step: 'details', details_at: 'x', photo_state: null, started_at: 'then' })
@@ -60,8 +83,9 @@ describe('asking for one step', () => {
     expect(sendStaffWelcome).toHaveBeenCalledTimes(1)
   })
   it('somebody who has nothing to do is marked done and not emailed', async () => {
+    h.user.orgAdminOrgIds = ['o1']
     h.db.tables.device_tokens.push({ id: 'd', user_id: P })
-    expect((await (await go('app', P, Q)).json()).data).toEqual({ asked: 1, emailed: 1, already: 1, failed: 0 })
+    expect((await (await go('app', P, Q)).json()).data).toEqual({ asked: 1, emailed: 1, already: 1, failed: 0, limited: 0 })
     expect(setups().find((s) => s.profile_id === P).app_at).toBeTruthy()
     expect(setups().find((s) => s.profile_id === Q).app_at).toBeNull()
     h.db.tables.policy_agreements.push({ id: 'g', profile_id: Q, policy_version_id: 'v', agreed_at: 'x' })

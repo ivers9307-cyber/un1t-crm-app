@@ -45,12 +45,12 @@ function contractStep(contracts, expected) {
 }
 
 /** The one step they were asked for. No steps once it is done, so a policy changed later asks nobody by itself. */
-function askedStep({ setup, left, hasPhone }) {
+function askedStep({ setup, left }) {
   const ASKED = {
     details: !setup.details_at && ['Check your details', 'Your name, job and start date'],
     policies: !setup.policies_agreed_at && left > 0 && ['Agree to our policies', `${left} to read`],
     photo: (!setup.photo_state || setup.photo_state === 'again') && ['Add your photo', setup.photo_state ? 'We need a clearer one' : 'A clear headshot, for the rota'],
-    app: !setup.app_at && !hasPhone && ['Get the app', 'For your shifts, messages and arrivals'],
+    app: !setup.app_at && ['Get the app', 'For your shifts, messages and arrivals'],
   }
   const key = setup.asked_step
   const todo = ASKED[key]
@@ -70,7 +70,7 @@ function askedStep({ setup, left, hasPhone }) {
  */
 export function mySetup({ setup, person, link, start, contracts, policies, agreed, hasPhone, today }) {
   const left = policies.filter((p) => !agreed.has(p.version_id)).length
-  if (setup.here_before) return askedStep({ setup, left, hasPhone })
+  if (setup.here_before) return askedStep({ setup, left })
   const steps = []
   const add = (key, label, [state, words]) => steps.push({ key, label, state, words, href: `${SETUP_PATH}/${key}` })
   add('details', 'Check your details', setup.details_at ? ['done', 'Done'] : ['todo', 'Your name, job and start date'])

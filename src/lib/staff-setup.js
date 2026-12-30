@@ -9,7 +9,7 @@ import { canArchiveStaffAt } from '@/lib/staff-archive'
 import { isOrgAdmin } from '@/lib/org-admin'
 import { loadStaffFormLocations } from '@/lib/staff-form-locations'
 import { dayStrIn, zoneOfLocation } from '@/lib/location-time'
-import { doorReasons, loadActiveLinks, loadStartLeaveFacts } from '@/lib/staff-start-leave'
+import { doorReasons, loadActiveLinks, loadStartLeaveFacts, needsContract } from '@/lib/staff-start-leave'
 import { getCompensationForProfiles } from '@/lib/profile-compensation'
 import { contractPlan, planLink } from '@/lib/contract-rules'
 import { loadContractRules, loadLiveContracts } from '@/lib/contract-queue'
@@ -39,12 +39,13 @@ const PHOTO = {
 }
 
 /** The one step a current member of staff was asked for (ONEASK.1): [state, words]. */
-function askedStep(setup, policies, hasPhone) {
+function askedStep(setup, policies) {
   if (setup.asked_step === 'photo') return PHOTO[setup.photo_state] || ['them', 'Not added yet']
   if (setup.asked_step === 'policies') {
     return setup.policies_agreed_at || !policies.left ? ['done', 'All agreed'] : ['them', `${policies.total - policies.left} of ${policies.total} agreed`]
   }
-  if (setup.asked_step === 'app') return setup.app_at || hasPhone ? ['done', 'They have it'] : ['them', 'Not opened yet']
+  // Said by the app itself, never read from their devices, so any owner may see it.
+  if (setup.asked_step === 'app') return setup.app_at ? ['done', 'They have it'] : ['them', 'Not opened yet']
   return setup.details_at ? ['done', 'Checked'] : ['them', 'Not checked yet']
 }
 
@@ -75,7 +76,7 @@ export function setupRow({ person, link, studio, setup, facts, contracts, plan, 
   const add = (key, label, [state, words, link = null]) => steps.push({ key, label, state, words, link })
   const before = setup.here_before === true
   if (before) {
-    const asked = askedStep(setup, policies, hasPhone)
+    const asked = askedStep(setup, policies)
     // The email that asked them matters only while they have not done it.
     if (asked[0] === 'them') {
       add('welcome', 'Email', WELCOME[setup.welcome_status] || WELCOME.sending)
@@ -151,7 +152,7 @@ const finishedSetup = (s) => !!s.details_at && !!s.policies_agreed_at && s.photo
 /**
  * ONEASK.1 — who can be asked for one step, one row each, at their main studio:
  * everybody already working here. The caller too. Not a new person still on
- * their own list or with a contract to sign, and not somebody whose photo waits
+ * their own list or with a contract still to be signed or sent, and not somebody whose photo waits
  * to be checked. `setup`: their row as it was read, or null. Throws when it
  * cannot be read.
  * @returns {Promise<{ profile_id: string, full_name: string, location_id: string, location_name: string, organization_id: string|null, setup: object|null }[]>}
@@ -164,8 +165,13 @@ export async function loadAskable({ db, user }) {
     .select('profile_id, started_at, here_before, details_at, policies_agreed_at, photo_state').in('profile_id', keys).order('profile_id').range(from, to))
   const on = new Map(setups.map((s) => [s.profile_id, s]))
   const finished = setups.filter((s) => !s.here_before && finishedSetup(s)).map((s) => s.profile_id)
-  const signing = new Set((finished.length ? await loadLiveContracts(db, finished) : [])
-    .filter((c) => c.status !== 'signed').map((c) => c.profile_id))
+  const contracts = finished.length ? await loadLiveContracts(db, finished) : []
+  // One waiting to be signed, or one they need and nobody has sent.
+  const signing = new Set([
+    ...contracts.filter((c) => c.status !== 'signed').map((c) => c.profile_id),
+    ...links.filter((l) => needsContract(l.profiles, l.role) && !contracts.some((c) => c.status === 'signed'
+      && c.profile_id === l.profile_id && c.organization_id === studios.get(l.location_id).organization_id)).map((l) => l.profile_id),
+  ])
   const canAsk = (s) => !s || (s.here_before ? s.photo_state !== 'waiting' : finishedSetup(s) && !signing.has(s.profile_id))
   return ids.filter((id) => canAsk(on.get(id))).map((id) => {
     const theirs = links.filter((l) => l.profile_id === id)

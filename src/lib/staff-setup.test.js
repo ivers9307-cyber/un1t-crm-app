@@ -125,6 +125,14 @@ describe('loadStaffSetups', () => {
     expect(await ids()).toEqual(['done-long-ago', 'me', 'old'])
     db.tables.contracts.push({ id: 'c', profile_id: 'done-long-ago', organization_id: 'o1', status: 'issued', created_at: '2027-01-01' })
     expect(await ids()).toEqual(['me', 'old'])
+    // An employee whose contract nobody has sent; then signed, but for another organisation.
+    Object.assign(db.tables.profiles.find((x) => x.id === 'done-long-ago'), { employment_type: 'fte' })
+    const contract = db.tables.contracts.pop()
+    expect(await ids()).toEqual(['me', 'old'])
+    db.tables.contracts.push({ ...contract, status: 'signed', organization_id: 'other' })
+    expect(await ids()).toEqual(['me', 'old'])
+    db.tables.contracts[0].organization_id = 'o1'
+    expect(await ids()).toEqual(['done-long-ago', 'me', 'old'])
     // Asked before: again, but not while their photo waits to be checked.
     Object.assign(was, { here_before: true, asked_step: 'photo', photo_state: 'waiting' })
     expect(await ids()).toEqual(['me', 'old'])

@@ -34,15 +34,16 @@ export default function AskTheTeam({ people, onDone }) {
 }
 
 /** What happened, in one line. */
-function said({ asked, emailed, already, failed }) {
+function said({ asked, emailed, already, failed, limited }) {
   const missed = asked - emailed
   const parts = [
     emailed && `We emailed ${people_(emailed)}.`,
     already && `${people_(already)} had already done it, so we did not email them.`,
     missed && `${missed === 1 ? '1 email' : `${missed} emails`} could not be sent. Send again from the list.`,
     failed && `${people_(failed)} could not be asked. Try again.`,
+    limited && `${people_(limited)} had several emails from us just now. Try again in 15 minutes.`,
   ].filter(Boolean)
-  return { tone: missed || failed ? 'rose' : 'apricot', text: parts.join(' ') || 'They were asked a moment ago.' }
+  return { tone: missed || failed || limited ? 'rose' : 'apricot', text: parts.join(' ') || 'They were asked a moment ago.' }
 }
 
 function Choose({ people, onClose, onDone }) {

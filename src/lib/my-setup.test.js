@@ -59,7 +59,8 @@ describe('mySetup', () => {
     expect(asked('photo', { photo_state: 'waiting' })).toEqual(none)
     expect(asked('photo', { photo_state: 'ok' })).toEqual(none)
     expect(asked('app', { app_at: 'x' })).toEqual(none)
-    expect(asked('app', {}, { hasPhone: true })).toEqual(none)
+    // Only the app itself says they have it.
+    expect(asked('app', {}, { hasPhone: true }).next.key).toBe('app')
     expect(asked('photo', { photo_state: 'again' }).next.words).toBe('We need a clearer one')
   })
   it('nobody without a contract to come is shown a contract step', () => {
