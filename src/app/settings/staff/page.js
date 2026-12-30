@@ -22,7 +22,9 @@ import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
 import { archiveStudioIds, canArchiveStaffAt, listArchivedStaff } from '@/lib/staff-archive'
 import { loadStaffNeeds } from '@/lib/staff-start-leave'
 import { loadAskable, loadStaffSetups, setupsWaitingOnYou } from '@/lib/staff-setup'
+import { loadStaffOverview } from '@/lib/staff-overview'
 import StaffSetupList from '@/components/settings/StaffSetupList'
+import StaffOverview from '@/components/settings/StaffOverview'
 import { logError } from '@/lib/log'
 import { deriveTargetVersion, deviceVerdict, currentDevice } from '@/lib/staff-devices'
 import { excludeNonPeople } from '@/lib/staff-tombstone'
@@ -86,15 +88,23 @@ export default async function StaffIndexPage(props) {
 
   if (tab === 'setup') {
     // ONEASK.1 — who can be asked for one step. Unread, the offer is left out.
-    const askable = await loadAskable({ db, user }).catch((err) => {
-      logError('settings-staff', 'who can be asked could not be read', { err })
-      return []
-    })
+    // TEAMSTEPS.1 — and where everybody stands, asked or not.
+    const [askable, team] = await Promise.all([
+      loadAskable({ db, user }).catch((err) => {
+        logError('settings-staff', 'who can be asked could not be read', { err })
+        return []
+      }),
+      loadStaffOverview({ db, user }).catch((err) => {
+        logError('settings-staff', 'the team table could not be read', { err })
+        return null
+      }),
+    ])
     return (
       <SettingsPage wide title="Team members" context="Who is still to finish something, and what you need to do." action={addStaff}>
         {tabs}
         {needsYou}
         {setups === null ? <LoadProblem title="The setup list could not be loaded." /> : <StaffSetupList rows={setups} askable={askable.map(({ profile_id, full_name, location_name }) => ({ profile_id, full_name, location_name }))} />}
+        {team ? <StaffOverview rows={team} /> : <div className="mt-8"><LoadProblem title="The team table could not be loaded." /></div>}
       </SettingsPage>
     )
   }
