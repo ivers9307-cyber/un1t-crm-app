@@ -6,7 +6,7 @@
 // confirmed debts, so they're kept off the Overdue chase-list AND out of the
 // Unpaid-charges tab. Same row shape as Overdue.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'

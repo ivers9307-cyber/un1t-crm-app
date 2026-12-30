@@ -57,9 +57,9 @@ export const WEB_PERMISSIONS = Object.freeze([
   // CHURN-RADAR.1 — at-risk member radar. Scores the active member
   // base on attendance signals (gone quiet, disengaging, no-shows),
   // offers win-back actions, and surfaces a quarantine triage list
-  // for zero-activity records. Owner + head_coach by default — a
+  // for zero-activity records. Owner + manager + head_coach by default — a
   // retention oversight tool, not a staff surface.
-  { key: 'churn_radar', label: 'Churn Radar',                   hint: 'At-risk member radar — attendance-based churn signals, win-back actions, and quarantine triage. Owner + head coach by default.' },
+  { key: 'churn_radar', label: 'Churn Radar',                   hint: 'At-risk member radar — attendance-based churn signals, win-back actions, and quarantine triage. Owner + manager + head coach by default.' },
   // (LEAD-RADAR.1's lead_radar key was retired with the Lead Radar,
   // CONTACTLOG.2: the board's "Not contacted" filter replaces it.)
   // P2-7 — engagement→churn analytics dashboard tab (/dashboard/engagement).
@@ -127,7 +127,7 @@ export const WEB_PERMISSIONS = Object.freeze([
   // /automations/sonos (web). SONOSMOB.2 made the key cross-platform
   // (CROSS_PLATFORM_KEYS): the mobile Studio hub's "Studio music" screen
   // offers live control only — play/pause/skip, volume, favourites — over
-  // the same /api/sonos/* routes. Owner + manager by default; head_coach +
+  // the same /api/sonos/* routes. Owner + manager + head_coach by default;
   // staff off (on-site operations oversight).
   // SHELLY-UI.8 — the key now also gates Shelly smart plugs
   // (/automations/shelly, web): adopt a plug from the location's own
@@ -154,8 +154,8 @@ export const WEB_PERMISSIONS = Object.freeze([
   // old role gates: contracts + tv_displays were owner/master,
   // glofox_import + preferences_import were master-only.
   { key: 'contracts',          label: '… Contracts',             hint: 'Digital staff/contractor contracts. Issue, sign, revoke. Owner + master by default.' },
-  { key: 'tv_displays',        label: '… TV Displays',           hint: 'Register and push content to studio TVs via UC Cast Pro. Owner/master/manager by default — marketing surface.' },
-  { key: 'presentations',      label: '… Presentations',         hint: 'Run a slide deck across multiple screens from a laptop (workshops / events). Upload slide images, open a public viewer link per screen, advance from a presenter remote. Owner/master/manager/head_coach by default.' },
+  { key: 'tv_displays',        label: '… TV Displays',           hint: 'Register and push content to studio TVs via UC Cast Pro. On by default for everyone but reception.' },
+  { key: 'presentations',      label: '… Presentations',         hint: 'Run a slide deck across multiple screens from a laptop (workshops / events). Upload slide images, open a public viewer link per screen, advance from a presenter remote. On by default for everyone but reception.' },
   { key: 'glofox_import',      label: '… Glofox import',         hint: 'Interactive Glofox member import + sync history. Master-only by default — touches every contact at the location.' },
   { key: 'preferences_import', label: '… Preferences import',    hint: 'Bulk import of marketing preferences from external platforms (Mailchimp / Klaviyo / CSV). Master-only by default — touches consent state across the contact base.' },
   // — Revenue —
@@ -232,7 +232,7 @@ export const WEB_PERMISSIONS = Object.freeze([
   // (REPORT-ISSUE.1) is open to all staff; THIS key gates the
   // handler inbox + claim/resolve actions. Master + owner only by
   // default per the "All owners at the studio" routing decision.
-  { key: 'issues_inbox', label: 'Issues',                       hint: 'Handler inbox for staff-reported issues at the studio (broken kit, cleaning, safety). Master + owner only by default; the submitter surface is open to all staff.' },
+  { key: 'issues_inbox', label: 'Issues',                       hint: 'Handler inbox for staff-reported issues at the studio (broken kit, cleaning, safety). Master + owner + head coach by default; the submitter surface is open to all staff.' },
   // EMAIL-TICKET.2 — the studio email inbox. NOT the same as `email`, which
   // gates marketing/campaign email. Two levels, like approvals_inbox: this key
   // gates the surface, and a row in email_mailbox_access (mig 485) gates each
@@ -381,20 +381,24 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     landing_page: true,
     integrations_zoom_manage: true,
   },
+  // ROLEDEFAULTS.1 (30 Dec 2026) — a coach's default is what coaching needs and
+  // no customer screens: contacts, pipeline, activities, events, races and
+  // bookings are a studio's choice (Roles tab), e.g. for its full-time coaches.
+  // Contacts is also a default in SQL: private.auth_contact_read_location_ids().
   staff: {
     dashboard_personal: true, dashboard_studio: false, dashboard_business: false, dashboard_ads: false,
-    pipeline: true, contacts: true, activities: true,
+    pipeline: false, contacts: false, activities: false,
     churn_radar: false,                            // retention oversight — not a staff surface
     engagement_analytics: false,                   // retention analytics — not a staff surface
     pulse_admin: false,                            // Pulse operator hub — retention oversight, not a staff surface
-    events: true, bookings: true, races: true,    // race-day starts/finishes are a front-of-house duty
+    events: false, bookings: false, races: false,
     email: false, email_inbox: false, whatsapp: false,
     schedule: true, attendance_reports: false, studio_management: false, class_timer: true, class_roster: true,
     mcp_access: false,
     device_control: false,                         // on-site device control — not a staff surface
-    // Studio Management children — all off for staff.
-    contracts: false, tv_displays: false, glofox_import: false, preferences_import: false,
-    presentations: false,
+    // Studio Management children — TVs and slide decks are part of taking a class; the rest is off.
+    contracts: false, tv_displays: true, glofox_import: false, preferences_import: false,
+    presentations: true,
     class_fees: false,
     un1t_comp_credits: false,
     un1t_payment_links: false,
@@ -458,21 +462,21 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     integrations_zoom_manage: false,               // owner + master only — destructive directory writes
   },
   head_coach: {
-    dashboard_personal: true, dashboard_studio: true, dashboard_business: false, dashboard_ads: false,
+    dashboard_personal: true, dashboard_studio: false, dashboard_business: false, dashboard_ads: false,
     pipeline: true, contacts: true, activities: true,
     churn_radar: true,                             // head coaches own member retention
     engagement_analytics: true,                    // retention analytics — head coaches own retention
     pulse_admin: true,                             // Pulse operator hub — head coaches own retention
     events: true, bookings: true, races: true,
-    email: true, email_inbox: false, whatsapp: true,
+    email: false, email_inbox: false, whatsapp: false,
     schedule: true, attendance_reports: false,    // head coaches don't see attendance — owner/manager only
-    studio_management: false,
+    studio_management: true,
     mcp_access: false,
     class_timer: true,                             // running the class timer is a coaching duty
     class_roster: true,
-    device_control: false,                         // owner + manager by default; grant per-user
-    // Studio Management children — all off for head_coach (explicit opt-in by admin).
-    contracts: false, tv_displays: false, glofox_import: false, preferences_import: false,
+    device_control: true,                          // runs the studio floor (AC units still need choosing per person or role)
+    // Studio Management children — TVs and slide decks; contracts and imports stay off.
+    contracts: false, tv_displays: true, glofox_import: false, preferences_import: false,
     presentations: true,
     class_fees: false,
     un1t_comp_credits: false,
@@ -486,7 +490,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
     approvals_offer_purchases: true,               // head coach can fulfil a sale from the floor
     automations: false,                             // operator surface — head coach doesn't manage automations
     challenges: false,                              // operator challenge admin — head coach doesn't create challenges
-    issues_inbox: false,                            // owner + master only by default
+    issues_inbox: true,                             // handles what the team reports from the floor
     equipment_admin: false, equipment_inspect: true,
     fleet_restart: true, fleet_admin: false,
     bookkeeper: false,
@@ -499,7 +503,7 @@ export const DEFAULT_WEB_PERMISSIONS_BY_ROLE = Object.freeze({
   manager: {
     dashboard_personal: true, dashboard_studio: true, dashboard_business: false, dashboard_ads: true,
     pipeline: true, contacts: true, activities: true,
-    churn_radar: false,                            // owner + head_coach by default; grant per-user if needed
+    churn_radar: true,                             // whoever runs the studio watches who is drifting
     engagement_analytics: true,                    // managers track engagement / retention by default
     pulse_admin: true,                             // managers run the Pulse operator hub
     events: true, bookings: true, races: true,
@@ -630,7 +634,7 @@ export const MOBILE_PERMISSIONS = Object.freeze([
   // stay desktop-only; mobile gets a headline-numbers + weekly-trend
   // view reached from the More tab. Separate .mobile toggle so an
   // operator can grant the phone glance independently of the desktop
-  // dashboard. Owner + head_coach by default, mirroring the web
+  // dashboard. Owner + manager + head_coach by default, mirroring the web
   // churn_radar permission; webEquivalent links them
   // for the parity linter.
   { key: 'churn_radar',        label: 'Churn Radar (glance)',     hint: 'Read-only at-risk member summary — counts + weekly trend. Triage stays on web.', webEquivalent: 'churn_radar' },
@@ -857,8 +861,8 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
     hyrox: false,
     schedule: true, pipeline: false, whatsapp: false,
     email: false,
-    tv_displays: false,
-    contacts: true,
+    tv_displays: true,
+    contacts: false,
     // Coaches see tasks (they get assigned them) but not booking
     // reminders by default — those are for the on-shift operator,
     // surfaced through the manager/head_coach defaults below.
@@ -948,15 +952,15 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
   },
   head_coach: {
     hyrox: true,
-    schedule: true, pipeline: true, whatsapp: true,
-    email: true,
-    tv_displays: false,
+    schedule: true, pipeline: true, whatsapp: false,
+    email: false,
+    tv_displays: true,
     contacts: true,
     tasks: true, bookings: true,
     time_off: true,
     approvals: true,
     staff_management: false,
-    issue_triage: false,
+    issue_triage: true,
     equipment_inspect: true,
     invoices_inbox: false,
     card_receipts: false,
@@ -967,7 +971,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
     churn_radar: true,    // head coaches own retention
     push_notifications: true,
     notify_time_off: true, notify_schedule: true, notify_swap: true,
-    notify_lead: true, notify_whatsapp: true, notify_instagram: true, notify_email: false, notify_agent_activity: true,
+    notify_lead: true, notify_whatsapp: false, notify_instagram: false, notify_email: false, notify_agent_activity: true,
     notify_sale: false,
     notify_agent_requests: true,
     notify_agent_handoff: true,
@@ -986,8 +990,8 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
     // Head coach owns the floor — gets both the personal heads-up
     // (they're often on shift themselves) and the compliance summary.
     notify_checklist_overdue: true, notify_checklist_compliance: true,
-    // Head coach isn't the issue handler by default (owner + master
-    // routing) but can be granted via per-user opt-in.
+    // Head coach sees reported issues, but the alert itself is only ever sent
+    // to owner + master (src/app/api/issues/route.js), so its switch stays off.
     notify_issue_submitted: false, notify_issue_resolved: true,
     notify_inspection_due: true, notify_inspection_overdue: false,
     notify_shelly_alert: false,
@@ -1010,7 +1014,7 @@ export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({
     car_processing: false,
     races: true,
     invoices: true, expenses: true, issues: true, contracts: true, policies: true,
-    churn_radar: false,  // owner + head_coach by default; grant per-user if needed
+    churn_radar: true,
     push_notifications: true,
     notify_time_off: true, notify_schedule: true, notify_swap: true,
     notify_lead: true, notify_whatsapp: true, notify_instagram: true, notify_email: true, notify_agent_activity: true,

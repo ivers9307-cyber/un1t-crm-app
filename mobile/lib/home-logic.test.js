@@ -184,10 +184,10 @@ describe('homeTiles', () => {
     expect(homeTiles(master, ungated).map(t => t.key)).toEqual(['sonos', 'shelly', 'ac', 'doors', 'timer', 'tv'])
   })
 
-  it('a staff role with no grants sees only class_timer (its one default-on key; role-default tier, not master short-circuit)', () => {
+  it('a staff role with no grants sees the class timer and the TVs (its default-on keys; role-default tier, not master short-circuit)', () => {
     const staff = { role: 'staff' }
     const loc = { id: 'loc-still', features: {}, permissions: {}, roleTemplate: {} }
-    expect(homeTiles(staff, loc).map(t => t.key)).toEqual(['timer'])
+    expect(homeTiles(staff, loc).map(t => t.key)).toEqual(['timer', 'tv'])
   })
 
   // HOME-LOC.9b — pins which tiles the manual controls launcher may offer:

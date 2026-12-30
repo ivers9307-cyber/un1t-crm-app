@@ -39,7 +39,7 @@ describe('authoriseTvLocation (tv_displays, web OR mobile, at the studio)', () =
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ success: false, error: 'Not authorised for TV displays' })
   })
-  it('plain staff (role default off, web and phone): 403', () => {
+  it('reception (role default off, web and phone): 403', () => {
     expect(statusOf(authoriseTvLocation(STAFF_A, LOC_A))).toBe(403)
   })
   it('a studio the caller does not belong to: 404, not 403', async () => {

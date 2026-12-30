@@ -33,6 +33,7 @@ import { asUser, asRole, IDS, abortMessage, policiesOf } from './helpers/member-
 import {
   MIG_690, MIG_691, LOC_A, LOC_C, LOC_D, ORG1, ORG2, ORG_ADMIN, ORG_ADMIN_STAFF, PHONE, WA_POLICY, signedOut, bootProd,
 } from './helpers/contacts-resolvers-699-fixture.js'
+import './helpers/role-defaults-before-944.js'
 import { hasPermissionForLocation, hasMobilePermissionForLocation } from '../src/lib/permissions.js'
 import { expandOrgAdminAccess, buildRolesByLocation } from '../src/lib/auth.js'
 import { loadRoleTemplatesForLocations } from '../src/lib/role-templates.js'

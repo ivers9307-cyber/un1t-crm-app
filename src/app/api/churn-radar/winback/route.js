@@ -5,7 +5,7 @@
 // 45–365 days ago. Past the at-risk window, not yet a lost cause.
 // Snoozed contacts are excluded from the list but counted.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'

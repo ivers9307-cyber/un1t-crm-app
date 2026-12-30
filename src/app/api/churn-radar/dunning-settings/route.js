@@ -14,7 +14,7 @@
 //        (locations.dunning_auto_enroll, mig 428 — had no UI until now) on or
 //        off. Auto-enrol needs a sequence; clearing the sequence turns it off.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'

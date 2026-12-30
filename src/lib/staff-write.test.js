@@ -890,18 +890,18 @@ describe('sparsifyAssignmentPermissions', () => {
 
   it('ignores variant rows for a non-matching employment type', async () => {
     const rows = [
-      { location_id: 'loc1', role: 'staff', employment_type: 'contractor', permissions: { mobile: { tv_displays: true } } },
+      { location_id: 'loc1', role: 'staff', employment_type: 'contractor', permissions: { mobile: { whatsapp: true } } },
     ]
-    // An FTE with tv_displays on differs from THEIR base (no variant
+    // An FTE with whatsapp on differs from THEIR base (no variant
     // applies) → the key is stored as a per-user override.
     const full = hydratePermissions(null, 'staff')
-    const edited = { ...full, mobile: { ...full.mobile, tv_displays: true } }
+    const edited = { ...full, mobile: { ...full.mobile, whatsapp: true } }
     const out = await sparsifyAssignmentPermissions({
       db: fakeDb(rows),
       assignments: [{ location_id: 'loc1', role: 'staff', permissions: edited }],
       employmentType: 'fte',
     })
-    expect(out[0].permissions).toEqual({ mobile: { tv_displays: true } })
+    expect(out[0].permissions).toEqual({ mobile: { whatsapp: true } })
   })
 
   it('preserves the non-boolean mobile extras', async () => {

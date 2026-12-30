@@ -41,7 +41,7 @@
 // inside an open 24h customer-service window. Members who haven't
 // messaged recently won't have one — prefer outreach_sent (template).
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'

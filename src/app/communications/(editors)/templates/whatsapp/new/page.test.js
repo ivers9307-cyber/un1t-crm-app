@@ -52,7 +52,7 @@ describe('/communications/templates/whatsapp/new (WATPLROLE.1)', () => {
 
   it.each([
     ['a manager at the active studio', person({ [LOC_B]: 'manager' }, LOC_B)],
-    ['a head coach at the active studio', person({ [LOC_B]: 'head_coach' }, LOC_B)],
+    ['a head coach at the active studio', person({ [LOC_B]: 'head_coach' }, LOC_B, { [LOC_B]: { whatsapp: true } })],
     ['an owner at the active studio', person({ [LOC_B]: 'owner' }, LOC_B)],
     ['a master', MASTER],
   ])('%s: the editor, at the active studio, with canManage', async (_label, caller) => {

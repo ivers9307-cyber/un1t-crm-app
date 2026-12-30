@@ -9,8 +9,9 @@
 export const LOC_A = 'a0000000-0000-4000-8000-00000000000a'
 export const LOC_B = 'b0000000-0000-4000-8000-00000000000b'
 
-// A non-master caller: `roles` is { [locationId]: role }, `active` the active studio.
-export const person = (roles, active) => ({
+// A non-master caller: `roles` is { [locationId]: role }, `active` the active
+// studio, `grants` { [locationId]: permissions } where a default is not enough.
+export const person = (roles, active, grants = null) => ({
   id: 'u0000000-0000-4000-8000-000000000001',
   isMaster: false,
   profileRole: 'staff',
@@ -21,6 +22,10 @@ export const person = (roles, active) => ({
   // role's code default (GATES-3: the WhatsApp template routes ask `whatsapp`).
   locations: Object.keys(roles).map((id) => ({ id, role: roles[id] })),
   rolesByLocation: { ...roles },
+  ...(grants && {
+    assignmentsByLocation: Object.fromEntries(Object.keys(roles).map((id) => [id, { role: roles[id], permissions: grants[id] || {} }])),
+    activeAssignment: { role: roles[active], permissions: grants[active] || {} },
+  }),
 })
 
 // Masters' `user.locations` holds every active location; they have no

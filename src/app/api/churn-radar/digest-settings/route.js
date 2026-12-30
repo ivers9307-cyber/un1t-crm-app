@@ -4,7 +4,7 @@
 // churn-radar digest. Recipients live in locations.churn_digest_
 // recipients (text[]); an empty list means the digest is off.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'

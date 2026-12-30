@@ -292,7 +292,7 @@ describe('getBrief', () => {
 // Business dashboard at the studio, on top of Contacts.
 describe('a brief whose kind asks for one more permission (business_brief)', () => {
   const businessDoc = () => briefDoc({ kind: 'business_brief', title: 'Weekly business brief', report: true, items: [] })
-  const withBusiness = (user) => ({ ...user, activeAssignment: { permissions: { dashboard_business: true } } })
+  const withBusiness = (user) => ({ ...user, activeAssignment: { permissions: { contacts: true, dashboard_business: true } } })
   const withoutBusiness = (user) => ({ ...user, activeAssignment: { permissions: { dashboard_business: false } } })
 
   it('a recipient with Contacts but not the Business dashboard does not see it', () => {

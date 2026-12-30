@@ -46,7 +46,7 @@ describeGate('POST /api/whatsapp/templates/[id]/resubmit (MANAGER_ROLES at the t
   call: () => waResubmit.POST(json('POST', { components: [] }), params({ id: 'wt-1' })),
   gateReads: row({ id: 'wt-1', status: 'REJECTED', meta_template_id: 'meta-1' }),
   forbidden: { status: 403, body: { success: false, error: 'Forbidden' } },
-  hidden: NOT_FOUND, cases: roleCases(MANAGER_ROLES),
+  hidden: NOT_FOUND, cases: roleCases(MANAGER_ROLES, 'whatsapp'),
 }, T)
 
 // WATPLROLE.1 — template create, edit and delete judge the resubmit rule
@@ -56,7 +56,7 @@ describeGate('POST /api/whatsapp/templates/[id]/resubmit (MANAGER_ROLES at the t
 // roleCases' "(main: …)" notes describe the old active-studio gates; these
 // three were membership-only before WATPLROLE.1 (every member passed), so
 // the notes are dropped here rather than left saying something untrue.
-const templateRoleCases = () => roleCases(MANAGER_ROLES)
+const templateRoleCases = () => roleCases(MANAGER_ROLES, 'whatsapp')
   .map(([label, ...rest]) => [label.replace(/ \(main: [a-z]+\)$/, ''), ...rest])
 describeGate('POST /api/whatsapp/templates (MANAGER_ROLES at the body location)', {
   call: (target) => waTemplates.POST(json('POST', { name: 'promo_x', components: [], location_id: target })),

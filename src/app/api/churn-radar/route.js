@@ -4,7 +4,7 @@
 // for the caller's active location. Snoozed members are excluded
 // from the list but counted in the summary.
 //
-// Access: churn_radar permission (owner + head_coach by default).
+// Access: churn_radar permission (owner + manager + head_coach by default).
 
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/with-auth'

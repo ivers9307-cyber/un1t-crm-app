@@ -68,7 +68,7 @@ export const person = (n, role = 'staff', over = {}) => ({
   profileRole: role === 'master' ? 'master' : 'staff',
   isMaster: role === 'master',
   activeLocation: { id: STUDIO, name: 'Test Studio', features: {} },
-  activeAssignment: { permissions: {} },
+  activeAssignment: { permissions: { contacts: true } },
   rolesByLocation: role === 'master' ? {} : { [STUDIO]: role },
   ...over,
 })
