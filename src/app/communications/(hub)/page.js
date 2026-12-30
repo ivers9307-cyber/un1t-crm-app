@@ -10,7 +10,7 @@
 // communications/(marketing-era) — same URLs, different chrome on
 // arrival (that group's own HubTabs strip, not this page). Their
 // descriptions say so. WhatsApp inbox stays outright (Messages
-// territory); Sequences stays outright too (an /automations cross-link
+// territory); Sequences stays outright too (an /sequences cross-link
 // that predates this PR and isn't part of the campaign-lifecycle move).
 // The Mail card (né "Email inbox", RETIRE-TICKETS.1) deep-links the email
 // surface.

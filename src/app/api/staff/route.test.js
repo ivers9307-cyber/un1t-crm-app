@@ -3,7 +3,7 @@
 // Coverage:
 //   - 401 when no user
 //   - 403 when caller is neither master nor owner at the active location
-//   - happy path: inviteUserByEmail is called with the invitee's email and
+//   - happy path: createUser is called with the invitee's email and
 //     metadata carrying BOTH full_name and the positive `invited_for: 'staff'`
 //     marker (Phase 0a of the Repset merge program — the DB trigger
 //     handle_new_user() will soon REQUIRE this marker to mint a staff
@@ -25,7 +25,8 @@ vi.mock('@/lib/auth', async () => ({
 }))
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 vi.mock('@/lib/staff', () => ({ listStaffForUser: vi.fn() }))
-vi.mock('@/lib/app-url', () => ({ getAppUrl: vi.fn(() => 'https://crm.example.com') }))
+vi.mock('@/lib/profile-compensation', () => ({ upsertCompensationForProfile: vi.fn(async () => ({})) }))
+vi.mock('@/lib/staff-welcome', () => ({ sendStaffWelcome: vi.fn(async () => ({ sent: true })) }))
 vi.mock('@/lib/staff-write', () => ({
   sparsifyAssignmentPermissions: vi.fn(({ assignments }) =>
     Promise.resolve(assignments.map((a) => ({ ...a, permissions: {} })))
@@ -35,20 +36,22 @@ vi.mock('@/lib/staff-write', () => ({
 import { POST, GET } from './route.js'
 import { getCurrentUser, assertLocationAccess } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
+import { sendStaffWelcome } from '@/lib/staff-welcome'
 import { STAFF_MANAGED_SELECT } from '@/lib/staff-fields'
 
 const LOC = 'a0000000-0000-0000-0000-000000000001'
 
 function mockDb({ inviteError, profileUpdate, clearError, finalProfile } = {}) {
+  const linkInserts = []
   const profileUpdates = []
-  const inviteUserByEmail = vi.fn((_email, _opts) =>
+  const createUser = vi.fn((_attrs) =>
     Promise.resolve(inviteError
       ? { data: null, error: inviteError }
       : { data: { user: { id: 'new-user-id' } }, error: null }
     )
   )
   const db = {
-    auth: { admin: { inviteUserByEmail } },
+    auth: { admin: { createUser } },
     from: vi.fn((table) => {
       if (table === 'profiles') {
         return {
@@ -75,13 +78,13 @@ function mockDb({ inviteError, profileUpdate, clearError, finalProfile } = {}) {
       if (table === 'profile_locations') {
         return {
           delete: vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: clearError ? { message: clearError } : null })) })),
-          insert: vi.fn(() => Promise.resolve({ error: null })),
+          insert: vi.fn((rows) => { linkInserts.push(...[].concat(rows)); return Promise.resolve({ error: null }) }),
         }
       }
       throw new Error(`unexpected table ${table}`)
     }),
   }
-  return { db, inviteUserByEmail, profileUpdates }
+  return { db, createUser, profileUpdates, linkInserts }
 }
 
 const postReq = (body) => new Request('http://localhost/api/staff', {
@@ -113,9 +116,22 @@ describe('POST /api/staff', () => {
     expect(res.status).toBe(403)
   })
 
+  it('ONBOARD.1 — never records a door as on: nothing here gives one', async () => {
+    getCurrentUser.mockResolvedValue(ownerUser)
+    const { db, linkInserts } = mockDb()
+    createServerClient.mockReturnValue(db)
+    const res = await POST(postReq({
+      email: 'new@example.com', full_name: 'New Coach',
+      assignments: [{ location_id: LOC, role: 'staff', unifi_door_access: true }],
+    }))
+    expect(res.status).toBe(201)
+    expect(linkInserts).toHaveLength(1)
+    expect(linkInserts[0].unifi_door_access).toBe(false)
+  })
+
   it('invites with full_name AND the invited_for staff marker in metadata', async () => {
     getCurrentUser.mockResolvedValue(ownerUser)
-    const { db, inviteUserByEmail } = mockDb()
+    const { db, createUser } = mockDb()
     createServerClient.mockReturnValue(db)
 
     const res = await POST(postReq({
@@ -125,14 +141,40 @@ describe('POST /api/staff', () => {
     }))
 
     expect(res.status).toBe(201)
-    expect(inviteUserByEmail).toHaveBeenCalledTimes(1)
-    const [email, opts] = inviteUserByEmail.mock.calls[0]
-    expect(email).toBe('new@example.com')
+    expect(createUser).toHaveBeenCalledTimes(1)
+    const [attrs] = createUser.mock.calls[0]
+    expect(attrs).toMatchObject({ email: 'new@example.com', email_confirm: true })
+    expect(attrs).not.toHaveProperty('password')
     // Phase 0a marker: handle_new_user() will require a positive
     // invited_for='staff' stamp to mint a staff profile. full_name must
     // survive alongside it.
-    expect(opts.data).toEqual({ full_name: 'New Coach', invited_for: 'staff' })
-    expect(opts.redirectTo).toBe('https://crm.example.com/reset-password')
+    expect(attrs.user_metadata).toEqual({ full_name: 'New Coach', invited_for: 'staff' })
+  })
+
+  it('ONBOARD.3 — sends the welcome email last, for their main studio, replying to whoever added them', async () => {
+    getCurrentUser.mockResolvedValue({ ...ownerUser, email: 'boss@example.test' })
+    const { db, linkInserts } = mockDb()
+    createServerClient.mockReturnValue(db)
+    sendStaffWelcome.mockImplementationOnce(async () => { expect(linkInserts).toHaveLength(1); return { sent: false } })
+    const res = await POST(postReq({
+      email: 'new@example.com', full_name: 'New Coach', employment_type: 'fte', employment_start_date: '2027-03-08',
+      assignments: [{ location_id: LOC, role: 'staff', position: 'coach' }],
+    }))
+    // A failed email never undoes the person: the Setup list says so.
+    expect(res.status).toBe(201)
+    expect((await res.json()).warning).toBeUndefined()
+    expect(sendStaffWelcome).toHaveBeenCalledWith(expect.objectContaining({
+      person: expect.objectContaining({ id: 'new-user-id', email: 'new@example.com', employment_type: 'fte' }),
+      link: expect.objectContaining({ location_id: LOC, position: 'coach' }), start: '2027-03-08', replyTo: 'boss@example.test',
+    }))
+  })
+
+  it('ONBOARD.3 — with no studio they are on no list, so a failed email is said here', async () => {
+    getCurrentUser.mockResolvedValue(ownerUser)
+    createServerClient.mockReturnValue(mockDb().db)
+    sendStaffWelcome.mockResolvedValueOnce({ sent: false })
+    const res = await POST(postReq({ email: 'new@example.com', full_name: 'New Coach' }))
+    expect((await res.json()).warning).toMatch(/welcome email could not be sent/)
   })
 
   // PINSCOPE.1 (mig 772) — the trigger mints an INACTIVE 'staff' profile and
@@ -140,7 +182,7 @@ describe('POST /api/staff', () => {
   // route's checked update is what activates the account and sets its role.
   it('activates the trigger-minted profile and sets its role in one update, sending no role in metadata', async () => {
     getCurrentUser.mockResolvedValue(ownerUser)
-    const { db, inviteUserByEmail, profileUpdates } = mockDb()
+    const { db, createUser, profileUpdates } = mockDb()
     createServerClient.mockReturnValue(db)
 
     const res = await POST(postReq({
@@ -151,9 +193,9 @@ describe('POST /api/staff', () => {
 
     expect(res.status).toBe(201)
     expect(profileUpdates[0]).toMatchObject({ role: 'manager', active: true })
-    const [, opts] = inviteUserByEmail.mock.calls[0]
-    expect(opts.data).not.toHaveProperty('role')
-    expect(opts.data).not.toHaveProperty('permissions')
+    const [{ user_metadata: meta }] = createUser.mock.calls[0]
+    expect(meta).not.toHaveProperty('role')
+    expect(meta).not.toHaveProperty('permissions')
   })
 
   it('409 with user_exists code when auth says the email is taken', async () => {

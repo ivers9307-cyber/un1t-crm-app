@@ -23,7 +23,9 @@ import OrgAdminCard from './staff-form/OrgAdminCard'
 import PermissionsSection from './staff-form/PermissionsSection'
 import PhoneSection from './staff-form/PhoneSection'
 import StudiosSection from './staff-form/StudiosSection'
-import { buildStaffSaveBody } from './staff-form/save-body'
+import { buildStaffSaveBody, payBasisOf } from './staff-form/save-body'
+import { positionOf, positionPermissions } from '@/lib/job-positions'
+import { contractPlan, planBeforeSaving } from '@/lib/contract-rules'
 
 /**
  * Wizard-style staff form (mig 051 per-location roles).
@@ -75,6 +77,10 @@ export default function StaffForm({
   // C18 ORGROLE.1 — the staff device fleet (GET /api/staff-devices) is for
   // organisation admins of the active org; the page decides and passes it.
   canSeeDevices = false,
+  // ONBOARD.2 — { [location_id]: [why doors should wait] }, as last saved.
+  doorReasons = {},
+  // ONBOARD.4 — { [organization_id]: templates the rules use }. The add page only.
+  contractRules = null,
 }) {
   const isEdit = !!staff
   const router = useRouter()
@@ -147,6 +153,7 @@ export default function StaffForm({
     employment_type: staff?.employment_type || 'fte',
     annual_salary: staff?.annual_salary || '',
     hourly_rate: staff?.hourly_rate || '',
+    pay_basis: payBasisOf({ annual_salary: staff?.annual_salary, hourly_rate: staff?.hourly_rate }),
     contracted_hours_per_week: staff?.contracted_hours_per_week ?? 40,
     annual_leave_entitlement: staff?.annual_leave_entitlement ?? 20,
     overtime_rate: staff?.overtime_rate || '',
@@ -307,7 +314,7 @@ export default function StaffForm({
           ...prev,
           assignments: prev.assignments.map(x =>
             x.location_id === a.location_id
-              ? { ...x, permissions: defaultPermsForRole(a.role, a.location_id) }
+              ? { ...x, permissions: positionPermissions(x.position, a.role, defaultPermsForRole(a.role, a.location_id)) }
               : x
           ),
         }))
@@ -333,7 +340,7 @@ export default function StaffForm({
           const before = templateFor(x.location_id, x.role, prevEmp)
           const after = templateFor(x.location_id, x.role, nextEmp)
           if (JSON.stringify(before) === JSON.stringify(after)) return x
-          return { ...x, permissions: defaultPermsForRole(x.role, x.location_id, nextEmp) }
+          return { ...x, permissions: positionPermissions(x.position, x.role, defaultPermsForRole(x.role, x.location_id, nextEmp)) }
         }),
       }))
     })
@@ -388,6 +395,32 @@ export default function StaffForm({
     }))
   }
 
+  // Picking a job sets the role. The switches start again only when the job
+  // changes what they should be: a new role (the reset above), or to or from a
+  // cleaner. Naming the job of someone already here changes nothing else.
+  function pickPosition(locationId, key) {
+    setForm(prev => ({
+      ...prev,
+      assignments: prev.assignments.map(a => {
+        if (a.location_id !== locationId) return a
+        const next = positionOf(key)
+        const reset = next.role !== a.role || !!next.reduced !== !!positionOf(a.position)?.reduced
+        return {
+          ...a, position: key, role: next.role,
+          ...(reset ? { permissions: positionPermissions(key, next.role, defaultPermsForRole(next.role, locationId)) } : {}),
+        }
+      }),
+    }))
+  }
+
+  // ONBOARD.4 — the contract they will get, judged on what would be saved.
+  const home = form.assignments.find(a => a.is_default) || form.assignments[0]
+  const homeOrg = locations.find(l => l.id === home?.location_id)?.organization_id
+  const contractLine = contractRules && homeOrg ? planBeforeSaving(contractPlan({
+    person: { role: form.is_master ? 'master' : home.role, employment_type: form.employment_type }, role: home.role,
+    pay: buildStaffSaveBody({ form, isEdit }), templates: contractRules[homeOrg],
+  })) : ''
+
   // Something stored could not be read, so a save could write over it.
   const cannotSave = locationsLoadFailed || roleTemplatesLoadFailed
 
@@ -431,7 +464,7 @@ export default function StaffForm({
       setNotice([data.warning, data.notice].filter(Boolean).join(' '))
       router.refresh()
     } else if (data.success) {
-      router.push('/settings')
+      router.push(isEdit ? '/settings' : '/settings/staff?tab=setup')
       router.refresh()
     } else {
       const issues = Array.isArray(data.issues) && data.issues.length
@@ -493,12 +526,12 @@ export default function StaffForm({
             addAssignment={addAssignment} addableLocations={addableLocations} allowedRoles={allowedRoles}
             editableAssignments={editableAssignments} form={form} isEdit={isEdit} locations={locations}
             readOnlyAssignments={readOnlyAssignments} removeAssignment={removeAssignment}
-            updateAssignment={updateAssignment}
+            updateAssignment={updateAssignment} pickPosition={pickPosition} doorReasons={doorReasons}
           />
         </FormGroup>
 
         <FormGroup id="staff-job" label="Job and pay">
-          <JobSection employmentDates={employmentDates} form={form} setForm={setForm} />
+          <JobSection employmentDates={employmentDates} form={form} setForm={setForm} contractLine={contractLine} />
         </FormGroup>
 
         {/* Per studio (mig 058): the studio picked here also decides whose

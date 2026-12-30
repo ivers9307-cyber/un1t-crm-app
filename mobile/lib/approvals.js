@@ -13,7 +13,17 @@
 // Internal categories actioned inline on this screen, in display order.
 // host_events (HOST-APPROVALS.1): approve/reject a host-submitted event —
 // executes via POST /api/events/[id]/review, reject requires a reason.
-export const MOBILE_APPROVAL_KEYS = ['host_events', 'time_off', 'shift_swaps', 'fte_expenses', 'contractor_invoices']
+export const MOBILE_APPROVAL_KEYS = ['host_events', 'time_off', 'location_excuses', 'shift_swaps', 'fte_expenses', 'contractor_invoices']
+
+// ONBOARD.7 — a category whose two answers are not "Approve" and "Decline".
+// `confirm`: asked in words before the second; that answer takes no reason.
+export const APPROVAL_WORDS = Object.freeze({
+  location_excuses: {
+    approve: 'Excuse them',
+    decline: 'They will use location',
+    confirm: ['Did they agree?', 'Press Yes only when you have talked and they agreed. Their app then asks for location again.'],
+  },
+})
 
 // Internal categories with a dedicated mobile surface — the inbox links out
 // instead of re-implementing their review flows.

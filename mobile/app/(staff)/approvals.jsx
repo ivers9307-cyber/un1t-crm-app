@@ -24,13 +24,14 @@ import BackHeaderLeft from '../../components/BackHeaderLeft'
 import { getPendingApprovals, reviewHostEvent } from '../../lib/approvals-api'
 import {
   mobileApprovalSections, customerQueue, failedQueue, teamNavTiles,
-  customerBadgeCount, teamBadgeCount,
+  customerBadgeCount, teamBadgeCount, APPROVAL_WORDS,
 } from '../../lib/approvals'
 import { respondToTimeOff, respondToSwap, unassignLeaveClashes } from '../../lib/schedule-api'
 import { leaveClashPrompt } from 'shared/time-off'
 import { swapConflictPrompt } from '../../lib/swap-conflicts'
 import { approveExpenseClaim, declineExpenseClaim } from '../../lib/expenses-api'
 import { approveInvoice, declineInvoice } from '../../lib/invoices-api'
+import { answerLocationExcuse } from '../../lib/location-api'
 import { decideApproval } from '../../lib/inbox-approvals-api'
 import ApprovalCard from '../../components/approvals/ApprovalCard'
 import CustomerApprovalCard from '../../components/approvals/CustomerApprovalCard'
@@ -90,6 +91,7 @@ export default function ApprovalsInbox() {
   function approveFn(key, id) {
     switch (key) {
       case 'time_off': return respondToTimeOff(id, 'approved', null, locationId)
+      case 'location_excuses': return answerLocationExcuse(id, 'excuse')
       case 'shift_swaps': return respondToSwap(id, 'approved', null, locationId)
       case 'fte_expenses': return approveExpenseClaim(id)
       case 'contractor_invoices': return approveInvoice(id)
@@ -100,6 +102,7 @@ export default function ApprovalsInbox() {
   function declineFn(key, id, reason) {
     switch (key) {
       case 'time_off': return respondToTimeOff(id, 'rejected', reason, locationId)
+      case 'location_excuses': return answerLocationExcuse(id, 'close')
       case 'shift_swaps': return respondToSwap(id, 'rejected', reason, locationId)
       case 'fte_expenses': return declineExpenseClaim(id, reason)
       case 'contractor_invoices': return declineInvoice(id, reason)
@@ -198,10 +201,23 @@ export default function ApprovalsInbox() {
     load()
   }
 
-  async function submitDecline(reason) {
+  // A category with its own question is asked in words, not for a reason.
+  function askDecline(key, item) {
+    const confirm = APPROVAL_WORDS[key]?.confirm
+    if (!confirm) { setDeclineFor({ key, id: item.id }); return }
+    Alert.alert(confirm[0], confirm[1], [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Yes', onPress: () => sendDecline({ key, id: item.id }, null) },
+    ])
+  }
+
+  function submitDecline(reason) {
     const target = declineFor
     setDeclineFor(null)
-    if (!target) return
+    if (target) sendDecline(target, reason)
+  }
+
+  async function sendDecline(target, reason) {
     setBusyId(target.id)
     const res = target.key === 'agent_requests'
       ? await decideApproval(target.id, 'declined', reason || null)
@@ -315,7 +331,9 @@ export default function ApprovalsInbox() {
                       highlight={typeof focus === 'string' && focus === item.id}
                       busy={busyId === item.id}
                       onApprove={() => onApprove(sec.key, item)}
-                      onDecline={() => setDeclineFor({ key: sec.key, id: item.id })}
+                      onDecline={() => askDecline(sec.key, item)}
+                      words={APPROVAL_WORDS[sec.key]}
+                      metaIcon={sec.key === 'location_excuses' ? 'time-outline' : undefined}
                     >
                       {/* INVOICEREVIEW.2 — roster vs invoice before Approve,
                           via GET /api/invoices/[id] (same route as web). */}

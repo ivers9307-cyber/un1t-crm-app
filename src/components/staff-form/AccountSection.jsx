@@ -25,11 +25,10 @@ export default function AccountSection({ callerIsMaster, form, isEdit, setForm, 
 
       {!isEdit && (
         <div className={NOTE_BOX}>
-          <p className="mb-1 font-medium text-un1t-text">Password</p>
-          On save, an invitation email goes to <span className="[overflow-wrap:anywhere] font-medium text-un1t-text">{form.email || 'this address'}</span>.
-          The new user clicks the link to set their own password. Nobody on this side ever sees it.
-          If they miss the email or the link expires, you can resend at any time using the
-          &ldquo;Send password reset&rdquo; button on their profile.
+          <p className="mb-1 font-medium text-un1t-text">Welcome email</p>
+          On save, a welcome email goes to <span className="[overflow-wrap:anywhere] font-medium text-un1t-text">{form.email || 'this address'}</span>.
+          They sign in with a code we send to that address, so there is no password to pass on.
+          You can see how they are getting on, and send the email again, under Setup in Team members.
         </div>
       )}
 

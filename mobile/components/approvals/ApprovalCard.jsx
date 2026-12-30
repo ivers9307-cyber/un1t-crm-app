@@ -13,11 +13,12 @@ function formatAmount(amount, currency) {
   return `${sym}${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+// `words` — a category's own button labels (APPROVAL_WORDS).
 // `highlight` — amber ring marking the card a push tap was about
 // (?focus= deep link from lib/notification-nav.js). Display-only.
 // `children` — optional category-specific detail rendered above the buttons
 // (INVOICEREVIEW.2: the contractor-invoice roster check).
-export default function ApprovalCard({ item, busy, onApprove, onDecline, highlight, children }) {
+export default function ApprovalCard({ item, busy, onApprove, onDecline, highlight, children, words, metaIcon = 'location-outline' }) {
   const amount = formatAmount(item.amount, item.currency)
   return (
     <View className={highlight ? 'mx-1 my-2 rounded-2xl border-2 border-tone-apricot-ink px-3 py-4' : 'border-t border-un1t-border px-4 py-4'}>
@@ -35,7 +36,7 @@ export default function ApprovalCard({ item, busy, onApprove, onDecline, highlig
       ) : null}
       {item.meta ? (
         <View className="flex-row items-center mt-1">
-          <Ionicons name="location-outline" size={16} color={colors.subtle} />
+          <Ionicons name={metaIcon} size={16} color={colors.subtle} />
           <Text className="flex-1 text-[15px] text-un1t-subtle ml-1.5" numberOfLines={1}>{item.meta}</Text>
         </View>
       ) : null}
@@ -43,13 +44,13 @@ export default function ApprovalCard({ item, busy, onApprove, onDecline, highlig
       {/* The buttons grow to fill the line and wrap when large text needs it. */}
       <View className="flex-row flex-wrap gap-2 mt-3">
         <Button
-          label="Approve"
+          label={words?.approve || 'Approve'}
           icon={<Ionicons name="checkmark" size={18} color={colors.bg} />}
           loading={busy}
           onPress={onApprove}
           className="grow"
         />
-        <Button variant="quietDanger" label="Decline" disabled={busy} onPress={onDecline} className="grow" />
+        <Button variant="quietDanger" label={words?.decline || 'Decline'} disabled={busy} onPress={onDecline} className="grow" />
       </View>
     </View>
   )

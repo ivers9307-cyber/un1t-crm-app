@@ -15,6 +15,12 @@ export function staffDomain(request) {
     // sends `assignments`, so the PUT's UniFi/door/assignment branch
     // (route.js:269) is not reached. The route enforces owner/master.
     update: (id, patch) => request(`/api/staff/${id}`, { method: 'PUT', body: patch }),
+    // STAFFARCH.1 — people who no longer work at a studio. archivePlan changes
+    // nothing: it lists the shifts they would come off.
+    archived: () => request('/api/staff/archived', { method: 'GET' }),
+    archivePlan: (id, locationId) => request(`/api/staff/${id}/studios/${locationId}/archive`, { method: 'GET' }),
+    archive: (id, locationId) => request(`/api/staff/${id}/studios/${locationId}/archive`, { method: 'POST' }),
+    restore: (id, locationId) => request(`/api/staff/${id}/studios/${locationId}/restore`, { method: 'POST' }),
     sendPasswordReset: (id) => request(`/api/staff/${id}/send-password-reset`, { method: 'POST' }),
   }
 }

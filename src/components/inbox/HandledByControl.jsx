@@ -1,7 +1,8 @@
 'use client'
 
 // INBOX-REDESIGN.2.4 — unified "Handled by Mia ⇄ You" control, shared by
-// the WhatsApp and Instagram thread headers. The two channels pause/resume
+// the More menu of the WhatsApp and Instagram threads (the header's own line says
+// who has the thread: handledLine). The two channels pause/resume
 // the agent through different columns: WA uses the sticky agent_paused_at
 // timestamp (mig 435 — WA's agent_active already auto-flips on every staff
 // reply and auto-rearms after handoff_cooldown_hours, so it can't express
@@ -33,22 +34,10 @@ const AGENT_ENDPOINT = {
 // INBOXFOLLOW.1 — the shared rule: a paused, unclaimed or coach-owned thread is
 // on the "You" side, so pressing "Mia" can hand it back.
 
-// INBOXFOLLOW.2 — the short line under the toggle that says who actually has
-// the thread. Mia has it: nothing extra. The name is the route's first name
-// (assignee, else the newest staff sender); a null name reads "A coach".
-function statusLabel(state, conversation) {
-  if (state === 'person') return conversation?.handled_by_name || 'A coach'
-  if (state === 'paused') return 'Mia paused'
-  if (state === 'unclaimed') return 'Waiting for a person'
-  return null
-}
-
 export default function HandledByControl({ channel, conversation, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const state = handledBy(conversation, channel === 'ig' ? 'ig' : 'wa')
-  const handledByMia = state === 'mia'
-  const status = statusLabel(state, conversation)
+  const handledByMia = handledBy(conversation, channel === 'ig' ? 'ig' : 'wa') === 'mia'
   const buildUrl = AGENT_ENDPOINT[channel]
 
   async function flip(active) {
@@ -75,8 +64,8 @@ export default function HandledByControl({ channel, conversation, onChanged }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1 max-md:items-start">
-      <div className="flex items-center gap-1.5">
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-3">
         <span className="text-sm text-un1t-subtle">
           Handled by
         </span>
@@ -107,11 +96,8 @@ export default function HandledByControl({ channel, conversation, onChanged }) {
           </button>
         </div>
       </div>
-      {status && (
-        <p data-testid="handled-by-status" className="max-w-[18rem] md:text-right text-xs text-un1t-subtle">{status}</p>
-      )}
       {error && (
-        <p role="alert" className="max-w-[18rem] md:text-right text-xs font-semibold text-un1t-danger">{error}</p>
+        <p role="alert" className="text-xs font-semibold text-un1t-danger">{error}</p>
       )}
     </div>
   )

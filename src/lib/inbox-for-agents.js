@@ -22,7 +22,7 @@
 
 import {
   QUEUES, filterByQueue, queueCounts, sortNeedsReply, handledBy, waitSinceMs, returnReason,
-  needsReply, windowState,
+  needsReply, needsFollowUp, windowState,
 } from '@shared/inbox-queues'
 import { ACTIVE_SET_LIMIT, ACTIVE_SET_OR, mergeActiveSet } from '@/lib/inbox-active-set'
 import { readInboxFollowupConfig } from '@/lib/inbox-followup-config'
@@ -33,7 +33,8 @@ import { maskPhone } from '@/lib/audience-preview'
 import { dayRangeMsIn } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 
-export const INBOX_QUEUES = Object.freeze(QUEUES.map((q) => q.key))
+// The tabs, and the two questions an agent may still ask on their own.
+export const INBOX_QUEUES = Object.freeze([...QUEUES.map((q) => q.key), 'mia_help', 'pending_approval'])
 export const INBOX_CHANNELS = Object.freeze(['whatsapp', 'instagram', 'all'])
 
 export const LIST_CAP = 50
@@ -125,7 +126,7 @@ function shapeMessage(m, ch, staffNames, maxChars) {
 function shapeConversation(c, { nowMs, cfg, pendingKinds, assigneeNames }) {
   const ch = c._ch
   const queues = INBOX_QUEUES.filter((q) => q !== 'all' && filterByQueue([c], q, nowMs, cfg).length > 0)
-  const waiting = needsReply(c, nowMs, cfg, ch)
+  const waiting = needsReply(c, nowMs) || needsFollowUp(c, nowMs, cfg, ch)
   const out = {
     id: c.id,
     channel: ch === 'ig' ? 'instagram' : 'whatsapp',
@@ -237,7 +238,7 @@ export async function listInboxForAgent(db, { locationId, queue = 'all', channel
     readInboxFollowupConfig(db, locationId),
   ])
   const ctx = await headerContext(db, locationId, rows, partial)
-  const counts = queueCounts(rows, nowMs, cfg)
+  const counts = queueCounts(rows, nowMs, cfg, INBOX_QUEUES)
   const inQueue = filterByQueue(rows, queue, nowMs, cfg)
   const sorted = queue === 'needs_reply'
     ? sortNeedsReply(inQueue, nowMs, cfg)
@@ -392,7 +393,7 @@ export async function readInboxCatchupForAgent(db, { locationId, start, end, cha
   return {
     period: { start, end, zone },
     totals,
-    queues_now: queueCounts(listRows, nowMs, cfg),
+    queues_now: queueCounts(listRows, nowMs, cfg, INBOX_QUEUES),
     conversations: shown.map(({ thread, rows }) => {
       if (rows.length > CATCHUP_MESSAGES_PER_THREAD) truncated.add('messages_per_conversation')
       const page = rows.slice(0, CATCHUP_MESSAGES_PER_THREAD).reverse()

@@ -11,8 +11,8 @@ import { canEditStaffMember } from '@/lib/staff-access'
 import {
   applyStaffProfileWrite, assertOwnerAssignmentScope, computeDesiredAssignments, computeProfileRole,
   sparsifyAssignmentPermissions, syncStaffAssignments,
-  revokeDoorAccessForDeactivation, clearLocationDoorFlags,
 } from '@/lib/staff-write'
+import { closeDoorsOfInactive, doorsOpenWarning } from '@/lib/staff-archive'
 import { getStaffForUser } from '@/lib/staff'
 import { logAuditEvent } from '@/lib/audit'
 import { isTombstone, isServiceAccount } from '@/lib/staff-tombstone'
@@ -168,22 +168,15 @@ export async function PUT(request, props) {
     if (scopeErr) return NextResponse.json({ success: false, error: scopeErr.error }, { status: scopeErr.status })
   }
 
-  // ACTIVEUSER.1 (review S4) — ONE meaning for "deactivate". On the true→false
-  // TRANSITION this handler now does what DELETE always did: revoke the UniFi
-  // door policies FIRST, and if UniFi refuses, return DELETE's 502 having
-  // written nothing. Only the transition: re-saving an already inactive
-  // profile must not re-run the revoke (its flags are already cleared).
+  // ONBOARD.2 — ONE meaning for "deactivate", here and in DELETE: the account
+  // closes first, then the login, then the doors. A door system that does not
+  // answer never keeps anyone in; the doors it did not confirm stay flagged on
+  // the link and are reported (closeDoorsOfInactive), and saving again retries.
   // `active !== false` rather than `=== true`, matching getCurrentUser(): a
   // row with no readable `active` is a live account.
   const deactivating = body.active === false && targetBefore.active !== false
   const reactivating = body.active === true && targetBefore.active === false
   const endsInactive = body.active === false || (body.active === undefined && targetBefore.active === false)
-  if (deactivating) {
-    const revokeFail = await revokeDoorAccessForDeactivation({ db, links: targetBefore.profile_locations })
-    if (revokeFail) {
-      return NextResponse.json({ success: false, error: revokeFail.error }, { status: revokeFail.status })
-    }
-  }
 
   // Apply profile-level updates (full_name, HR fields, master flag,
   // permissions, active) + the SECURITY.1 comp dual-write.
@@ -232,12 +225,30 @@ export async function PUT(request, props) {
   // that landed, and its outcome rides EVERY response below via loginFields().
   let loginAccess = null
   if (profileWrite.profileWritten) {
-    if (deactivating) await clearLocationDoorFlags({ db, id })
     if (body.active === false) {
       loginAccess = await suspendStaffLogin(db, id)
     } else if (body.active === true) {
       loginAccess = await restoreStaffLogin(db, id, { transition: reactivating })
     }
+  }
+  // Doors, once the account is closed: also on any later save of a closed one,
+  // which is the retry. Coming back is the last chance to turn off doors that
+  // never went off: every studio whose switch this caller did not send (all of
+  // them for the Reactivate button; for an owner, also the studios they do not
+  // own). Only a switch the caller sent may give a door back, below.
+  const callerOwnerLocationIds = user.isMaster
+    ? []
+    : Object.entries(user.rolesByLocation || {}).filter(([, r]) => r === 'owner').map(([loc]) => loc)
+  let links = targetBefore.profile_locations || []
+  let openAt = []
+  if (profileWrite.profileWritten ? (endsInactive || reactivating) : (endsInactive && !deactivating)) {
+    const sent = new Set(reactivating
+      ? (body.assignments || []).map((a) => a.location_id).filter((loc) => user.isMaster || callerOwnerLocationIds.includes(loc))
+      : [])
+    const doors = await closeDoorsOfInactive({ db, id, links: links.filter((l) => !sent.has(l.location_id)) })
+    const closed = new Map(doors.links.map((l) => [l.location_id, l]))
+    links = links.map((l) => closed.get(l.location_id) || l)
+    openAt = doors.openAt
   }
   // (review round 3) The audit row belongs to the TRANSITION, not to the happy
   // path: it used to sit at the very end, so a deactivation that landed and
@@ -249,7 +260,7 @@ export async function PUT(request, props) {
         action: reactivating ? 'profile.reactivated' : 'profile.deactivated',
         actor: { id: user.id, full_name: user.full_name, email: user.email },
         target: { id: targetBefore.id, label: targetBefore.full_name, resource: `profiles/${targetBefore.id}` },
-        details: { before: targetBefore.active, after: body.active, login: loginAccess?.outcome || null },
+        details: { before: targetBefore.active, after: body.active, login: loginAccess?.outcome || null, doors_open_at: openAt.map((s) => s.id) },
         request,
       })
     } catch { /* audit must never break the response */ }
@@ -260,7 +271,9 @@ export async function PUT(request, props) {
   // so repeating it for an already inactive profile would block navigation
   // forever. A ban that FAILED, or a login we could not check, always warns
   // (loginFields): those are still owed a retry.
-  const login = loginFields(loginAccess, { transition: deactivating || reactivating })
+  const login = loginFields(loginAccess, {
+    transition: deactivating || reactivating, doorsWarning: endsInactive ? doorsOpenWarning(openAt) : null,
+  })
 
   if (planEndFailed) {
     return NextResponse.json({
@@ -293,11 +306,8 @@ export async function PUT(request, props) {
   //   3. Apply: delete-with-revoke / insert / update + UniFi sync
   let unifiErrors = []
   if (body.assignments !== undefined) {
-    const callerOwnerLocationIds = user.isMaster
-      ? []
-      : Object.entries(user.rolesByLocation || {}).filter(([, r]) => r === 'owner').map(([loc]) => loc)
     const existingByLocation = Object.fromEntries(
-      (targetBefore.profile_locations || []).map(l => [l.location_id, l])
+      links.map(l => [l.location_id, l])
     )
     // PERM-AUDIT.3 — store only the sparse diff vs each assignment's
     // role base (code defaults + role template, mig 364). Editors
@@ -312,26 +322,24 @@ export async function PUT(request, props) {
         isMaster: user.isMaster,
         callerOwnerLocationIds,
         assignments: body.assignments,
-        existingLinks: targetBefore.profile_locations || [],
+        existingLinks: links,
       }),
     })
-    // ACTIVEUSER.1 (review S4) — syncStaffAssignments re-syncs the door policy
-    // for every row whose toggle is on, and the form sends the toggles it
-    // loaded. On the deactivating transition that would hand back, in the same
-    // request, the door access revoked a moment ago.
-    // (review R2-S2) Keyed on how the save ENDS, not on the transition: a stale
-    // form (loaded active, door on) saved after someone else deactivated them
-    // is `active:false` on an already inactive profile, and a door toggle
-    // turned on for an inactive profile sends no `active` at all. Either would
-    // grant a door policy to an inactive, banned person. The revoke-first step
-    // above stays transition-only; this only stops a GRANT.
+    // ACTIVEUSER.1 (review S4, R2-S2) — a closed account is never given a door,
+    // whatever the form's switches say, and keyed on how the save ENDS: a stale
+    // form saved after someone else deactivated them would grant one too.
+    // `freezeDoors` keeps what closeDoorsOfInactive left, so a door that did not
+    // go off is not saved as off.
     if (endsInactive) {
       for (const a of desired) a.unifi_door_access = false
     }
     const desiredIds = new Set(desired.map(a => a.location_id))
 
     const syncResult = await syncStaffAssignments({
-      db, id, targetBefore, desired, desiredIds, existingByLocation,
+      db, id, targetBefore: { ...targetBefore, profile_locations: links }, desired, desiredIds, existingByLocation,
+      actorId: user.id,
+      // Coming back: a door that would not go off is kept as it is, never given again.
+      freezeDoors: endsInactive || new Set(openAt.map((s) => s.id)),
     })
     unifiErrors = syncResult.unifiErrors
   }
@@ -445,13 +453,13 @@ export async function PUT(request, props) {
     // Deactivating revoked every door policy and cleared the toggles, and
     // reactivating deliberately does not guess them back.
     // (Unless this very save turned one back on: then it would be false.)
-    ...(reactivating && !(body.assignments || []).some(a => a.unifi_door_access)
-      ? { notice: REACTIVATED_DOORS_NOTICE }
-      : {}),
+    ...(reactivating && openAt.length ? { notice: doorsNeverOffNotice(openAt) }
+      : reactivating && !(body.assignments || []).some(a => a.unifi_door_access) ? { notice: REACTIVATED_DOORS_NOTICE } : {}),
   })
 }
 
 const REACTIVATED_DOORS_NOTICE = 'Door access stays off until you turn it back on.'
+const doorsNeverOffNotice = (openAt) => `Their doors at ${openAt.map((s) => s.name).join(' and ')} were never turned off and may still be on. Check the door switch on their profile.`
 
 // Why canEditStaffMember said no, in the operator's words. One copy of it, so
 // PUT and DELETE cannot word the same refusal differently.
@@ -467,12 +475,13 @@ function editRefusalCopy(user, target) {
 // `flags` are the additive response keys: `login_restore_failed` with it, and
 // `warning` for the deactivate side (a failed ban or an unverifiable login
 // always; a deliberately kept login on the transition only).
-function loginFields(loginAccess, { transition }) {
+function loginFields(loginAccess, { transition, doorsWarning = null }) {
   const error = loginAccess?.outcome === 'restore_failed' ? loginAccess.error : null
   // (review R2-S3) kept_unverified is a retryable FAILURE too: a retry that
   // comes back "could not check" again must not read as a clean success.
   const stillOwed = loginAccess?.outcome === 'ban_failed' || loginAccess?.outcome === 'kept_unverified'
-  const warning = loginAccess?.warning && (transition || stillOwed) ? loginAccess.warning : null
+  const loginWarning = loginAccess?.warning && (transition || stillOwed) ? loginAccess.warning : null
+  const warning = [loginWarning, doorsWarning].filter(Boolean).join(' ')
   return {
     error,
     flags: {
@@ -485,8 +494,8 @@ function loginFields(loginAccess, { transition }) {
 // DELETE /api/staff/[id] — Soft-delete (deactivate) a staff member.
 // master + owner-at-any-of-their-locations.
 //
-// Revokes any UniFi door-access policies the staff member had — we
-// don't want a deactivated employee still able to walk into the studio.
+// Then turns off their doors. One that did not confirm is reported and kept on
+// record; calling this again is the retry (ONBOARD.2).
 //
 // ACTIVEUSER.1 — and ENDS THEIR SESSIONS, which until now it only claimed to.
 // It used to write active=false and stop: the Supabase auth user was untouched,
@@ -568,33 +577,21 @@ export async function DELETE(request, props) {
     return NextResponse.json({ success: false, error: editRefusalCopy(user, profile) }, { status: 403 })
   }
 
-  // Revoke door access first. If UniFi is unreachable on any
-  // location, surface the error so an owner can retry — better than
-  // silently leaving an ex-employee with active doors. The HTTP 502
-  // makes it clear the deactivation did not happen.
-  // ACTIVEUSER.1 (review S4) — shared with PUT's true→false transition, so
-  // "deactivate" means the same thing from either control.
-  const revokeFail = await revokeDoorAccessForDeactivation({ db, links: profile.profile_locations })
-  if (revokeFail) {
-    return NextResponse.json({ success: false, error: revokeFail.error }, { status: revokeFail.status })
-  }
-
-  // Mark inactive AND clear all per-location door flags so anyone
-  // querying profile_locations.unifi_door_access immediately sees
-  // the deactivation. The legacy profiles.unifi_door_access flag
-  // is also flipped off for the same reason.
+  // ONBOARD.2 — the account closes first. This used to turn the doors off first
+  // and give up when UniFi did not answer, which left someone who had just been
+  // let go with their CRM access AND their doors.
   const { error } = await db
     .from('profiles')
     .update({ active: false, unifi_door_access: false })
     .eq('id', id)
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 400 })
 
-  await clearLocationDoorFlags({ db, id })
-
   // ACTIVEUSER.1 — only now, with the deactivation landed (the update above is
   // where mig 080 refuses the last active master). Never throws, and never
   // fails this response: the app is already closed to them by getCurrentUser().
   const loginAccess = await suspendStaffLogin(db, id)
+  const { openAt } = await closeDoorsOfInactive({ db, id, links: profile.profile_locations })
+  const warning = [loginAccess.warning, doorsOpenWarning(openAt)].filter(Boolean).join(' ')
 
   // AUDIT-EXPAND.1 — staff deactivation is high-stakes (revokes door access
   // and staff access to the platform). Logged as a business event so it
@@ -603,7 +600,7 @@ export async function DELETE(request, props) {
   // written; `login` records what actually happened to the sign-in (banned /
   // ban_failed / kept_member_login / kept_host_login / kept_unverified).
   // A call on an ALREADY inactive profile is the dialog's "Try again" for the
-  // ban, not a second deactivation: it gets its own action so the log never
+  // ban or the doors, not a second deactivation: it gets its own action so the log never
   // shows one person deactivated twice.
   const wasAlreadyInactive = profile.active === false
   await logAuditEvent({
@@ -614,13 +611,13 @@ export async function DELETE(request, props) {
       id,
       resource: `profiles/${id}`,
     },
-    details: { via: 'staff_delete', login: loginAccess.outcome },
+    details: { via: 'staff_delete', login: loginAccess.outcome, doors_open_at: openAt.map((s) => s.id) },
     request,
   })
 
   return NextResponse.json({
     success: true,
-    data: { login: loginAccess.outcome },
-    ...(loginAccess.warning ? { warning: loginAccess.warning } : {}),
+    data: { login: loginAccess.outcome, doors_open: openAt.length > 0 },
+    ...(warning ? { warning } : {}),
   })
 }

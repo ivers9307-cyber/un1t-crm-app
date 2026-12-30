@@ -19,7 +19,7 @@
 // The host's Stripe facts are the session's own (getCurrentHost reads the host
 // row on every request).
 import { NextResponse } from 'next/server'
-import { getCurrentHost } from '@/lib/host-auth'
+import { getHostSession } from '@/lib/app-host-auth'
 import { createServerClient } from '@/lib/supabase'
 import { notifyAdminsEventPublished } from '@/lib/host-notifications'
 import { logError } from '@/lib/log'
@@ -32,7 +32,7 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(_request, props) {
   const params = await props.params
-  const session = await getCurrentHost()
+  const session = await getHostSession()
   if (!session) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
 
   const db = createServerClient()

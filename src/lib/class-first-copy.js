@@ -26,6 +26,8 @@ export const CLASS_FIRST_HERO_DEFAULTS = Object.freeze({
 })
 
 export const PAID_TRIAL_CLASS_FIRST_DEFAULTS = Object.freeze({
+  // TRIALPHONE.1 — the one line a phone's hero shows instead of the sub-copy.
+  subhead_short: 'Unlimited coach-led classes. Pay once.',
   pick_title: 'Pick your first class',
   pick_body: 'Choose a session for your first visit. You pay once, then we book you in.',
   // {day} is the weekday, {time} the class time (ctaLabelFor).

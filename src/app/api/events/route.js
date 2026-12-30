@@ -24,8 +24,8 @@ import { createServerClient } from '@/lib/supabase'
 import { validateBody } from '@/lib/validate'
 import { ADMIN_ROLES } from '@/lib/schemas'
 import { eventSlug, uniqueEventSlug } from '@/lib/event-slug'
-import { formatSignupSummary, sumWaveCapacity } from '@/lib/event-signups'
-import { isRaceKind, orderEventsForBrowse } from '@shared/events'
+import { EVENT_LIST_COLUMNS, loadWaitingCounts, shapeEventForList } from '@/lib/event-list-facts'
+import { orderEventsForBrowse } from '@shared/events'
 import { eventToday } from '@/lib/event-day'
 import { sharedEventsOrFilterFor } from '@/lib/event-visibility'
 import { EventCreateSchema } from '@/lib/event-save-schemas'
@@ -68,14 +68,7 @@ export async function GET(request) {
   const orFilter = await sharedEventsOrFilterFor(db, activeLocationId)
   const { data, error } = await db
     .from('race_events')
-    .select(`
-      id, name, slug, race_date, start_time, capacity, capacity_mode,
-      active, kind, shared, location_id,
-      locations:location_id ( id, timezone ),
-      host:event_hosts!host_id ( id, name, organization_id ),
-      waves:race_waves ( capacity ),
-      registrations:race_registrations ( id, status, team:teams ( size ) )
-    `)
+    .select(EVENT_LIST_COLUMNS)
     .or(orFilter)
     .order('race_date', { ascending: false })
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
@@ -94,14 +87,7 @@ export async function GET(request) {
       && hasPermissionForLocation(user, user.activeLocation?.id, 'races')) {
     const { data: hosted } = await db
       .from('race_events')
-      .select(`
-        id, name, slug, race_date, start_time, capacity, capacity_mode,
-        active, kind, shared, location_id,
-        locations:location_id ( id, timezone ),
-        host:event_hosts!host_id ( id, name, organization_id ),
-        waves:race_waves ( capacity ),
-        registrations:race_registrations ( id, status, team:teams ( size ) )
-      `)
+      .select(EVENT_LIST_COLUMNS)
       .not('host_id', 'is', null)
       .order('race_date', { ascending: false })
       .limit(200)
@@ -113,26 +99,11 @@ export async function GET(request) {
 
   // TZ.9: each event is upcoming by its OWN studio's day (the list mixes the
   // active studio, shared siblings and host anchors); the zone rides the read.
-  const todayById = new Map(rows.map((r) => [r.id, eventToday(r)]))
-  const shaped = rows.map((r) => {
-    const isRace = isRaceKind(r.kind)
-    return {
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      kind: r.kind || 'race',
-      race_date: r.race_date,
-      start_time: r.start_time,
-      active: r.active,
-      shared: r.shared,
-      hosted_by: r.host?.name || null,
-      signup_summary: formatSignupSummary(r.registrations, {
-        isRace,
-        capacity: sumWaveCapacity(r.waves) ?? r.capacity,
-        mode: r.capacity_mode,
-      }),
-    }
-  })
+  const now = Date.now()
+  const todayById = new Map(rows.map((r) => [r.id, eventToday(r, now)]))
+  // EVENTSLIST.1 — the waiting line matters only for an event still to come.
+  const waiting = await loadWaitingCounts(db, rows.filter((r) => !r.race_date || r.race_date >= todayById.get(r.id)).map((r) => r.id))
+  const shaped = rows.map((r) => shapeEventForList(r, { now, waiting }))
 
   // Upcoming first (nearest date asc), then past (most recent desc). Stamp
   // is_upcoming so the client can render a "Past" divider without doing its

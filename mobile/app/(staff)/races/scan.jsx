@@ -22,7 +22,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../../lib/auth-context'
-import { canMobile } from '../../../lib/permissions'
+import { useEventSide } from '../../../lib/event-side'
 import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import { parseCheckinQr } from '../../../lib/event-checkin-qr'
 import { scanCheckin } from '../../../lib/event-checkin-api'
@@ -39,8 +39,8 @@ const LOOK = {
 
 export default function MobileCheckinScanner() {
   const router = useRouter()
-  const { profile, activeLocation } = useAuth()
-  const canView = canMobile(profile, 'races', activeLocation)
+  const { activeLocation } = useAuth()
+  const { mine, canView } = useEventSide() // HOSTAPP.1 — a host's own door
   const zone = useStudioZone()
 
   const [permission, requestPermission] = useCameraPermissions()
@@ -70,7 +70,7 @@ export default function MobileCheckinScanner() {
     setBusy(true)
     let res = null
     try {
-      res = await scanCheckin(parsed.eventId, { token: parsed.token, locationId: activeLocation?.id })
+      res = await scanCheckin(parsed.eventId, { token: parsed.token, locationId: activeLocation?.id, mine })
     } catch {
       res = null
     }
@@ -78,7 +78,7 @@ export default function MobileCheckinScanner() {
     // A repeat says when they were first checked in, where the server sends it
     // (an older server sends none, and the line is simply the name).
     setResult(doorOutcome(res, { at: checkedInAtLabel(res?.data?.checked_in_at, zone) }))
-  }, [activeLocation?.id, zone])
+  }, [activeLocation?.id, zone, mine])
 
   // Only a ticket that checked someone in (now or before) stays held while it
   // is in view. Any other answer forgets it, so it can be read again at once.
@@ -91,7 +91,7 @@ export default function MobileCheckinScanner() {
 
   return (
     <View className="flex-1 bg-black">
-      <Stack.Screen options={{ title: 'Scan check-in', headerLeft: () => <BackHeaderLeft label="Back" fallbackHref="/races" /> }} />
+      <Stack.Screen options={{ title: 'Scan check-in', headerLeft: () => <BackHeaderLeft label="Back" fallbackHref={mine ? '/events?mine=1' : '/races'} /> }} />
 
       {!canView ? (
         <View className="flex-1 items-center justify-center px-6 bg-un1t-bg">

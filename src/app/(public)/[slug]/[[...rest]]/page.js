@@ -350,7 +350,11 @@ async function offerElementFor({ db, page, sp, sub, studio, merged, mergedOffer,
     hero.cta = onSale.length > 0 && !resumePurchaseId ? cta : null
     const offerProps = {
       anchorId: 'trial', studios: views, initialStudio, resumePurchaseId, cancelled, hatchTerms,
-      returnPath: `/${page.slug}`, page: page.slug, ...(preview ? { preview: true } : {}),
+      returnPath: `/${page.slug}`, page: page.slug,
+      // TRIALPHONE.1 — on a phone the card is compact, leaves out the price the
+      // hero already shows, and carries the sub-copy the hero leaves out.
+      compact: true, priceInHero: Boolean(hero.offerLine), phoneNote: hero.subhead || null,
+      ...(preview ? { preview: true } : {}),
     }
     return {
       kind, cta, anchor: 'trial', heroImageUrl, scrollCueLabel, hero, expect,

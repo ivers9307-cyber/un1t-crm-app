@@ -33,9 +33,9 @@ module.exports = [
   // /email tree
   { source: '/email/templates/:id', destination: '/communications/templates/email/:id', permanent: false },
   { source: '/email/templates', destination: '/communications/templates?channel=email', permanent: false },
-  { source: '/email/sequences/new', destination: '/automations', permanent: false },
-  { source: '/email/sequences/:id', destination: '/automations/:id', permanent: false },
-  { source: '/email/sequences', destination: '/automations', permanent: false },
+  { source: '/email/sequences/new', destination: '/sequences', permanent: false },
+  { source: '/email/sequences/:id', destination: '/sequences/:id', permanent: false },
+  { source: '/email/sequences', destination: '/sequences', permanent: false },
   { source: '/email/campaigns/new', destination: '/communications/send', permanent: false },
   { source: '/email/campaigns/:id', destination: '/communications/sent/email/:id', permanent: false },
   { source: '/email', destination: '/communications', permanent: false },
@@ -90,13 +90,17 @@ module.exports = [
   { source: '/communications/campaigns', destination: '/communications/sent', permanent: false },
   { source: '/communications/instagram', has: [{ type: 'query', key: 'c' }], destination: '/communications/inbox?ch=ig', permanent: false },
   { source: '/communications/instagram', destination: '/communications/inbox', permanent: false },
-  { source: '/communications/sequences/templates', destination: '/automations/templates', permanent: false },
-  { source: '/communications/sequences/:id', destination: '/automations/:id', permanent: false },
-  { source: '/communications/sequences', destination: '/automations', permanent: false },
+  { source: '/communications/sequences/templates', destination: '/sequences/templates', permanent: false },
+  { source: '/communications/sequences/:id', destination: '/sequences/:id', permanent: false },
+  { source: '/communications/sequences', destination: '/sequences', permanent: false },
   { source: '/communications/sms/broadcasts/new', destination: '/communications/send', permanent: false },
   // TWILIO-RETIRE.1 — SMS detail pages are gone; land on the Sent list.
   { source: '/communications/sms/broadcasts/:id', destination: '/communications/sent', permanent: false },
   { source: '/communications/sms/broadcasts', destination: '/communications/sent', permanent: false },
+  // OPSAUTO.1 — the message flows left /automations for /sequences. Only a
+  // uuid moves: /automations/sonos and /automations/shelly are still pages.
+  { source: '/automations/templates', destination: '/sequences/templates', permanent: false },
+  { source: '/automations/:id([0-9a-fA-F]{8}-[0-9a-fA-F-]{27})', destination: '/sequences/:id', permanent: false },
   // catch-alls for anything unenumerated under the retired trees — LAST
   { source: '/email/:path*', destination: '/communications', permanent: false },
   { source: '/whatsapp/:path*', destination: '/communications', permanent: false },

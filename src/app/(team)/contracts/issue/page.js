@@ -9,11 +9,16 @@
 // useSearchParams without also being wrapped in its own Suspense
 // boundary, so threading it through the host page is simpler.
 
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth'
 import { canManageContractsSomewhere } from '@/lib/contract-gates'
 import ContractIssueWizard from '@/components/ContractIssueWizard'
 import { zoneOfLocation } from '@/lib/location-time'
+import { createServerClient } from '@/lib/supabase'
+import { loadContractStart } from '@/lib/contract-queue'
+import { uuidLike } from '@/lib/schemas'
+import { logError } from '@/lib/log'
+import LoadProblem from '@/components/LoadProblem'
 import { PageHeader } from '@/components/ui'
 import BackLink from '@/components/BackLink'
 
@@ -30,6 +35,27 @@ export default async function IssueContractPage(props) {
   if (!canManageContractsSomewhere(user)) redirect('/')
 
   const fromContractId = searchParams?.from || null
+  // ONBOARD.4 — ?for=<profileId>: one new person, with the template the rules
+  // give them and the details the CRM knows. Judged at that person's own
+  // organisation inside; anyone else's person is "not found".
+  let start = null
+  if (searchParams?.for) {
+    if (!uuidLike.safeParse(searchParams.for).success) notFound()
+    try {
+      start = await loadContractStart({ db: createServerClient(), user, profileId: searchParams.for })
+    } catch (err) {
+      logError('contracts', 'contract could not be prepared', { profileId: searchParams.for, err: err?.message })
+      return (
+        <div className="max-w-3xl px-4 py-5 md:px-8">
+          <BackLink href="/contracts">Contracts</BackLink>
+          <LoadProblem title="This contract did not load" />
+        </div>
+      )
+    }
+    if (!start) notFound()
+    // Already sent or in draft: never a second one from the same link.
+    if (start.contractId) redirect(`/contracts/${start.contractId}`)
+  }
   // C140 — the issuer's own studios → their org, so the wizard lists only the
   // chosen template's org's people (POST /api/contracts refuses anyone else).
   const locationOrgs = Object.fromEntries(
@@ -45,7 +71,7 @@ export default async function IssueContractPage(props) {
     <div className="max-w-3xl px-4 py-5 md:px-8">
       <BackLink href="/contracts">Contracts</BackLink>
       <PageHeader title="Issue a contract" context="Pick the people and a template, fill in the details, then check it, countersign and send." />
-      <ContractIssueWizard issuerName={user.full_name} fromContractId={fromContractId} locationOrgs={locationOrgs} locationZones={locationZones} />
+      <ContractIssueWizard issuerName={user.full_name} fromContractId={fromContractId} start={start} locationOrgs={locationOrgs} locationZones={locationZones} />
     </div>
   )
 }

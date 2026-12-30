@@ -1,11 +1,10 @@
 'use client'
 
 // UIX-P1b — the unified inbox. One queue for WhatsApp + Instagram
-// (docs/UNIFIED_INBOX_2026-06.md): client-side search + the
-// Needs-reply/Everything split from P1a, per-row channel badge +
-// unread + resolved tick. The old channel filter chips
+// (docs/UNIFIED_INBOX_2026-06.md): client-side search, four
+// tabs and one label a row (MSGLIST.1), per-row channel mark + unread. The old channel filter chips
 // (All/WhatsApp/Instagram) were dropped in INBOX-REDESIGN.5 — the
-// per-row ChannelGlyph already makes the channel obvious, so the row
+// per-row channel mark already makes the channel obvious, so the row
 // was redundant. The thread pane is the EXISTING channel inbox
 // rendered in `embedded` mode — WAInbox/IGInbox keep owning their
 // composers, templates, 24h-window logic and Resolve buttons, so
@@ -23,24 +22,20 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createBrowserClient } from '@/lib/supabase'
 import {
-  DEFAULT_FOLLOWUP_CFG, QUEUES, needsReply, needsMiaHelp, filterByQueue, queueCounts, sortNeedsReply,
+  DEFAULT_FOLLOWUP_CFG, QUEUES, needsReply, needsFollowUp, needsMiaHelp, filterByQueue, queueCounts, splitNeedsReply,
 } from '@/lib/inbox-queues'
 import { matchesSearch } from '@/lib/inbox-search'
 import { createListReloader } from '@/lib/inbox-list-reload'
-import { ArrowLeft, Check, CheckCircle2, Inbox as InboxIcon, MessageCircle, RefreshCw, Search, UserRound } from 'lucide-react'
+import { ArrowLeft, Inbox as InboxIcon, MessageCircle, RefreshCw, Search, UserRound } from 'lucide-react'
 import WAInbox from '@/components/WAInbox'
 import IGInbox from '@/components/IGInbox'
 import CommandCentre from '@/components/CommandCentre'
-import { ChannelGlyph } from '@/components/inbox/ChannelBits'
+import ChatRow from '@/components/inbox/ChatRow'
 import OwnerFilter from '@/components/inbox/OwnerFilter'
-import OwnerTag from '@/components/inbox/OwnerTag'
-import { formatTime } from '@/components/inbox/ChatList'
-import { ICON_BUTTON, UNREAD, pillClasses, rowClasses } from '@/components/inbox/styles'
+import { ICON_BUTTON, tabClasses } from '@/components/inbox/styles'
 import { useRoomLeft } from '@/components/inbox/use-room-left'
-import { Button, EmptyState, Loading, Tag, ToastProvider, useToast } from '@/components/ui'
-import { WaitChip, WindowChip, StateLine, stateLineText } from '@/components/inbox/RowChips'
+import { Button, EmptyState, Loading, ToastProvider, useToast } from '@/components/ui'
 import { matchesOwnerFilter } from '@/lib/inbox-owner'
-import { channelOf } from '../../shared/channels'
 
 // Channel-aware display name — mirrors WAInbox.getDisplayName and
 // IGInbox.displayName so rows read identically to the old per-channel
@@ -53,17 +48,16 @@ function rowName(conv) {
   return 'Instagram user'
 }
 
-const HANDLED_FAILED = 'That chat could not be marked handled. Try again.'
+const DONE_FAILED = 'That chat could not be marked done. Try again.'
 const VALID_CHANNELS = new Set(['wa', 'ig'])
 // A list fetch that has not answered in this long is aborted and treated as failed.
 const LIST_FETCH_TIMEOUT_MS = 20000
 
 // What an empty list means, and what to do about it.
 const EMPTY_QUEUE = {
-  needs_reply: ['Nothing needs a reply.', 'Choose Everything to see older chats.'],
-  mia_help: ['No handoffs waiting.', 'Mia is handling things. A chat shows here when she needs a person.'],
+  needs_reply: ['Nothing needs a reply.', 'Choose All to see older chats.'],
+  follow_up: ['Nothing to follow up.', 'A chat shows here when a customer goes quiet, or a snooze ends.'],
   waiting: ['Nothing waiting on a customer.', null],
-  pending_approval: ['No approvals waiting.', null],
   all: ['No conversations.', null],
 }
 function emptyWords(search, ownerFilter, queueFilter) {
@@ -89,7 +83,7 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
   // a clock that ticks each minute, so threads move queues without a reload.
   const [cfg, setCfg] = useState(DEFAULT_FOLLOWUP_CFG)
   const [nowMs, setNowMs] = useState(() => Date.now())
-  // INBOXASSIGN.1 — Anyone / Mine / Unassigned, on top of the queue chips.
+  // INBOXASSIGN.1 — Anyone / Mine / Unassigned, on top of the queue tabs.
   const [ownerFilter, setOwnerFilter] = useState('any')
   const [search, setSearch] = useState('')
   // INBOX-SEARCH.1 — server hits for the current query, or null when not
@@ -220,7 +214,7 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
   }, [reloadNow])
 
   // INBOXFOLLOW.1 — re-render each minute so a snooze that ended, or a thread
-  // that has been quiet long enough, changes queue (and its wait chip ticks)
+  // that has been quiet long enough, changes queue (and its time left ticks down)
   // between list reads.
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 60000)
@@ -269,12 +263,12 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
         body: JSON.stringify({ resolved: true }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!data.success) { toast.error(HANDLED_FAILED); return }
+      if (!data.success) { toast.error(DONE_FAILED); return }
       const stamp = new Date().toISOString()
       const apply = prev => prev.map(c => (c.id === conv.id ? { ...c, resolved_at: stamp } : c))
       if (conv._ch === 'ig') setIgConvs(apply)
       else setWaConvs(apply)
-    } catch { toast.error(HANDLED_FAILED) }
+    } catch { toast.error(DONE_FAILED) }
   }
 
   const merged = [
@@ -283,14 +277,12 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
   ].sort((a, b) => new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0))
 
   // INBOXFOLLOW.1 — the queue rules are shared with the badge and the phone.
-  // Needs reply is longest-waiting first; the others keep newest-first (merged
-  // is already in that order).
-  const filtered = filterByQueue(merged, queueFilter, nowMs, cfg)
-  const queueMatched = queueFilter === 'needs_reply' ? sortNeedsReply(filtered, nowMs, cfg) : filtered
+  // Every tab is newest first, the order merged is already in.
+  const queueMatched = filterByQueue(merged, queueFilter, nowMs, cfg)
 
   // INBOX-SEARCH.1 — while a server search is active, rows are the
   // server hits UNIONed with client matches from the loaded lists
-  // (dedup by channel:id), and the queue chips are bypassed: search is
+  // (dedup by channel:id), and the queue tabs are bypassed: search is
   // global, not scoped to Needs-reply. Server hits are NOT re-filtered
   // client-side — they can match on contact phone/email, which the
   // client haystack (name + preview) doesn't contain.
@@ -312,6 +304,11 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
   }
   // INBOXASSIGN.1 — the owner filter narrows the queue and search alike.
   visible = visible.filter(conv => matchesOwnerFilter(conv, ownerFilter, userId))
+  // MSGLIST.1 — on Needs reply, the chats too old for an ordinary reply go last,
+  // under their own heading.
+  const { current, older } = queueFilter === 'needs_reply' && !searchActive
+    ? splitNeedsReply(visible, nowMs)
+    : { current: visible, older: [] }
   const counts = queueCounts(merged, nowMs, cfg)
 
   // UIX-P2 — the command centre needs the selected thread's linked
@@ -326,6 +323,27 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
   const [emptyTitle, emptyHint] = emptyWords(search.trim(), ownerFilter, queueFilter)
   const openThread = next => { setSelected(next); setShowDetails(false) }
 
+  const row = conv => {
+    const needsHelp = needsMiaHelp(conv, nowMs)
+    const canMarkDone = needsReply(conv, nowMs) || needsFollowUp(conv, nowMs, cfg, conv._ch)
+    return (
+      <ChatRow
+        key={`${conv._ch}:${conv.id}`}
+        conv={conv}
+        name={rowName(conv)}
+        selected={selected?.id === conv.id && selected?.ch === conv._ch}
+        onOpen={() => { openThread({ ch: conv._ch, id: conv.id }); setCcTab('profile') }}
+        onDone={canMarkDone ? () => quickResolve(conv) : null}
+        doneLabel={needsHelp ? 'Done: hand back to Mia' : 'Done: no reply needed'}
+        snippet={searchActive ? conv.search_snippet : null}
+        nowMs={nowMs}
+        cfg={cfg}
+        zone={timezone}
+        userId={userId}
+      />
+    )
+  }
+
   // When the operator resolves/replies inside the embedded thread, the
   // unified queue refreshes on the next poll tick; the refresh button
   // covers the impatient path.
@@ -339,13 +357,13 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
       className="-mx-6 -mb-6 flex h-[calc(100vh-4rem-var(--phone-bar,0px))] overflow-hidden border-t border-un1t-border bg-un1t-bg"
     >
       {/* ── Unified queue ── */}
-      <div className={`${selected ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-r border-un1t-border bg-un1t-surface lg:w-80 2xl:w-96`}>
+      <div className={`${selected ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-r border-un1t-border bg-un1t-bg lg:w-[350px] 2xl:w-[390px]`}>
         <h2 className="sr-only">Inbox</h2>
         {/* Search — instant client filter over the loaded queue, plus a
             debounced server search (?q=, INBOX-SEARCH.1) so matches beyond
             each channel's latest-50 window surface too. */}
         <div className="flex items-center gap-1 px-4 pt-4">
-          <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg border border-un1t-border bg-un1t-bg px-3 text-un1t-subtle focus-within:border-un1t-accent md:min-h-[38px]">
+          <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg border border-un1t-border bg-un1t-surface px-3 text-un1t-subtle focus-within:border-un1t-accent md:min-h-[38px]">
             <Search size={16} className="flex-none" aria-hidden="true" />
             <input
               type="text"
@@ -359,12 +377,13 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
           <Button type="button" variant="ghost" size="icon" icon={RefreshCw} aria-label="Refresh" title="Refresh" onClick={reloadNow} className={ICON_BUTTON} />
         </div>
 
-        {/* Queue filters: the five queues in the shared rules' order (INBOXFOLLOW.1). */}
-        <div role="group" aria-label="Filter by queue" className="flex gap-2 overflow-x-auto px-4 pb-1 pt-3 [scrollbar-width:none] md:flex-wrap [&::-webkit-scrollbar]:hidden">
+        {/* The four tabs, in the shared rules' order. Only the two that ask
+            something of a person carry a count. */}
+        <div role="group" aria-label="Filter by queue" className="flex gap-1 px-3 pt-3">
           {QUEUES.map(({ key, label }) => (
-            <button key={key} type="button" aria-pressed={queueFilter === key} onClick={() => setQueueFilter(key)} className={pillClasses(queueFilter === key)}>
+            <button key={key} type="button" aria-pressed={queueFilter === key} onClick={() => setQueueFilter(key)} className={tabClasses(queueFilter === key)}>
               {label}
-              {key !== 'all' && counts[key] > 0 && <span className="tabular-nums">{` ${counts[key]}`}</span>}
+              {(key === 'needs_reply' || key === 'follow_up') && counts[key] > 0 && <span className="tabular-nums">{` ${counts[key]}`}</span>}
             </button>
           ))}
         </div>
@@ -374,7 +393,7 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
           className="border-b border-un1t-border px-4 pb-3 pt-2 [&>button]:px-3 [&>button]:text-sm max-md:[&>button]:min-h-[44px]"
         />
 
-        <div className="flex-1 overflow-y-auto px-2 py-2">
+        <div className="flex-1 overflow-y-auto">
           {loading && <Loading />}
 
           {!loading && merged.length === 0 && (loadFailed ? (
@@ -395,59 +414,16 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
             <EmptyState title={emptyTitle} description={emptyHint} />
           )}
 
-          {visible.map(conv => {
-            const isSelected = selected?.id === conv.id && selected?.ch === conv._ch
-            const hasStateLine = !!stateLineText({ conv, nowMs, cfg, zone: timezone })
-            const needsHelp = needsMiaHelp(conv, nowMs)
-            const canMarkHandled = needsReply(conv, nowMs, cfg, conv._ch) || needsHelp
-            const handledLabel = needsHelp ? 'Mark handled: hand back to Mia' : 'Mark handled: no reply needed'
-            return (
-              <div key={`${conv._ch}:${conv.id}`} className={`${rowClasses(isSelected)} mb-1`}>
-                <button
-                  type="button"
-                  aria-current={isSelected ? 'true' : undefined}
-                  onClick={() => { openThread({ ch: conv._ch, id: conv.id }); setCcTab('profile') }}
-                  className="block w-full rounded-xl px-3 py-2.5 text-left focus-visible:-outline-offset-2"
-                >
-                  <span className="flex items-center gap-2">
-                    <ChannelGlyph channel={channelOf(conv)} />
-                    <span className="min-w-0 flex-1 truncate font-semibold text-un1t-text">{rowName(conv)}</span>
-                    <span className="shrink-0 text-xs text-un1t-subtle">{formatTime(conv.last_message_at)}</span>
-                  </span>
-                  <span className="mt-1 flex items-center gap-2">
-                    <span className="flex min-w-0 flex-1">
-                      {/* WAMSGSEARCH.1 — a thread found by its message text shows the matching words. */}
-                      {searchActive && conv.search_snippet
-                        ? <span className="truncate text-sm text-un1t-subtle" data-search-snippet>{conv.search_snippet}</span>
-                        : (hasStateLine ? <StateLine conv={conv} nowMs={nowMs} cfg={cfg} zone={timezone} /> : <span className="truncate text-sm text-un1t-subtle">{conv.last_message_preview || 'No messages'}</span>)}
-                    </span>
-                    {conv.unread_count > 0 && <span className={UNREAD}>{conv.unread_count}<span className="sr-only"> unread</span></span>}
-                  </span>
-                  {/* INBOXFOLLOW.1 — how long, and how long the WhatsApp window has left. */}
-                  <span className={`mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden ${canMarkHandled ? 'min-h-[44px] pr-12 md:min-h-[28px] md:pr-10' : ''}`}>
-                    {needsHelp && <Tag tone="apricot">Needs human</Tag>}
-                    {conv.pending_approval && <Tag tone="plum">Approval</Tag>}
-                    <WaitChip conv={conv} nowMs={nowMs} cfg={cfg} />
-                    <WindowChip conv={conv} nowMs={nowMs} />
-                    {conv.resolved_at && <span className="inline-flex items-center gap-1 text-xs text-un1t-subtle"><CheckCircle2 size={14} aria-hidden="true" />Handled</span>}
-                    <OwnerTag row={conv} userId={userId} />
-                  </span>
-                </button>
-                {canMarkHandled && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    icon={Check}
-                    title={handledLabel}
-                    aria-label={`${handledLabel} (${rowName(conv)})`}
-                    onClick={() => quickResolve(conv)}
-                    className={`absolute bottom-1.5 right-1.5 ${ICON_BUTTON}`}
-                  />
-                )}
+          {current.map(row)}
+          {older.length > 0 && (
+            <>
+              <div className={`px-4 pb-3 pt-5 md:px-5 ${current.length ? 'border-t border-un1t-border' : ''}`}>
+                <h3 className="text-base font-semibold text-un1t-text">Older</h3>
+                <p className="mt-0.5 text-sm text-un1t-subtle">More than 24 hours since they wrote. WhatsApp only lets you send a template.</p>
               </div>
-            )
-          })}
+              {older.map(row)}
+            </>
+          )}
         </div>
       </div>
 
@@ -520,7 +496,7 @@ function InboxPanes({ locationId, timezone = null, userId, initialConversationId
               <EmptyState
                 title="No linked contact yet"
                 description={selected.ch === 'ig'
-                  ? 'Use "Link to a contact" at the top of the conversation.'
+                  ? 'Use "Link to a contact" in the conversation\'s More actions menu.'
                   : 'Use "Add to Contacts" in the conversation\'s More actions menu.'}
               />
             </div>

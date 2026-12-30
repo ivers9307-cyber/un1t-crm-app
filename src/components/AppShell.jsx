@@ -76,7 +76,13 @@ const PUBLIC_PATHS = ['/login', '/auth/callback', '/reset-password', '/welcome',
 // segment). The root layout is not re-rendered on a soft navigation, so the
 // header describes the visit's first page; the list is the same for every
 // path, so it still answers after a client hop.
-export default function AppShell({ user, children, isLinkedHost = false, isPublicPage = false, publicPageSlugs = [], look }) {
+// ONBOARD.5 — a new person's own setup is drawn without the staff menu, and while
+// `setupLocked` only these stay open: setup, their contract, their pay and
+// leave, and the policies. A guide, not a security boundary (see my-setup.js).
+const inSegment = (pathname, p) => pathname === p || pathname.startsWith(p + '/')
+const SETUP_KEEPS_OPEN = ['/setup', '/account', '/policies', '/schedule/time-off', '/schedule/invoices', '/schedule/expenses']
+
+export default function AppShell({ user, children, setupLocked = false, isLinkedHost = false, isPublicPage = false, publicPageSlugs = [], look }) {
   const pathname = usePathname()
   const router = useRouter()
   // '/' is the marketing site's front door: on un1tdublin.com the proxy
@@ -101,6 +107,9 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
     }
   }, [isPublic, user, pathname, router])
 
+  const toSetup = !!user && setupLocked && !isPublic && !SETUP_KEEPS_OPEN.some((p) => inSegment(pathname, p))
+  useEffect(() => { if (toSetup) router.replace('/setup') }, [toSetup, router])
+
   // Public pages: render bare, no sidebar/chrome.
   if (isPublic) {
     return <>{children}</>
@@ -108,9 +117,10 @@ export default function AppShell({ user, children, isLinkedHost = false, isPubli
 
   // Protected route without a user: render nothing while the redirect
   // above runs, rather than flashing the empty authenticated shell.
-  if (!user) {
+  if (!user || toSetup) {
     return null
   }
+  if (inSegment(pathname, '/setup')) return <>{children}</>
 
   return (
     <StaffShell user={user} isLinkedHost={isLinkedHost} pathname={pathname} look={look}>

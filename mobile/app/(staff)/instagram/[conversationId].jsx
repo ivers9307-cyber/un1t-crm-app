@@ -8,35 +8,38 @@
 //
 // Loading the thread resets unread_count server-side (the GET does it).
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { Fragment, useEffect, useState, useCallback, useRef } from 'react'
 import {
-  View, ScrollView, Pressable, ActivityIndicator,
+  View, ScrollView, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform,
 } from 'react-native'
-import { Text, TextInput } from '../../../components/ui/Text'
+import { Text } from '../../../components/ui/Text'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../../../lib/auth-context'
 import {
   getThread, sendText, resolveConversation, rateAgentMessage,
   setAgentActive, igDisplayName, snoozeConversation,
 } from '../../../lib/instagram-api'
 import { listConversationApprovals } from '../../../lib/inbox-approvals-api'
-import { needsReply, needsMiaHelp } from '../../../lib/inbox'
+import { needsMiaHelp } from '../../../lib/inbox'
 import { zoneOfLocationRow } from '../../../lib/studio-zone'
 import { mergeTimeline } from 'shared/approval-cards'
-import MessageBubble from '../../../components/MessageBubble'
+import { chatItems } from 'shared/inbox-row-text'
+import MessageBubble, { ChatDay } from '../../../components/MessageBubble'
+import ChatComposer from '../../../components/ChatComposer'
+import ChatMenu from '../../../components/ChatMenu'
+import { chatHeaderOptions } from '../../../components/ChatHeader'
 import ThreadApprovalCard from '../../../components/ThreadApprovalCard'
-import BackHeaderLeft from '../../../components/BackHeaderLeft'
 import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
-import Button from '../../../components/ui/Button'
 import { colors } from '../../../lib/colors'
+import { createNewestOnly, isNearEnd, keepSame } from 'shared/live-rows'
+import { useLiveRows } from '../../../lib/use-live-rows'
+import { useNow } from '../../../lib/use-now'
 
 export default function InstagramConversation() {
   const { conversationId } = useLocalSearchParams()
   const { activeLocation } = useAuth()
-  const insets = useSafeAreaInsets()
   const [conv, setConv] = useState(null)
   const [messages, setMessages] = useState([])
   const [approvals, setApprovals] = useState([])
@@ -45,36 +48,45 @@ export default function InstagramConversation() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [resolving, setResolving] = useState(false)
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const nowMs = useNow()
   const [togglingAgent, setTogglingAgent] = useState(false)
   const [feedback, setFeedback] = useState({})
   const scrollRef = useRef(null)
+  // A message that arrives while someone reads back up the chat must not pull
+  // them to the end; one they send does.
+  const atEnd = useRef(true)
+  const [startLoad] = useState(createNewestOnly)
+  const loadedOnce = useRef(false)
 
   const refresh = useCallback(async () => {
+    const isNewest = startLoad()
     const [res, approvalsRes] = await Promise.all([
       getThread(conversationId, activeLocation?.id),
       listConversationApprovals(conversationId),
     ])
+    if (!isNewest()) return
     if (!res.success) {
-      setError(res.error || 'Failed to load conversation')
+      // A chat already on show stays: the next check tries again.
+      if (!loadedOnce.current) setError(res.error || 'Failed to load conversation')
       return
     }
+    loadedOnce.current = true
     setError(null)
-    setConv(res.conversation)
-    setMessages(res.messages || [])
-    if (approvalsRes.success) setApprovals(approvalsRes.requests || [])
-  }, [conversationId, activeLocation])
+    setConv(prev => keepSame(prev, res.conversation))
+    setMessages(prev => keepSame(prev, res.messages || []))
+    if (approvalsRes.success) setApprovals(prev => keepSame(prev, approvalsRes.requests || []))
+  }, [conversationId, activeLocation, startLoad])
+
+  // LIVECHAT.1 — see the WhatsApp chat.
+  useLiveRows(refresh, { tables: ['instagram_messages'], filter: `conversation_id=eq.${conversationId}`, pollMs: 10_000 })
 
   useEffect(() => {
     setLoading(true)
     setApprovals([])
     refresh().finally(() => setLoading(false))
   }, [refresh])
-
-  useEffect(() => {
-    if (messages.length && scrollRef.current) {
-      setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 50)
-    }
-  }, [messages.length])
 
   async function send() {
     if (!text.trim() || sending) return
@@ -86,6 +98,7 @@ export default function InstagramConversation() {
       return
     }
     setText('')
+    atEnd.current = true
     refresh()
   }
 
@@ -103,15 +116,15 @@ export default function InstagramConversation() {
     refresh()
   }
 
-  // Mark handled — server-side this re-arms Mia on a handed-off thread
-  // (AGENT-REARM.1), same loop as WhatsApp.
-  async function resolve() {
+  // Done: server-side this also re-arms Mia on a handed-over chat
+  // (AGENT-REARM.1). `resolved` false opens a finished chat again.
+  async function setDone(resolved) {
     if (resolving) return
     setResolving(true)
-    const res = await resolveConversation(conversationId, true, activeLocation?.id)
+    const res = await resolveConversation(conversationId, resolved, activeLocation?.id)
     setResolving(false)
     if (!res.success) {
-      Alert.alert('Couldn’t resolve', res.error || 'Unknown error')
+      Alert.alert(resolved ? 'Couldn’t mark it done' : 'Couldn’t reopen it', res.error || 'Unknown error')
       return
     }
     refresh()
@@ -147,6 +160,15 @@ export default function InstagramConversation() {
 
   const name = igDisplayName(conv)
   const contactFirstName = conv?.contacts?.first_name || conv?.ig_username || null
+  const zone = zoneOfLocationRow(activeLocation)
+  const miaOn = conv?.agent_active !== false
+  const moreItems = [
+    ...(conv?.resolved_at ? [{ key: 'reopen', label: 'Open this chat again', icon: 'arrow-undo-outline', busy: resolving, onPress: () => setDone(false) }] : []),
+    // AGENT-TAKEOVER — a reply takes over by itself; this does it without one.
+    miaOn
+      ? { key: 'take', label: 'Take over from Mia', icon: 'person-outline', busy: togglingAgent, onPress: () => toggleAgent(false) }
+      : { key: 'back', label: 'Hand back to Mia', icon: 'sparkles-outline', busy: togglingAgent, onPress: () => toggleAgent(true) },
+  ]
 
   return (
     <KeyboardAvoidingView
@@ -154,26 +176,12 @@ export default function InstagramConversation() {
       className="flex-1 bg-un1t-bg"
     >
       <Stack.Screen
-        options={{
-          title: name,
-          headerLeft: () => <BackHeaderLeft label="Messages" fallbackHref="/(tabs)/whatsapp" />,
-          headerRight: conv && !conv.resolved_at && (needsReply(conv) || needsMiaHelp(conv))
-            ? () => (
-                <Pressable
-                  onPress={resolve}
-                  disabled={resolving}
-                  accessibilityRole="button"
-                  accessibilityLabel="Mark handled"
-                  accessibilityState={{ disabled: resolving, busy: resolving }}
-                  className="w-[44px] h-[44px] items-center justify-center"
-                >
-                  {resolving
-                    ? <ActivityIndicator size="small" color={colors.accent} />
-                    : <Ionicons name="checkmark-circle-outline" size={26} color={colors.accent} />}
-                </Pressable>
-              )
-            : undefined,
-        }}
+        options={chatHeaderOptions({
+          conv, name, resolving,
+          onSnooze: () => setSnoozeOpen(true),
+          onDone: () => setDone(true),
+          onMore: () => setMoreOpen(true),
+        })}
       />
 
       {loading ? (
@@ -187,52 +195,22 @@ export default function InstagramConversation() {
         </View>
       ) : (
         <>
-          {/* AGENT-TAKEOVER visibility — who's driving this thread.
-              Mirrors the web IG inbox: agent_active !== false means Mia
-              replies; staff can take over (or a manual send does it),
-              and hand back re-arms her. */}
-          {conv && (
-            <View className="min-h-[44px] bg-un1t-bg border-b border-un1t-border px-4 flex-row items-center">
-              {conv.agent_active !== false ? (
-                <>
-                  <Ionicons name="sparkles" size={16} color={colors.subtle} />
-                  <Text className="text-[13px] text-un1t-subtle flex-1 ml-1.5 mr-3">Agent active</Text>
-                  <Pressable onPress={() => toggleAgent(false)} disabled={togglingAgent} accessibilityRole="button" accessibilityLabel="Take over" className="min-h-[44px] justify-center">
-                    {togglingAgent
-                      ? <ActivityIndicator size="small" color={colors.accent} />
-                      : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Take over</Text>}
-                  </Pressable>
-                </>
-              ) : (
-                <>
-                  <Ionicons name="person-outline" size={16} color={colors.tone.apricot.ink} />
-                  <Text className="text-[13px] text-tone-apricot-ink flex-1 ml-1.5 mr-3">You’re handling this</Text>
-                  <Pressable onPress={() => toggleAgent(true)} disabled={togglingAgent} accessibilityRole="button" accessibilityLabel="Hand back to agent" className="min-h-[44px] justify-center">
-                    {togglingAgent
-                      ? <ActivityIndicator size="small" color={colors.accent} />
-                      : <Text className="text-[15px] text-un1t-accent-hover font-semibold">Hand back to agent</Text>}
-                  </Pressable>
-                </>
-              )}
-            </View>
-          )}
-
-          {/* INBOXFOLLOW.4 — who has the thread, and Snooze. */}
           <ThreadFollowupBar
             conv={conv}
-            channel="ig"
-            zone={zoneOfLocationRow(activeLocation)}
+            zone={zone}
             snooze={body => snoozeConversation(conversationId, body, activeLocation?.id)}
             onChanged={refresh}
+            open={snoozeOpen}
+            onClose={() => setSnoozeOpen(false)}
           />
+          <ChatMenu open={moreOpen} onClose={() => setMoreOpen(false)} title={name} items={moreItems} />
 
           {needsMiaHelp(conv) && (
-            <View className="bg-tone-apricot px-4 py-2 flex-row items-center">
-              <Ionicons name="hand-left-outline" size={18} color={colors.tone.apricot.ink} />
-              <Text className="text-[13px] text-tone-apricot-ink flex-1 mx-2">
-                Mia handed this to the team. Reply below, then mark it handled to put her back on duty.
+            <View className="bg-tone-rose px-4 py-2.5 flex-row items-center">
+              <Ionicons name="hand-left-outline" size={18} color={colors.tone.rose.ink} />
+              <Text className="flex-1 text-[14px] text-tone-rose-ink ml-2">
+                Mia asked for a person. Reply, then press Done to put her back on.
               </Text>
-              <Button size="sm" label="Mark handled" loading={resolving} onPress={resolve} />
             </View>
           )}
 
@@ -240,54 +218,43 @@ export default function InstagramConversation() {
             ref={scrollRef}
             className="flex-1"
             contentContainerClassName="p-4"
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd?.({ animated: false })}
+            onContentSizeChange={() => { if (atEnd.current) scrollRef.current?.scrollToEnd?.({ animated: false }) }}
+            onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
+            onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >
-            {mergeTimeline(messages, approvals).map(item => (
-              item.kind === 'approval' ? (
-                <ThreadApprovalCard
-                  key={item.key}
-                  request={item.request}
-                  contactFirstName={contactFirstName}
-                  onDecided={merged => { setApprovals(p => p.map(r => (r.id === merged.id ? merged : r))); refresh() }}
-                  onPrefillComposer={t => setText(t)}
-                />
-              ) : (
-                <MessageBubble key={item.key} msg={item.message} channel="instagram" myRating={feedback[item.message.id] || null} onRate={rate} />
-              )
+            {chatItems(mergeTimeline(messages, approvals), { nowMs, zone }).map(item => (
+              <Fragment key={item.key}>
+                {item.day ? <ChatDay>{item.day}</ChatDay> : null}
+                {item.kind === 'approval' ? (
+                  <ThreadApprovalCard
+                    request={item.request}
+                    contactFirstName={contactFirstName}
+                    onDecided={merged => { setApprovals(p => p.map(r => (r.id === merged.id ? merged : r))); refresh() }}
+                    onPrefillComposer={t => setText(t)}
+                  />
+                ) : (
+                  <MessageBubble
+                    msg={item.message}
+                    by={item.by}
+                    first={item.first}
+                    sender={item.sender}
+                    zone={zone}
+                    myRating={feedback[item.message.id] || null}
+                    onRate={rate}
+                    channel="instagram"
+                  />
+                )}
+              </Fragment>
             ))}
           </ScrollView>
 
-          <View
-            className="border-t border-un1t-border bg-un1t-bg px-3 pt-2 flex-row items-end"
-            style={{ paddingBottom: Math.max(insets.bottom, 8) }}
-          >
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              multiline
-              placeholder="Message…"
-              placeholderTextColor={colors.subtle}
-              accessibilityLabel="Message"
-              className="flex-1 min-h-[44px] bg-un1t-bg border border-un1t-border rounded-[22px] px-4 py-2.5 text-row text-un1t-text max-h-32"
-              textAlignVertical="top"
-            />
-            <Pressable
-              onPress={send}
-              disabled={!text.trim() || sending}
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-              accessibilityState={{ disabled: !text.trim() || sending, busy: sending }}
-              className={`w-[44px] h-[44px] rounded-full ml-2 items-center justify-center ${
-                text.trim() && !sending ? 'bg-un1t-accent' : 'bg-un1t-control'
-              }`}
-            >
-              {sending ? (
-                <ActivityIndicator color={colors.disabledText} />
-              ) : (
-                <Ionicons name="arrow-up" size={20} color={text.trim() ? colors.bg : colors.disabledText} />
-              )}
-            </Pressable>
-          </View>
+          <ChatComposer
+            text={text}
+            onChangeText={setText}
+            onSend={send}
+            sending={sending}
+            firstName={conv?.contacts?.first_name || null}
+          />
         </>
       )}
     </KeyboardAvoidingView>

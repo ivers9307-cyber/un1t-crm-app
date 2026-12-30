@@ -11,12 +11,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
+// The arm has its own tests; here only that it runs and stamps its own row.
+vi.mock('@/lib/staff-arrivals-purge', () => ({ purgeStaffArrivals: vi.fn(async () => ({ ok: false, outcome: {} })) }))
 vi.mock('@/lib/cron-heartbeat', () => ({ stampHeartbeat: vi.fn(async () => {}) }))
 
 import { GET, PURGE_PAGE_SIZE, retentionCutoff } from './route'
 import { IP_LOG_RETENTION_DAYS } from '@/lib/contact-ip-log'
 import { createServerClient } from '@/lib/supabase'
 import { stampHeartbeat } from '@/lib/cron-heartbeat'
+import { purgeStaffArrivals } from '@/lib/staff-arrivals-purge'
 
 const NOW = Date.parse('2027-12-20T05:05:00Z')
 const DAY = 24 * 60 * 60 * 1000
@@ -168,5 +171,20 @@ describe('does not stamp when a delete errors', () => {
     setupDb([row('old', 400)], { failScan: true })
     expect((await GET(req())).status).toBe(500)
     expect(stampHeartbeat).not.toHaveBeenCalled()
+  })
+})
+
+describe('the staff arrivals arm', () => {
+  it('stamps its own row when clean, even when the address purge failed, and a throw stamps nothing', async () => {
+    purgeStaffArrivals.mockResolvedValueOnce({ ok: true, outcome: { deleted: 2 } })
+    setupDb([row('old', 400)], { failScan: true })
+    expect((await GET(req())).status).toBe(500)
+    expect(stampHeartbeat.mock.calls).toEqual([['purge-staff-arrivals', { deleted: 2 }]])
+
+    stampHeartbeat.mockClear()
+    purgeStaffArrivals.mockRejectedValueOnce(new Error('boom'))
+    setupDb([])
+    expect((await GET(req())).status).toBe(200)
+    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['purge-contact-ip-log'])
   })
 })

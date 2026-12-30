@@ -29,6 +29,7 @@
 // persisting the issued row and for state-machine transitions.
 
 import { todayStrIn, zoneOfLocation, DEFAULT_TZ } from '@/lib/location-time'
+import { jobTitleOf } from '@/lib/job-positions'
 
 /**
  * Build the auto-fill variable map from a profile row.
@@ -52,6 +53,8 @@ export function profileVariables(profile, { zone = DEFAULT_TZ } = {}) {
   if (profile.full_name) v.full_name = String(profile.full_name)
   if (profile.email) v.email = String(profile.email)
   if (profile.role) v.role = String(profile.role)
+  // ONBOARD.2 — the job at the issuing studio (withJobTitle).
+  if (profile.job_title) v.job_title = String(profile.job_title)
   if (profile.employment_type) v.employment_type = String(profile.employment_type)
 
   // Compensation — formatted for display (currency / number).
@@ -425,6 +428,20 @@ export function linksInTemplateOrg(links, template, locationOrgs = null) {
 export function issuingLocationLink(recipient, template, locationOrgs = null) {
   const links = linksInTemplateOrg(recipient?.profile_locations, template, locationOrgs)
   return links.find((l) => l?.is_default) || links[0] || null
+}
+
+/**
+ * ONBOARD.2 — the recipient with `job_title`: their position at the studio the
+ * contract is issued at. No position there means no job_title, so the template
+ * asks for one as it did before. Pure.
+ */
+export function withJobTitle(recipient, template, { locationOrgs = null, locationId = null } = {}) {
+  if (!recipient) return recipient
+  const link = locationId
+    ? (recipient.profile_locations || []).find((l) => l?.location_id === locationId)
+    : issuingLocationLink(recipient, template, locationOrgs)
+  const title = jobTitleOf(link?.position)
+  return title ? { ...recipient, job_title: title } : recipient
 }
 
 /**

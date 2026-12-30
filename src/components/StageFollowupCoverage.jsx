@@ -46,7 +46,7 @@ export default function StageFollowupCoverage({ locationId, pipelineId, canEditS
         )
       })}
       {anyMissing && canEditSequences && (
-        <Link href="/automations" className={`${TEXT_LINK} inline-flex min-h-[44px] shrink-0 items-center text-sm md:min-h-0`}>Build one</Link>
+        <Link href="/sequences" className={`${TEXT_LINK} inline-flex min-h-[44px] shrink-0 items-center text-sm md:min-h-0`}>Build one</Link>
       )}
     </div>
   )

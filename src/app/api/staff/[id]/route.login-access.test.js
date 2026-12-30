@@ -26,7 +26,7 @@ vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.f
 
 const { createServerClient } = await import('@/lib/supabase')
 const { getCurrentUser } = await import('@/lib/auth')
-const { getUnifiConfig, revokeUnifiUserPolicies } = await import('@/lib/unifi-access')
+const { getUnifiConfig, revokeUnifiUserPolicies, syncUnifiUserPolicyForRole } = await import('@/lib/unifi-access')
 const { logAuditEvent } = await import('@/lib/audit')
 const { upsertCompensationForProfile } = await import('@/lib/profile-compensation')
 const { fakeDb, queriesOf } = await import('@/lib/time-off.test-helpers')
@@ -43,7 +43,7 @@ const PROFILE = {
 
 // `events` records profiles writes and auth-admin calls in ONE list, so a test
 // can assert the ORDER: the ban must come after the deactivation has landed.
-function makeDb({ profile = PROFILE, writeError = null, contact = null, hostUser = null, banError = null, authUser = null } = {}) {
+function makeDb({ profile = PROFILE, writeError = null, contact = null, hostUser = null, banError = null, authUser = null, registryError = null } = {}) {
   const events = []
   let current = profile
   const db = fakeDb((q) => {
@@ -70,8 +70,11 @@ function makeDb({ profile = PROFILE, writeError = null, contact = null, hostUser
     }
     if (q.table === 'profile_locations') return { data: null, error: null }
     if (q.table === 'location_role_permissions') return { data: [], error: null }
+    // Read, and holding no door system: nothing to turn off.
+    if (q.table === 'channel_connections') return { data: registryError ? null : [], error: registryError }
     if (q.table === 'contacts') return { data: contact, error: null }
     if (q.table === 'host_users') return { data: hostUser, error: null }
+    if (q.table === 'staff_setups') return { data: null, error: null } // here before setup existed
     throw new Error(`unexpected ${q.action} on ${q.table}`)
   })
   db.auth = {
@@ -105,10 +108,9 @@ describe('DELETE /api/staff/[id] — deactivate ends the sessions', () => {
     const db = use(makeDb())
     const res = await DELETE(del(), props)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ success: true, data: { login: 'banned' } })
+    expect(await res.json()).toEqual({ success: true, data: { login: 'banned', doors_open: false } })
     expect(db.events).toEqual([
       ['profiles.update', { active: false, unifi_door_access: false }],
-      ['profile_locations.update', { unifi_door_access: false }],
       ['auth.update', { ban_duration: AUTH_BAN_DURATION }],
     ])
     expect(db.auth.admin.deleteUser).not.toHaveBeenCalled()
@@ -128,13 +130,13 @@ describe('DELETE /api/staff/[id] — deactivate ends the sessions', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.success).toBe(true)
-    expect(body.data).toEqual({ login: 'ban_failed' })
+    expect(body.data).toEqual({ login: 'ban_failed', doors_open: false })
     expect(body.warning).toMatch(/disabling their login failed/)
     // Nothing flips `active` back.
     expect(queriesOf(db, 'profiles', 'update').map((q) => q.payload)).toEqual([{ active: false, unifi_door_access: false }])
     // The audit row records what really happened to the login.
     expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({
-      action: 'profile.deactivated', details: { via: 'staff_delete', login: 'ban_failed' },
+      action: 'profile.deactivated', details: { via: 'staff_delete', login: 'ban_failed', doors_open_at: [] },
     }))
   })
 
@@ -142,7 +144,7 @@ describe('DELETE /api/staff/[id] — deactivate ends the sessions', () => {
     const db = use(makeDb({ contact: { id: 'c1' } }))
     const body = await (await DELETE(del(), props)).json()
     expect(body.success).toBe(true)
-    expect(body.data).toEqual({ login: 'kept_member_login' })
+    expect(body.data).toEqual({ login: 'kept_member_login', doors_open: false })
     expect(body.warning).toMatch(/also a gym member login/)
     expect(db.auth.admin.updateUserById).not.toHaveBeenCalled()
   })
@@ -171,14 +173,33 @@ describe('DELETE /api/staff/[id] — deactivate ends the sessions', () => {
     expect(db.events).toEqual([])
   })
 
-  it('a UniFi revoke failure still aborts BEFORE anything is written or banned', async () => {
-    getUnifiConfig.mockResolvedValueOnce({ configured: true })
+  // ONBOARD.2 — it used to abort with a 502 here, leaving their access AND doors.
+  const withDoor = { ...PROFILE, profile_locations: [{ ...PROFILE.profile_locations[0], unifi_door_access: true, unifi_user_id: 'u-1' }] }
+  it('closes the account and the login even when the door system is down, and says which doors may still be on', async () => {
+    getUnifiConfig.mockResolvedValue({ configured: true })
     revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('controller offline'))
-    const db = use(makeDb({
-      profile: { ...PROFILE, profile_locations: [{ ...PROFILE.profile_locations[0], unifi_door_access: true, unifi_user_id: 'u-1' }] },
-    }))
-    expect((await DELETE(del(), props)).status).toBe(502)
-    expect(db.events).toEqual([])
+    const db = use(makeDb({ profile: withDoor }))
+    const res = await DELETE(del(), props)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.data).toEqual({ login: 'banned', doors_open: true })
+    expect(body.warning).toMatch(/Studio One.*doors may still be on/)
+    // The door flag is left on: it is the record the Archived tab retries from.
+    expect(db.events).toEqual([
+      ['profiles.update', { active: false, unifi_door_access: false }],
+      ['auth.update', { ban_duration: AUTH_BAN_DURATION }],
+    ])
+    expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ doors_open_at: ['loc-1'] }) }))
+
+    // Pressing again is the retry.
+    expect((await (await DELETE(del(), props)).json()).data.doors_open).toBe(false)
+    expect(db.events.at(-1)).toEqual(['profile_locations.update', { unifi_door_access: false }])
+  })
+
+  it('door settings that could not be read are not taken as doors off', async () => {
+    const db = use(makeDb({ profile: withDoor, registryError: { message: 'down' } }))
+    expect((await (await DELETE(del(), props)).json()).data).toEqual({ login: 'banned', doors_open: true })
+    expect(db.events.some(([t]) => t === 'profile_locations.update')).toBe(false)
   })
 
   it('guards are unchanged: 401, 403 for a non-owner, 400 for yourself', async () => {
@@ -238,7 +259,6 @@ describe('PUT /api/staff/[id] — the Active toggle and the Reactivate button', 
     // (review S4) the transition also clears the door flags, as DELETE does.
     expect(db.events).toEqual([
       ['profiles.update', { active: false, unifi_door_access: false }],
-      ['profile_locations.update', { unifi_door_access: false }],
       ['auth.update', { ban_duration: AUTH_BAN_DURATION }],
     ])
     const body = await res.json()
@@ -344,7 +364,7 @@ describe('PUT — S3: nobody deactivates THEMSELVES (it would now ban them)', ()
 })
 
 describe('PUT — S4: "deactivate" means ONE thing (doors too), on the true→false transition only', () => {
-  it('revokes UniFi policies FIRST, then writes active=false with the door flags cleared, then bans', async () => {
+  it('closes the account, bans the login, then turns the doors off and records it', async () => {
     getUnifiConfig.mockResolvedValue({ configured: true })
     const db = use(makeDb({ profile: DOOR_PROFILE }))
     const res = await PUT(put({ active: false }), props)
@@ -352,21 +372,27 @@ describe('PUT — S4: "deactivate" means ONE thing (doors too), on the true→fa
     expect(revokeUnifiUserPolicies).toHaveBeenCalledWith({ configured: true }, 'unifi-u1')
     expect(db.events).toEqual([
       ['profiles.update', { active: false, unifi_door_access: false }],
-      ['profile_locations.update', { unifi_door_access: false }],
       ['auth.update', { ban_duration: AUTH_BAN_DURATION }],
+      ['profile_locations.update', { unifi_door_access: false }],
     ])
     getUnifiConfig.mockResolvedValue({ configured: false })
   })
 
-  it('a UniFi failure is DELETE\'s 502: NOTHING is written and nobody is banned', async () => {
+  it('a UniFi failure never keeps them in: the account is closed and the doors are reported, whatever else the save did', async () => {
     getUnifiConfig.mockResolvedValue({ configured: true })
-    revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('controller offline'))
+    revokeUnifiUserPolicies.mockRejectedValue(new Error('controller offline'))
     const db = use(makeDb({ profile: DOOR_PROFILE }))
-    const res = await PUT(put({ active: false, full_name: 'Renamed' }), props)
-    expect(res.status).toBe(502)
-    expect((await res.json()).error).toMatch(/Could not revoke UniFi door access at Studio One .* Profile not deactivated\./)
-    expect(db.events).toEqual([])
-    getUnifiConfig.mockResolvedValue({ configured: false })
+    const res = await PUT(put({
+      active: false, full_name: 'Renamed',
+      assignments: [{ location_id: LOC, role: 'staff', is_default: true, unifi_door_access: true, permissions: {} }],
+    }), props)
+    expect(res.status).toBe(200)
+    expect((await res.json()).warning).toMatch(/Studio One.*doors may still be on/)
+    expect(db.auth.admin.updateUserById).toHaveBeenCalledWith(ID, { ban_duration: AUTH_BAN_DURATION })
+    // The assignment write keeps the flag and the UniFi user: that is the record.
+    const [row] = db.events.filter(([t]) => t === 'profile_locations.update').map(([, p]) => p)
+    expect(row).toMatchObject({ unifi_door_access: true, unifi_user_id: 'unifi-u1' })
+    revokeUnifiUserPolicies.mockReset()
   })
 
   it('the form\'s own assignments cannot re-grant the door in the same save', async () => {
@@ -384,16 +410,54 @@ describe('PUT — S4: "deactivate" means ONE thing (doors too), on the true→fa
     getUnifiConfig.mockResolvedValue({ configured: false })
   })
 
-  it('inactive → inactive does NOT re-run the revoke (but still retries the ban)', async () => {
+  it('saving a closed account again retries only what is still owed', async () => {
     getUnifiConfig.mockResolvedValue({ configured: true })
-    const db = use(makeDb({ profile: { ...DOOR_PROFILE, active: false } }))
+    const off = { ...DOOR_PROFILE, active: false, unifi_door_access: false, profile_locations: [{ ...DOOR_PROFILE.profile_locations[0], unifi_door_access: false }] }
+    let db = use(makeDb({ profile: off }))
     expect((await PUT(put({ active: false }), props)).status).toBe(200)
     expect(revokeUnifiUserPolicies).not.toHaveBeenCalled()
     expect(db.events).toEqual([
       ['profiles.update', { active: false }],
       ['auth.update', { ban_duration: AUTH_BAN_DURATION }],
     ])
-    getUnifiConfig.mockResolvedValue({ configured: false })
+    db = use(makeDb({ profile: { ...DOOR_PROFILE, active: false } }))
+    await PUT(put({ active: false }), props)
+    expect(revokeUnifiUserPolicies).toHaveBeenCalledTimes(1)
+    expect(db.events).toContainEqual(['profile_locations.update', { unifi_door_access: false }])
+  })
+
+  it('reactivating turns off doors that never went off, and says so when they still will not', async () => {
+    getUnifiConfig.mockResolvedValue({ configured: true })
+    use(makeDb({ profile: { ...DOOR_PROFILE, active: false } }))
+    expect((await (await PUT(put({ active: true }), props)).json()).notice).toMatch(/stays off until/)
+    revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('controller offline'))
+    use(makeDb({ profile: { ...DOOR_PROFILE, active: false } }))
+    expect((await (await PUT(put({ active: true }), props)).json()).notice).toMatch(/Studio One were never turned off/)
+  })
+
+  it('an owner reactivating never gives doors back at a studio they do not own', async () => {
+    getUnifiConfig.mockResolvedValue({ configured: true })
+    const OTHER = '20000000-0000-0000-0000-000000000009'
+    const link = DOOR_PROFILE.profile_locations[0]
+    const profile = { ...DOOR_PROFILE, active: false, profile_locations: [
+      { ...link, unifi_door_access: false },
+      { ...link, location_id: OTHER, is_default: false, unifi_user_id: 'unifi-u2', locations: { id: OTHER, name: 'Studio Two' } },
+    ] }
+    getCurrentUser.mockResolvedValue({ id: 'owner-1', isMaster: false, role: 'owner', email: 'owner@example.test', rolesByLocation: { [LOC]: 'owner' } })
+    const save = async () => (await PUT(put({ active: true, assignments: [{ location_id: LOC, role: 'staff', is_default: true, unifi_door_access: true, unifi_user_id: 'unifi-u1', permissions: {} }] }), props)).json()
+    // The door system will not turn the old door off: it is kept as it is and said, never given again.
+    revokeUnifiUserPolicies.mockRejectedValueOnce(new Error('controller offline'))
+    const db = use(makeDb({ profile }))
+    expect((await save()).notice).toMatch(/Studio Two were never turned off/)
+    expect(syncUnifiUserPolicyForRole.mock.calls.map((c) => c[1])).toEqual(['unifi-u1'])
+    expect(db.events.filter(([e, p]) => e === 'profile_locations.update' && p.location_id === OTHER)[0][1].unifi_door_access).toBe(true)
+    // It answers: the door goes off, and stays off.
+    syncUnifiUserPolicyForRole.mockClear()
+    revokeUnifiUserPolicies.mockClear()
+    use(makeDb({ profile }))
+    expect((await save()).success).toBe(true)
+    expect(revokeUnifiUserPolicies.mock.calls.map((c) => c[1])).toContain('unifi-u2')
+    expect(syncUnifiUserPolicyForRole.mock.calls.map((c) => c[1])).toEqual(['unifi-u1'])
   })
 })
 
@@ -593,7 +657,7 @@ describe('nits round 3', () => {
     use(makeDb())
     expect((await PUT(put({ active: false, hourly_rate: 20 }), props)).status).toBe(400)
     expect(logAuditEvent.mock.calls.map(([e]) => e.action)).toEqual(['profile.deactivated'])
-    expect(logAuditEvent.mock.calls[0][0].details).toEqual({ before: true, after: false, login: 'banned' })
+    expect(logAuditEvent.mock.calls[0][0].details).toEqual({ before: true, after: false, login: 'banned', doors_open_at: [] })
   })
   it('…and on the UniFi 502 path (reactivated, door sync failed)', async () => {
     use(makeDb({ profile: { ...DOOR_PROFILE, active: false, unifi_door_access: false, profile_locations: [{ ...DOOR_PROFILE.profile_locations[0], unifi_door_access: false }] } }))

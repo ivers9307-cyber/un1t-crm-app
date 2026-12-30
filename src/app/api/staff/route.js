@@ -4,7 +4,8 @@ import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser, assertLocationAccess, hasRoleAtLocation, hasRoleAtAnyLocation } from '@/lib/auth'
 import { listStaffForUser } from '@/lib/staff'
 import { validateBody } from '@/lib/validate'
-import { getAppUrl } from '@/lib/app-url'
+import { sendStaffWelcome } from '@/lib/staff-welcome'
+import { tellAdminsContractReady } from '@/lib/contract-queue'
 import {
   employmentTypeSchema, money, hours, days, realIsoDate, permissionsSchema,
   assignmentSchema, uuidLike,
@@ -23,10 +24,8 @@ export const runtime = 'nodejs'
 // set ONLY by other masters. `assignments[].role` cannot be 'master'
 // (CHECK constraint blocks it on the DB side; locationRoleSchema
 // blocks it here).
-// Password is no longer accepted on staff create — new users receive
-// an invitation email and set their own password via /reset-password.
-// Reduces blast radius of admin compromise (no admin ever sees a user's
-// password) and matches the standard SaaS onboarding pattern.
+// No password is accepted: new staff get a welcome email and sign in with an
+// emailed code, so no admin ever sees a password.
 const CreateStaffSchema = z.object({
   email: z.string().email(),
   full_name: z.string().min(1).max(200),
@@ -156,44 +155,21 @@ export async function POST(request) {
 
   const db = createServerClient()
 
-  // Invite the user via Supabase Auth — sends an invitation email with a
-  // magic link that takes the user to /reset-password to set their initial
-  // password. The DB trigger auto-creates the profile row from the new auth
-  // user. The admin never sees a password and the user owns their credential
-  // from the moment it's set.
-  //
-  // The Supabase invite email template is configured in the Supabase
-  // dashboard (Auth → Email Templates → Invite User). To customise the
-  // copy / branding, edit it there. Future enhancement: swap to a Postmark-
-  // sent invite email via `auth.admin.generateLink({ type: 'invite' })` for
-  // full template control — not needed for v1.
-  let appUrl
-  try {
-    appUrl = getAppUrl()
-  } catch {
-    // getAppUrl throws if NEXT_PUBLIC_APP_URL is unset. The redirect is
-    // optional here — Supabase will use its dashboard-configured default
-    // Site URL — so swallow rather than fail the create.
-    appUrl = null
-  }
-  const { data: authData, error: authError } = await db.auth.admin.inviteUserByEmail(
-    body.email,
-    {
-      // Phase 0a (Repset merge): positive marker consumed by the DB
-      // trigger handle_new_user(). Today the trigger mints a staff
-      // profile for any signup without a customer/host marker, so this
-      // is a no-op; a follow-up migration inverts that to REQUIRE
-      // invited_for='staff'. Route ships first — migration-first would
-      // silently break staff invites.
-      data: { full_name: body.full_name, invited_for: 'staff' },
-      ...(appUrl ? { redirectTo: `${appUrl}/reset-password` } : {}),
-    }
-  )
+  // ONBOARD.3 — make the login ourselves and send our own welcome email
+  // (staff-welcome.js), once everything below is saved. The address is taken as
+  // given and there is no password: they sign in with an emailed code, which
+  // only the owner of that inbox can read. The marker is what makes the DB
+  // trigger handle_new_user() mint a staff profile.
+  const { data: authData, error: authError } = await db.auth.admin.createUser({
+    email: body.email,
+    email_confirm: true,
+    user_metadata: { full_name: body.full_name, invited_for: 'staff' },
+  })
   if (authError) {
     // Most common case: a user with this email already exists in auth.
     // Surface a clean message that suggests the reset-password flow
     // instead of leaking the raw Supabase error.
-    if (/already (registered|exists|been registered)/i.test(authError.message || '')) {
+    if (authError.code === 'email_exists' || /already (registered|exists|been registered)/i.test(authError.message || '')) {
       return NextResponse.json({
         success: false,
         error: 'A user with this email already exists. Use "Send password reset" on their profile to give them a fresh login link.',
@@ -308,12 +284,12 @@ export async function POST(request) {
       profile_id: newUserId,
       location_id: a.location_id,
       role: a.role,
+      position: a.position || null,
       is_default: hasExplicitDefault ? !!a.is_default : i === 0,
-      // unifi_door_access is the toggle stamp; the actual UniFi sync
-      // happens on edit (PUT) so we have a saved profile to work with.
-      // On create we just persist the requested state and let the next
-      // PUT do the door provisioning.
-      unifi_door_access: !!a.unifi_door_access,
+      // ONBOARD.1 — always off. Nothing here talks to UniFi, so "on" would
+      // record a door that was never given. Doors are turned on by editing
+      // the person, where the sync runs.
+      unifi_door_access: false,
       // Per-location user overrides (mig 058). SPARSE — only keys
       // changed away from the role base; empty {} → pure inheritance.
       permissions: a.permissions || {},
@@ -324,6 +300,23 @@ export async function POST(request) {
     }
   }
 
+  const home = assignments.find((a) => a.is_default) || assignments[0] || null
+  const { sent } = await sendStaffWelcome({
+    db,
+    person: { id: newUserId, full_name: body.full_name, email: body.email, role: profileRole, employment_type: body.employment_type },
+    link: home,
+    start: body.employment_start_date || null,
+    replyTo: user.email,
+  })
+
+  // ONBOARD.4 — never throws, and never holds up adding them.
+  if (home) {
+    await tellAdminsContractReady({
+      db, user, link: home, pay: body,
+      person: { id: newUserId, full_name: body.full_name, role: profileRole, employment_type: body.employment_type },
+    })
+  }
+
   // Fetch the complete profile. STAFFPROFILEPICK.1 — the named managed shape
   // (staff-fields.js): the caller is owner/master at the new person's studio.
   const { data: profile } = await db
@@ -332,5 +325,10 @@ export async function POST(request) {
     .eq('id', newUserId)
     .single()
 
-  return NextResponse.json({ success: true, data: pickManagedStaffRow(profile) }, { status: 201 })
+  return NextResponse.json({
+    success: true,
+    data: pickManagedStaffRow(profile),
+    // With a studio they are on the Setup list, which says so and sends again.
+    ...(!sent && !home ? { warning: 'They were added, but the welcome email could not be sent. Tell them to sign in with their email address.' } : {}),
+  }, { status: 201 })
 }

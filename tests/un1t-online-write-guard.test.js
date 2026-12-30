@@ -3,7 +3,7 @@
 //   1. the SYNC cannot write: no sync-side module reaches the write transport,
 //      its ops, its ledger or its mirror, however many imports deep;
 //   2. the WRITE side cannot misbehave: every call to the writer's send( names
-//      a policy and one of the ten allowed endpoints, the endpoints and body
+//      a policy and one of the twelve allowed endpoints, the endpoints and body
 //      keys the CRM never sends appear nowhere in src/, POST /credits/grant
 //      only inside regrantTrialCredits, called only from grantTrial
 //      (TRIALREGRANT.1, Richard's decision 20 Oct 2026), inside
@@ -261,7 +261,7 @@ export function fenceBreaches(entries, io) {
 // ── 2. Calls to the writer's send( ─────────────────────────────────────────
 const HTTP_VERB = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/i
 const POLICIES = ['verify', 'never', 'idempotent']
-// The ten writes the CRM may make, with `${…}` in a path read as :id.
+// The twelve writes the CRM may make, with `${…}` in a path read as :id.
 export const ALLOWED_WRITES = Object.freeze([
   'POST /bookings',
   'PATCH /bookings/:id/cancel',
@@ -279,6 +279,8 @@ export const ALLOWED_WRITES = Object.freeze([
   'POST /purchases/charge-custom',
   // CLASSCOACH.2: setClassCoaches, the coach slot of one class only.
   'PATCH /events/:id',
+  // RENEWPRICE.1: setRenewalPrice, what one membership pays from its next renewal.
+  'POST /subscriptions/:id/price',
 ])
 
 // A path argument as a template: a literal as is, `${…}` as :id, null for
@@ -905,10 +907,10 @@ describe('UN1TWRITE.7 — the write side cannot misbehave', { timeout: WHOLE_REP
   const sendFiles = () => filesMentioning(/\bsend\b/)
   const policyTable = () => frozenTable(parsedFile(allSources().find((e) => e.key === TRANSPORT)), 'UN1T_OP_POLICY')
 
-  it('the policy table is the one the spec fixes: book, cancel, move, create_client, set_coaches verify; forgot_password, trial, trial_regrant, promo_grant, comp_credits never; checkout, fee_charge idempotent', () => {
+  it('the policy table is the one the spec fixes: book, cancel, move, create_client, set_coaches, renewal_price verify; forgot_password, trial, trial_regrant, promo_grant, comp_credits never; checkout, fee_charge idempotent', () => {
     expect(policyTable()).toEqual({
       book: 'verify', cancel: 'verify', create_client: 'verify', forgot_password: 'never', trial: 'never', checkout: 'idempotent', trial_regrant: 'never',
-      fee_charge: 'idempotent', move: 'verify', promo_grant: 'never', comp_credits: 'never', set_coaches: 'verify',
+      fee_charge: 'idempotent', move: 'verify', promo_grant: 'never', comp_credits: 'never', set_coaches: 'verify', renewal_price: 'verify',
     })
   })
 
@@ -918,7 +920,7 @@ describe('UN1TWRITE.7 — the write side cannot misbehave', { timeout: WHOLE_REP
     expect(bad).toEqual([])
   })
 
-  it("every send( call's method and path template is one of the ten allowed writes", () => {
+  it("every send( call's method and path template is one of the twelve allowed writes", () => {
     const bad = sendFiles().flatMap((e) => sendsOffAllowlist(e.key, e.sf, { writeSide: writeSideFile(e) }))
     expect(bad).toEqual([])
   })
@@ -929,12 +931,15 @@ describe('UN1TWRITE.7 — the write side cannot misbehave', { timeout: WHOLE_REP
     const calls = writerSendCalls(ops.sf, { writeSide: true })
     expect(calls.map((c) => `${c.verb} ${c.path}`).sort()).toEqual([
       'PATCH /bookings/:id/cancel', 'PATCH /events/:id', 'POST /auth/forgot-password', 'POST /bookings', 'POST /bookings/:id/move', 'POST /credits/grant', 'POST /credits/grant', 'POST /credits/grant', 'POST /purchases/charge',
-      'POST /purchases/charge-custom', 'POST /purchases/checkout', 'POST /purchases/checkout', 'POST /users/clients',
+      'POST /purchases/charge-custom', 'POST /purchases/checkout', 'POST /purchases/checkout', 'POST /subscriptions/:id/price', 'POST /users/clients',
     ])
     // CLASSCOACH.2: the only class write is the coach slot, and only setClassCoaches sends it.
     const coaches = calls.filter((c) => c.path === '/events/:id')
     expect(coaches.map((c) => `${c.verb} ${c.op} ${c.policy}`)).toEqual(['PATCH set_coaches verify'])
     expect(literalHits(ops.sf, /^\/events\/\$\{\}$/).every((h) => h.chain.some((n) => ['setClassCoaches', 'readClassCoaches'].includes(n)))).toBe(true)
+    // RENEWPRICE.1: a renewal price is op renewal_price, re-sent only when its check read says absent.
+    const renewal = calls.filter((c) => c.op === 'renewal_price')
+    expect(renewal.map((c) => `${c.verb} ${c.path} ${c.policy}`)).toEqual(['POST /subscriptions/:id/price verify'])
     // UN1TMOVE.1: the move is op move, re-sent only when its check read says absent.
     const move = calls.filter((c) => c.op === 'move')
     expect(move.map((c) => `${c.verb} ${c.path} ${c.policy}`)).toEqual(['POST /bookings/:id/move verify'])

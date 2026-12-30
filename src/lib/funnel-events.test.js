@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseFunnelEvent, VALID_STEPS } from './funnel-events.js'
+import { parseFunnelEvent, VALID_STEPS, funnelDevice } from './funnel-events.js'
 
 describe('parseFunnelEvent', () => {
   it('accepts a valid event and normalizes fields', () => {
@@ -88,5 +88,20 @@ describe('parseFunnelEvent', () => {
       first_name: 'Sam', email: 'sam@example.test', phone: '0871234567', ip: '203.0.113.9', purchase_id: 'p-1',
     })
     expect(Object.keys(out).sort()).toEqual(['ad_external_id', 'ad_provider', 'funnel', 'meta', 'session_id', 'step', 'utm_campaign', 'utm_content', 'utm_term'])
+  })
+})
+
+describe('TRIALPHONE.1 — form_start and the device', () => {
+  it('accepts form_start', () => {
+    expect(parseFunnelEvent({ funnel: 'trial', step: 'form_start', session_id: 's' })?.step).toBe('form_start')
+  })
+  it('keeps a known device and drops anything else', () => {
+    const meta = (device) => parseFunnelEvent({ step: 'view', session_id: 's', meta: { studio: 'hatch', device } }).meta
+    expect(meta('phone')).toEqual({ studio: 'hatch', device: 'phone' })
+    expect(meta('iPhone 17 Pro')).toEqual({ studio: 'hatch' })
+  })
+  it('reads the device off the width the page changes shape at', () => {
+    expect([390, 639, 640, 1023, 1024].map((innerWidth) => funnelDevice({ innerWidth }))).toEqual(['phone', 'phone', 'tablet', 'tablet', 'computer'])
+    expect(funnelDevice(undefined)).toBeUndefined()
   })
 })

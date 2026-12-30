@@ -2,12 +2,14 @@
 //
 // Mirrors the staff route (src/app/api/events/[id]/hero/route.js) exactly on
 // multipart parsing, validation, storage path, and response shape — ONLY the
-// gate is swapped: getCurrentHost() (401) + host_id ownership (404, never 403,
+// gate is swapped: getHostSession() (401) + host_id ownership (404, never 403,
 // so event ids can't be enumerated — same loadOwn pattern as
 // /api/host/events/[id]).
 //
 // POST a multipart/form-data body with:
 //   file:  the image (PNG/JPEG/WebP, ≤5MB)
+// or, from the staff app (HOSTAPP.1), JSON { path }: a photo it uploaded to the
+// private bucket through hero/upload-sign (src/lib/event-hero-upload.js).
 //
 // Stores the file in the existing 'branding' Supabase Storage bucket at
 // race-hero/<race_id>/hero.<ext> (upserted so re-uploads overwrite) — the
@@ -21,7 +23,8 @@
 
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase'
-import { getCurrentHost } from '@/lib/host-auth'
+import { getHostSession } from '@/lib/app-host-auth'
+import { clearUploadedHeroes, readUploadedHero } from '@/lib/event-hero-upload'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -50,15 +53,24 @@ async function loadOwn(db, session, id) {
 
 export async function POST(request, props) {
   const params = await props.params
-  const session = await getCurrentHost()
+  const session = await getHostSession()
   if (!session) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
 
   const db = createServerClient()
   const race = await loadOwn(db, session, params.id)
   if (!race) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 })
 
-  const form = await request.formData()
-  const file = form.get('file')
+  // The app's upload is read back and checked before anything here is public.
+  let file
+  const fromApp = /json/i.test(request.headers.get('content-type') || '')
+  if (fromApp) {
+    const body = await request.json().catch(() => null)
+    const read = await readUploadedHero(db, race.id, body?.path)
+    if (!read.ok) return NextResponse.json({ success: false, error: read.error }, { status: 400 })
+    file = new Blob([read.bytes], { type: read.type })
+  } else {
+    file = (await request.formData()).get('file')
+  }
   if (!file || typeof file === 'string') {
     return NextResponse.json({ success: false, error: 'file is required' }, { status: 400 })
   }
@@ -68,7 +80,7 @@ export async function POST(request, props) {
       error: 'Unsupported file type. Use PNG, JPEG, or WebP.',
     }, { status: 400 })
   }
-  if (file.size > MAX_BYTES) {
+  if (!fromApp && file.size > MAX_BYTES) {
     return NextResponse.json({
       success: false,
       error: `File is too large (${Math.round(file.size / 1024)}KB). Max is 5MB.`,
@@ -105,6 +117,8 @@ export async function POST(request, props) {
     return NextResponse.json({ success: false, error: uploadErr.message }, { status: 400 })
   }
 
+  if (fromApp) await clearUploadedHeroes(db, race.id)
+
   const { data: urlData } = db.storage.from('branding').getPublicUrl(path)
   // Cache-bust so a re-upload surfaces immediately rather than hitting
   // a stale CDN cache on the same public URL.
@@ -116,7 +130,7 @@ export async function POST(request, props) {
 // still expected to PUT the event with hero_image_url = null.
 export async function DELETE(_request, props) {
   const params = await props.params
-  const session = await getCurrentHost()
+  const session = await getHostSession()
   if (!session) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
 
   const db = createServerClient()

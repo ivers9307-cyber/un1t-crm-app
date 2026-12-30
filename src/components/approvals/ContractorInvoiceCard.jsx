@@ -40,6 +40,7 @@ export default function ContractorInvoiceCard({ item, ...rest }) {
           Roster check: {rosterComparisonSummary(comparison)}
         </div>
       )}
+      {check.state === 'ready' && check.data.rate_note && <div className={CARD_NOTE.warn}>{check.data.rate_note}</div>}
       {check.state === 'ready' && <RosterCheckNotes data={check.data} />}
       {check.state === 'failed' && (
         <div role="alert" className={`${CARD_NOTE.bad} flex flex-wrap items-center gap-3`}>

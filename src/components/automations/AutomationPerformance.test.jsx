@@ -235,7 +235,7 @@ describe('AutomationPerformance — enrolment counts unavailable (SEQCOUNTERS.1)
   it('a first /stats answer that fails is a notice, not silently missing sections', async () => {
     statsResponses = [[{ success: false, error: 'boom' }, 500]]
     await renderWithSteps()
-    expect(screen.getByRole('alert').textContent).toMatch(/Couldn.t load this automation.s results\. Reload to try again\./)
+    expect(screen.getByRole('alert').textContent).toMatch(/Couldn.t load this sequence.s results\. Reload to try again\./)
     expect(screen.queryByText('Enrolled (all time)')).toBeNull()
   })
 
@@ -256,7 +256,7 @@ describe('AutomationPerformance: the list of people could not be read', () => {
       ? jsonRes({ success: false, error: 'nope' }, 500)
       : jsonRes(STATS))))
     render(<AutomationPerformance sequenceId="seq-1" steps={[]} />)
-    expect(await screen.findByText(/people in this automation could not be loaded/i)).toBeTruthy()
+    expect(await screen.findByText(/people in this sequence could not be loaded/i)).toBeTruthy()
     expect(screen.queryByText(/No one has enrolled yet/i)).toBeNull()
   })
 })

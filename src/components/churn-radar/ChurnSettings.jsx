@@ -91,8 +91,8 @@ export function DigestSettings() {
   )
 }
 
-// RADAR-PAY.1 / DUNNING.5 — the payment-reminders automation: which
-// sequence the one-click "Send payment reminder" (and, when switched on,
+// RADAR-PAY.1 / DUNNING.5 — the payment-reminders sequence: which one
+// the one-click "Send payment reminder" (and, when switched on,
 // a failed membership payment) enrols members into. Reads / writes
 // locations.dunning_sequence_id + dunning_auto_enroll via dunning-settings.
 export function DunningSettings() {
@@ -148,10 +148,10 @@ export function DunningSettings() {
   return (
     <Section title="Payment reminders">
       <p className="py-3 text-sm text-un1t-subtle">
-        The automation that reminds a member to update their card when a <strong>membership payment fails</strong>. Install
-        &ldquo;Overdue membership payment &rarr; Pay now reminders&rdquo; from the automations templates (or build a manual
+        The sequence that reminds a member to update their card when a <strong>membership payment fails</strong>. Install
+        &ldquo;Overdue membership payment &rarr; Pay now reminders&rdquo; from the sequence recipes (or build a manual
         one), pick it here, and choose whether it starts by itself. <strong>Send payment reminder</strong> on the Overdue
-        tab uses the same automation. Leave unset to hide the button.
+        tab uses the same sequence. Leave unset to hide the button.
       </p>
       {unread ? (
         <Unread why={unread} />
@@ -159,12 +159,12 @@ export function DunningSettings() {
         <Loading />
       ) : sequences.length === 0 ? (
         <Notice>
-          No manual automations yet. Install the card-update reminders template under Automations &rarr; Templates (or
+          No manual sequences yet. Install the card-update reminders recipe under Marketing &rarr; Sequences &rarr; Browse recipes (or
           build one with a manual trigger), then come back to pick it here.
         </Notice>
       ) : (
         <>
-          <Field id="dunning-sequence" label="Automation">
+          <Field id="dunning-sequence" label="Sequence">
             {(control) => (
               <select {...control} value={sel} onChange={(e) => setSel(e.target.value)} className={INPUT}>
                 <option value="">None (reminder button hidden)</option>

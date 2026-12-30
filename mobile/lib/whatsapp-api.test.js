@@ -20,7 +20,7 @@ vi.mock('./supabase', () => ({ supabase: { from: vi.fn() } }))
 import { api } from './api'
 import { supabase } from './supabase'
 import { ACTIVE_SET_LIMIT, ACTIVE_SET_OR } from 'shared/inbox-active-set'
-import { listConversations, listTemplates, sendTemplate, getInboxConfig, snoozeConversation } from './whatsapp-api'
+import { listConversations, listTemplates, sendTemplate, getInboxConfig, getLastSenders, snoozeConversation } from './whatsapp-api'
 
 const LOC = '11111111-1111-1111-1111-111111111111'
 const CONV = '22222222-2222-2222-2222-222222222222'
@@ -209,6 +209,17 @@ describe('getInboxConfig', () => {
   it('makes no call without a studio', async () => {
     expect(await getInboxConfig(null)).toEqual({ quietHours: 48, nudgeEnabled: false })
     expect(api).not.toHaveBeenCalled()
+  })
+})
+
+describe('getLastSenders', () => {
+  it('asks the studio’s route; a failure is no names', async () => {
+    api.mockResolvedValue({ success: true, data: { [CONV]: 'Mia' } })
+    expect(await getLastSenders(LOC)).toEqual({ [CONV]: 'Mia' })
+    expect(api).toHaveBeenCalledWith(`/api/whatsapp/last-senders?location_id=${LOC}`, { locationId: LOC })
+    api.mockResolvedValue({ success: false })
+    expect(await getLastSenders(LOC)).toEqual({})
+    expect(await getLastSenders(null)).toEqual({})
   })
 })
 

@@ -13,14 +13,11 @@
 // no-op, which is why the store badges sit directly beneath it.
 
 import SignOutButton from './SignOutButton'
+import { APP_STORE_URL, PLAY_STORE_URL } from '@/lib/staff-app-links'
 
 export const metadata = {
   title: 'Repset — Use the app',
 }
-
-const APP_STORE_URL = 'https://apps.apple.com/app/id6770890839'
-const PLAY_STORE_URL =
-  'https://play.google.com/store/apps/details?id=com.un1tdublin.crm'
 
 export default function UseTheAppPage() {
   return (

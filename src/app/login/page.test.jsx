@@ -30,6 +30,7 @@ const auth = {
   signOut: vi.fn(async () => ({ error: null })),
   signInWithPassword: vi.fn(),
   signInWithOtp: vi.fn(async () => ({ error: null })),
+  verifyOtp: vi.fn(async () => ({ error: null })),
 }
 vi.mock('@/lib/supabase', () => ({ createBrowserClient: () => ({ auth }) }))
 
@@ -191,7 +192,7 @@ describe('/login — login-link request by a deactivated person (review S1)', ()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'coach@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
     expect(await screen.findByText(DEACTIVATED_MESSAGE)).toBeTruthy()
-    expect(screen.queryByText(/a login link is on its way/)).toBeNull()
+    expect(screen.queryByText(/a sign-in email is on its way/)).toBeNull()
     expect(screen.queryByText(/Couldn't send the link/)).toBeNull()
   })
   it('an unknown email still gets the identical generic success (anti-enumeration unchanged)', async () => {
@@ -199,7 +200,7 @@ describe('/login — login-link request by a deactivated person (review S1)', ()
     render(<LoginPage />)
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nobody@example.test' } })
     fireEvent.click(screen.getByText('Email me a login link'))
-    expect(await screen.findByText(/a login link is on its way/)).toBeTruthy()
+    expect(await screen.findByText(/a sign-in email is on its way/)).toBeTruthy()
     expect(screen.queryByText(DEACTIVATED_MESSAGE)).toBeNull()
   })
 })
@@ -282,7 +283,7 @@ describe('/login — after asking for a link', () => {
     const heading = await ask()
     // Focus moves in an effect, which React may run after the text is already on screen.
     await waitFor(() => expect(document.activeElement).toBe(heading))
-    expect(screen.getByText('If coach@example.test is a staff account, a login link is on its way.')).toBeTruthy()
+    expect(screen.getByText('If coach@example.test is a staff account, a sign-in email is on its way.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
     expect(screen.getByLabelText('Email').value).toBe('coach@example.test')
   })
@@ -369,5 +370,48 @@ describe('copy', () => {
   it('is calm, tells them what to do, and carries no em-dash', () => {
     expect(DEACTIVATED_MESSAGE).toBe('This account has been deactivated. Ask an owner to reactivate it.')
     expect(DEACTIVATED_MESSAGE).not.toMatch(/[—–]/)
+  })
+})
+
+// ONBOARD.3 — the code in the sign-in email, and arriving from the welcome email.
+describe('/login — the emailed code', () => {
+  const ask = async (button) => {
+    render(<LoginPage />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.test' } })
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    return screen.findByLabelText(/Code, 8 digits/)
+  }
+  it('from the welcome email: a code signs them in, and a spaced one is tidied', async () => {
+    search = 'welcome=1'
+    const box = await ask('Send me a code')
+    expect(screen.getByRole('button', { name: 'Continue' }).disabled).toBe(true)
+    fireEvent.change(box, { target: { value: '1234 5678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/setup'))
+    expect(auth.verifyOtp).toHaveBeenCalledWith({ email: 'new@example.test', token: '12345678', type: 'email' })
+  })
+  it('a wrong code says so and stays on the page', async () => {
+    auth.verifyOtp.mockResolvedValueOnce({ error: { status: 403, message: 'Token has expired or is invalid' } })
+    fireEvent.change(await ask('Email me a login link'), { target: { value: '12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(/That code did not work/)).toBeTruthy()
+    expect(push).not.toHaveBeenCalled()
+  })
+  it('a deactivated person is told, and signed out here only', async () => {
+    accountState = 'deactivated'
+    fireEvent.change(await ask('Email me a login link'), { target: { value: '12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(DEACTIVATED_MESSAGE)).toBeTruthy()
+    await waitFor(() => expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' }))
+    expect(push).not.toHaveBeenCalled()
+  })
+  it('a password reset has no code box', async () => {
+    render(<LoginPage />)
+    fireEvent.click(screen.getByText('Sign in with a password instead'))
+    fireEvent.click(screen.getByText('Reset password'))
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+    await screen.findByText('Check your email')
+    expect(screen.queryByLabelText(/Code/)).toBeNull()
   })
 })

@@ -172,11 +172,11 @@ export const HUB_INDEX_CHAINS = Object.freeze({
     visibilityOnly: Object.freeze([]),
   }),
 
-  // /marketing — tab order: Automations, Landing page, Send, Sent,
+  // /marketing — tab order: Sequences, Landing page, Send, Sent,
   // Templates, Segments, List health.
   //
-  // Step 1's OR matches /automations' own gate exactly (canCurated ||
-  // canFlows || canDevices in (marketing)/automations/page.js).
+  // Step 1's OR matches /sequences' own gate exactly (OPSAUTO.1 moved
+  // /automations, with `automations` and `device_control`, to /operations).
   //
   // Step 2 routes to /settings/landing-page (the Pages list: the studio page
   // and every campaign page), NOT /welcome: /welcome is the PUBLIC marketing
@@ -195,7 +195,7 @@ export const HUB_INDEX_CHAINS = Object.freeze({
   // list `sms` too). Placed AFTER landing_page to match the tab order.
   '/marketing': Object.freeze({
     chain: Object.freeze([
-      { keys: ['automations', 'email', 'whatsapp', 'device_control'], target: '/automations' },
+      { keys: ['email', 'whatsapp'], target: '/sequences' },
       { keys: ['landing_page'], target: '/settings/landing-page' },
     ]),
     fallback: '/',
@@ -215,7 +215,7 @@ export const HUB_INDEX_CHAINS = Object.freeze({
     visibilityOnly: Object.freeze([]),
   }),
 
-  // /operations — tab order: Maintenance, Studio, TV displays,
+  // /operations — tab order: Maintenance, Studio, Automations, TV displays,
   // Presentations, Checklists, Fleet. Checklists shares
   // `studio_management` with the Studio tab so it never needs its own step.
   //
@@ -235,6 +235,7 @@ export const HUB_INDEX_CHAINS = Object.freeze({
     chain: Object.freeze([
       { keys: ['equipment_admin', 'equipment_inspect'], target: '/maintenance' },
       { keys: ['studio_management'], target: '/studio-management' },
+      { keys: ['automations', 'device_control'], target: '/automations' },
       { keys: ['tv_displays'], target: '/tv-displays' },
       { keys: ['presentations'], target: '/presentations' },
       { keys: ['fleet_restart', 'fleet_admin'], target: '/admin/fleet' },

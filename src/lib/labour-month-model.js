@@ -13,6 +13,8 @@
 //               The split runs over the person's studios in EVERY organisation
 //               (salaryBasisFrom + salaryShares), and each organisation's view
 //               is charged only its own studios' share (LABOUR.1 review 1).
+//               An employee paid by the hour (a rate, no salary; ONBOARD.1)
+//               costs published hours × hourly_rate, on the employees line.
 //   contractors = published hours × hourly_rate, ADMIN SHIFTS INCLUDED (unlike
 //               contractor spend's budget gate: an admin shift is still paid).
 //   forecast  = the published roster for the whole month; actual = published
@@ -368,12 +370,15 @@ export function buildLabourMonth({
       continue
     }
 
-    if (type === CONTRACTOR_TYPE && rate > 0) {
+    // A salaried employee who has left is not hourly: their rate, if any, is old.
+    const hourlyEmployee = type === EMPLOYEE_TYPE && !(Number(person?.annual_salary) > 0)
+    if ((type === CONTRACTOR_TYPE || hourlyEmployee) && rate > 0) {
+      const line = hourlyEmployee ? 'employees' : 'contractors'
       for (const [loc, c] of cells) {
         const a = acc.get(loc)
         if (!a) continue
-        a.contractors.forecast += (c.forecast / 60) * rate * 100
-        a.contractors.actual += (c.actual / 60) * rate * 100
+        a[line].forecast += (c.forecast / 60) * rate * 100
+        a[line].actual += (c.actual / 60) * rate * 100
       }
       continue
     }

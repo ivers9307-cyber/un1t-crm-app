@@ -7,8 +7,8 @@
 // recipe in src/lib/sequence-templates.js + clones the picked one
 // into a fresh draft sequence (Tier 3B).
 //
-// Lives next to the "New automation" button on
-// /automations. Opens a modal, fetches the template
+// Lives next to the "New sequence" button on
+// /sequences. Opens a modal, fetches the template
 // list lazily, and on click POSTs to /api/sequences/from-template
 // then redirects the operator into the editor for the new draft.
 
@@ -58,7 +58,7 @@ export default function SequenceTemplatePicker() {
         setBusyId(null)
         return
       }
-      router.push(`/automations/${j.data.sequence_id}`)
+      router.push(`/sequences/${j.data.sequence_id}`)
     } catch (e) {
       setCreateError(e.message || 'Network error')
       setBusyId(null)

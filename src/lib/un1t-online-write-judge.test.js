@@ -20,7 +20,7 @@ const RESULT_KEYS = ['alreadyBooked', 'code', 'id', 'message', 'verdict']
 
 describe('UN1T_WRITE_OPS', () => {
   it('lists the twelve ops (trial_regrant since TRIALREGRANT.1, fee_charge since FEES.1, move since UN1TMOVE.1, promo_grant since CORPPROMO.1, comp_credits since UN1TCOMP.1, set_coaches since CLASSCOACH.2), frozen', () => {
-    expect(UN1T_WRITE_OPS).toEqual(['create_client', 'forgot_password', 'trial', 'book', 'cancel', 'checkout', 'trial_regrant', 'fee_charge', 'move', 'promo_grant', 'comp_credits', 'set_coaches'])
+    expect(UN1T_WRITE_OPS).toEqual(['create_client', 'forgot_password', 'trial', 'book', 'cancel', 'checkout', 'trial_regrant', 'fee_charge', 'move', 'promo_grant', 'comp_credits', 'set_coaches', 'renewal_price'])
     expect(Object.isFrozen(UN1T_WRITE_OPS)).toBe(true)
   })
 })
@@ -296,6 +296,7 @@ describe('permissions', () => {
       promo_grant: ['credits:create', 'credits:read'],
       comp_credits: ['credits:create', 'credits:read'],
       set_coaches: ['events:update', 'events:read'],
+      renewal_price: ['subscriptions:update', 'subscriptions:read'],
     })
     expect(Object.keys(REQUIRED_PERMISSIONS).sort()).toEqual([...UN1T_WRITE_OPS].sort())
     expect(Object.isFrozen(REQUIRED_PERMISSIONS)).toBe(true)

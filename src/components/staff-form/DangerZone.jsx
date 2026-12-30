@@ -26,7 +26,7 @@ export default function DangerZone({ staffId, staffName, isActive, callerIsMaste
     <FormSection title="Deactivate or delete">
       <p className={HINT}>
         {isActive
-          ? "Deactivating revokes all door access and prevents sign-in. Their history (shifts, contact events, audit log) stays intact, which is almost always what you want when someone leaves."
+          ? "Deactivating ends their access to the CRM and the app at once, and turns off their doors. Their history (shifts, contact events, audit log) stays intact, which is almost always what you want when someone leaves. If they still work at another studio, use Archive in the team list instead."
           : "This account is deactivated. Reactivate to restore access, or permanently delete (master only). Permanent delete removes their personal details, staff access, any admin role and upcoming shifts (their login is disabled too, unless the same account is also a gym member or event host); their past shifts (including any already started today), leave, invoices and reports stay under their name."}
       </p>
 
@@ -50,7 +50,8 @@ function DeactivateButton({ staffId, staffName }) {
   const [state, setState] = useState('idle') // idle | confirming | working | error | warned
   const [error, setError] = useState(null)
   // ACTIVEUSER.1 — the deactivation landed but their LOGIN was not disabled
-  // (the ban failed, or the login is also a member's / host's). Shown until
+  // (the ban failed, or the login is also a member's / host's), or their doors
+  // may still be on. Shown until
   // the operator has read it: router.refresh() swaps this whole component for
   // the Reactivate button, so it only runs from "Done".
   const [warning, setWarning] = useState(null)
@@ -65,7 +66,7 @@ function DeactivateButton({ staffId, staffName }) {
         throw new Error(data.error || `Deactivate failed (${res.status})`)
       }
       if (data.warning) {
-        setWarning({ text: data.warning, retryable: data.data?.login === 'ban_failed' || data.data?.login === 'kept_unverified' })
+        setWarning({ text: data.warning, retryable: data.data?.doors_open || data.data?.login === 'ban_failed' || data.data?.login === 'kept_unverified' })
         setState('warned')
         return
       }
@@ -94,7 +95,7 @@ function DeactivateButton({ staffId, staffName }) {
       <div className="space-y-3 border-t border-un1t-border pt-4">
         <p className="text-sm text-un1t-text">
           Deactivate <strong className="font-semibold">{staffName}</strong>?
-          They lose CRM access immediately and any UniFi door policies are revoked.
+          They lose the CRM and the app at once, then their doors are turned off. If the door system does not answer, you are told and can try again.
           You can reactivate them at any time.
         </p>
         <div className={BUTTONS}>

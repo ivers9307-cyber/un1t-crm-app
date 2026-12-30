@@ -18,11 +18,14 @@ const H_MS = 3600_000
 export const DEFAULT_FOLLOWUP_CFG = { quietHours: 48, nudgeEnabled: false }
 export const NUDGE_GRACE_HOURS = 24
 
+// MSGLIST.1 — the tabs. Every unresolved chat a person has to act on is on ONE
+// of the first two: Needs reply is a customer waiting on us (they wrote last,
+// Mia asked for a person, or a request of theirs waits for a decision); Follow
+// up is a customer who went quiet on us, or a reminder that has come round.
 export const QUEUES = [
   { key: 'needs_reply', label: 'Needs reply' },
-  { key: 'mia_help', label: 'Mia needs help' },
+  { key: 'follow_up', label: 'Follow up' },
   { key: 'waiting', label: 'Waiting' },
-  { key: 'pending_approval', label: 'Approvals' },
   { key: 'all', label: 'All' },
 ]
 
@@ -53,7 +56,7 @@ export function snoozeEnded(c, nowMs = Date.now()) {
 
 // A reminder that fired: the snooze ended on an unresolved thread that is not
 // on the ladder (no staff_waiting_since) and not a Mia hand-off. Ladder threads
-// keep returnAtMs; hand-offs go back to Mia needs help.
+// keep returnAtMs; hand-offs go back to Needs reply.
 function snoozeReminder(c, nowMs) {
   return !!c && !c.resolved_at && snoozeEnded(c, nowMs)
     && ms(c.staff_waiting_since) === null && !c.handoff_requested_at
@@ -89,9 +92,16 @@ export function returnReason(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, 
   return outcome === 'sent' || outcome === 'sending' ? 'no_reply_after_nudge' : 'gone_quiet'
 }
 
-export function needsReply(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, channel = 'wa') {
+export function needsReply(c, nowMs = Date.now()) {
   if (!c || c.resolved_at || isSnoozed(c, nowMs)) return false
-  return c.last_message_direction === 'inbound' || hasReturned(c, nowMs, cfg, channel) || snoozeReminder(c, nowMs)
+  return c.last_message_direction === 'inbound' || !!c.handoff_requested_at
+}
+
+// Our turn again although the customer has said nothing new: they went quiet,
+// or a snooze ended.
+export function needsFollowUp(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, channel = 'wa') {
+  if (!c || c.resolved_at || isSnoozed(c, nowMs) || needsReply(c, nowMs)) return false
+  return hasReturned(c, nowMs, cfg, channel) || snoozeReminder(c, nowMs)
 }
 
 // A snoozed hand-off waits with the rest of the snoozed threads (Waiting), so
@@ -105,7 +115,7 @@ export function isWaiting(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, cha
   if (isSnoozed(c, nowMs)) return true
   // Belt and braces: a customer message the coach has not answered is Needs
   // reply, whatever stale staff_waiting_since says.
-  if (c.last_message_direction === 'inbound') return false
+  if (needsReply(c, nowMs)) return false
   return ms(c.staff_waiting_since) !== null && !hasReturned(c, nowMs, cfg, channel)
 }
 
@@ -113,10 +123,11 @@ export function hasPendingApproval(c) {
   return !!c?.pending_approval
 }
 
-// last_message_at guard: empty conversation shells never inflate a badge.
-export function needsAction(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, channel = 'wa') {
-  if (!c || c.resolved_at || !c.last_message_at || isSnoozed(c, nowMs)) return false
-  return needsReply(c, nowMs, cfg, channel) || needsMiaHelp(c, nowMs)
+// The badge: customers waiting on us. A quiet chat is not counted (it is on
+// Follow up), nor is a request waiting only for a decision (Approvals has its
+// own count). last_message_at guard: empty shells never inflate a badge.
+export function needsAction(c, nowMs = Date.now()) {
+  return !!c?.last_message_at && needsReply(c, nowMs)
 }
 
 export function waitSinceMs(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, channel = 'wa') {
@@ -124,6 +135,24 @@ export function waitSinceMs(c, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, c
   if (c.last_message_direction === 'inbound') return ms(c.customer_waiting_since)
   if (hasReturned(c, nowMs, cfg, channel)) return returnAtMs(c, cfg, channel)
   return snoozeReminder(c, nowMs) ? ms(c.snoozed_until) : null
+}
+
+// Too late for an ordinary reply: more than 24 hours since the customer wrote.
+// WhatsApp stamps when its window closes; Instagram stamps only the wait.
+export function isPastReplyWindow(c, nowMs = Date.now()) {
+  if (channelKeyOf(c) === 'wa') return windowState(c, nowMs).kind === 'closed'
+  const since = ms(c?.customer_waiting_since) ?? ms(c?.last_message_at)
+  return since === null || nowMs - since >= 24 * H_MS
+}
+
+/** The Needs reply rows in order: those still in time, then the older ones, newest first in each. */
+export function splitNeedsReply(list, nowMs = Date.now()) {
+  const last = c => ms(c.last_message_at) ?? 0
+  const sorted = [...(list || [])].sort((a, b) => last(b) - last(a))
+  return {
+    current: sorted.filter(c => !isPastReplyWindow(c, nowMs)),
+    older: sorted.filter(c => isPastReplyWindow(c, nowMs)),
+  }
 }
 
 // Oldest wait first; rows with no wait time come last, oldest last_message_at first.
@@ -157,12 +186,20 @@ export function handledBy(c, channel = 'wa') {
   return 'mia'
 }
 
+// A request of theirs waits for a yes or no, so the chat is ours to act on
+// whoever wrote last.
+function awaitsDecision(c, nowMs) {
+  return hasPendingApproval(c) && !isSnoozed(c, nowMs)
+}
+
 function predicateFor(queue, nowMs, cfg) {
   const ch = c => channelKeyOf(c)
   switch (queue) {
-    case 'needs_reply': return c => needsReply(c, nowMs, cfg, ch(c))
+    case 'needs_reply': return c => needsReply(c, nowMs) || awaitsDecision(c, nowMs)
+    case 'follow_up': return c => needsFollowUp(c, nowMs, cfg, ch(c)) && !awaitsDecision(c, nowMs)
+    // Not tabs, but list_inbox_conversations still answers for them.
     case 'mia_help': return c => needsMiaHelp(c, nowMs)
-    case 'waiting': return c => isWaiting(c, nowMs, cfg, ch(c))
+    case 'waiting': return c => isWaiting(c, nowMs, cfg, ch(c)) && !awaitsDecision(c, nowMs)
     case 'pending_approval': return hasPendingApproval
     default: return () => true
   }
@@ -172,8 +209,8 @@ export function filterByQueue(list, queue, nowMs = Date.now(), cfg = DEFAULT_FOL
   return (list || []).filter(predicateFor(queue, nowMs, cfg))
 }
 
-export function queueCounts(list, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG) {
+export function queueCounts(list, nowMs = Date.now(), cfg = DEFAULT_FOLLOWUP_CFG, keys = QUEUES.map(q => q.key)) {
   const out = {}
-  for (const q of QUEUES) out[q.key] = filterByQueue(list, q.key, nowMs, cfg).length
+  for (const key of keys) out[key] = filterByQueue(list, key, nowMs, cfg).length
   return out
 }

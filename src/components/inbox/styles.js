@@ -1,5 +1,10 @@
 // Class names the chat screens share, so WhatsApp and Instagram cannot drift apart.
 
+// One of the four tabs over the Messages list. All four fit without scrolling.
+export const tabClasses = (active) => `inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 text-sm font-semibold transition-colors ${
+  active ? 'bg-un1t-control-hover text-un1t-text green:bg-un1t-selected green:text-un1t-accent-hover' : 'text-un1t-subtle hover:text-un1t-text'
+}`
+
 // A filter over the queue: one line that scrolls sideways on a phone.
 export const pillClasses = (active) => `inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm transition-colors md:min-h-[32px] ${
   active ? 'border-un1t-accent bg-un1t-selected font-semibold text-un1t-text' : 'border-un1t-border text-un1t-subtle hover:text-un1t-text'
@@ -26,12 +31,20 @@ export const POPOVER = 'absolute right-0 top-full z-20 mt-2 max-md:fixed max-md:
 export const TOUCH = 'max-md:min-h-[44px]'
 export const ICON_BUTTON = 'max-md:h-11 max-md:w-11'
 
-// The message bubbles: the customer, a person here, and Mia.
-export const bubbleClasses = (from) => `max-w-[85%] rounded-2xl px-4 py-2.5 md:max-w-[70%] ${
-  from === 'mia' ? 'bg-mia/10' : from === 'staff' ? 'bg-un1t-border/70 green:bg-tone-mint' : 'bg-un1t-surface'
-}`
-// The line under a bubble: who sent it, when, and what became of it.
-export const BUBBLE_META = 'mt-1 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-xs text-un1t-subtle'
+// A thread header's buttons: only the picture on a phone, so all three fit.
+export const HEADER_BUTTON = 'max-md:min-h-[44px] max-md:min-w-[44px]'
+export const HEADER_WORD = 'max-md:sr-only'
+
+// The message bubbles: the customer grey, Mia mint, a colleague (or the studio)
+// plum, and you dark with white words.
+const BUBBLE_LOOK = {
+  customer: 'bg-un1t-control text-un1t-text',
+  mia: 'bg-tone-mint text-un1t-text',
+  colleague: 'bg-tone-plum text-un1t-text',
+  // Media inside a bubble sets its own dark words, so those turn white too.
+  you: 'bg-un1t-accent text-white green:bg-un1t-menu [&_a]:text-white [&_div]:text-white [&_p]:text-white',
+}
+export const bubbleClasses = (from) => `max-w-full rounded-[18px] px-3.5 py-2.5 ${BUBBLE_LOOK[from] || BUBBLE_LOOK.colleague}`
 
 // AssignControl is shared with Mail, so its size here is set from outside it.
 export const ASSIGN = '[&_select]:h-8 [&_select]:rounded-lg [&_select]:px-2 [&_select]:text-sm green:[&_select]:h-9 max-md:[&_select]:h-11 green:max-md:[&_select]:h-11 [&_p]:text-xs'

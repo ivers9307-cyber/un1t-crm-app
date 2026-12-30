@@ -33,7 +33,7 @@ const FULL_ROW = {
   deleted_at: null, deleted_by: null, deleted_role: null, auth_disposition: null, auth_completed_at: null,
   profile_locations: [{
     id: 'pl1', profile_id: 'p1', location_id: 'loc-1', is_default: true, created_at: 'T',
-    unifi_door_access: true, unifi_user_id: 'SYNTH-UU-L', unifi_synced_at: 'T', role: 'staff',
+    unifi_door_access: true, unifi_user_id: 'SYNTH-UU-L', unifi_synced_at: 'T', role: 'staff', position: 'coach',
     permissions: { mobile: { staff_management: true } }, protect_face_id: 'SYNTH-FACE',
     unifi_door_ids: ['d1'], ac_device_ids: null, geofence_exempt: false,
     locations: LOC,
@@ -41,10 +41,10 @@ const FULL_ROW = {
 }
 
 describe('the named lists (STAFFPROFILEPICK.1)', () => {
-  it('managed = the 7 public fields + the 5 HR fields; links = the 5 the phone editors read', () => {
+  it('managed = the 7 public fields + the 5 HR fields; links = the 5 the phone editors read and the job', () => {
     expect([...STAFF_HR_FIELDS]).toEqual(['annual_salary', 'hourly_rate', 'contracted_hours_per_week', 'annual_leave_entitlement', 'overtime_rate'])
     expect([...STAFF_MANAGED_FIELDS]).toEqual(['id', 'full_name', 'email', 'role', 'avatar_url', 'active', 'employment_type', ...STAFF_HR_FIELDS])
-    expect([...STAFF_MANAGED_LINK_FIELDS]).toEqual(['location_id', 'role', 'is_default', 'permissions', 'unifi_door_access'])
+    expect([...STAFF_MANAGED_LINK_FIELDS]).toEqual(['location_id', 'role', 'position', 'is_default', 'permissions', 'unifi_door_access'])
     expect([...STAFF_EDITOR_FIELDS]).toEqual(['id', 'email', 'full_name', 'active', 'employment_type', ...STAFF_HR_FIELDS])
   })
 

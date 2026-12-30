@@ -30,6 +30,8 @@ import { listInvoices } from '../../../lib/invoices-api'
 import { listPlans, knownToHaveNoPlans, notePlanList, planTileFor, shownPlanLabel } from '../../../lib/incentive-plans-api'
 import { accountingLanding, ACCOUNTING_ROUTES } from '../../../lib/accounting'
 import { useStudioPin } from '../../../lib/studio-pin'
+import { useSetup } from '../../../lib/setup-context'
+import { SETUP_HOME, stepsLeft } from '../../../lib/setup'
 import { colors } from '../../../lib/colors'
 
 function MoreRow({ icon, label, badge, onPress, first }) {
@@ -57,12 +59,14 @@ export default function More() {
     activeLocation,
     setActiveLocationId,
     impersonatingFrom,
+    host,
   } = useAuth()
   // Master gate — when impersonating, the visible profile.role is the
   // target's, so also check impersonatingFrom (the underlying caller
   // is then implicitly a master).
   const canImpersonate = profile?.role === 'master' || profile?.isMaster || !!impersonatingFrom
 
+  const { setup } = useSetup()
   const { paired, lock: studioLock } = useStudioPin()
   const { more } = resolveLayoutForUser(profile, activeLocation)
   const inMore = new Set(more)
@@ -214,6 +218,8 @@ export default function More() {
   if (inMore.has('issues') || canMobile(profile, 'issue_triage', activeLocation)) {
     tiles.push({ key: 'reports', icon: 'document-text-outline', label: 'Reports', badge: outstandingIssues > 0 ? String(outstandingIssues) : null, onPress: () => router.push('/issues/hub') })
   }
+  // A new person's setup, which is also where they change their photo.
+  if (setup && !setup.hereBefore) tiles.push({ key: 'setup', icon: 'person-circle-outline', label: 'Your setup', badge: stepsLeft(setup) > 0 ? `${stepsLeft(setup)} left` : null, onPress: () => router.push(SETUP_HOME) })
   if (inMore.has('contracts')) tiles.push({ key: 'contracts', icon: 'document-text-outline', label: 'Contracts', onPress: () => router.push('/contracts') })
   if (inMore.has('policies'))  tiles.push({ key: 'policies', icon: 'book-outline', label: 'Policies', badge: outstandingPolicies > 0 ? String(outstandingPolicies) : null, onPress: () => router.push('/policies') })
   if (canMobile(profile, 'approvals', activeLocation)) tiles.push({ key: 'approvals', icon: 'checkmark-done-outline', label: 'Approvals', badge: outstandingApprovals > 0 ? String(outstandingApprovals) : null, onPress: () => router.push('/approvals') })
@@ -233,7 +239,8 @@ export default function More() {
   // list (all kinds). Race rows open the race-day control board; non-race
   // rows open the event detail → check-in. Gated by the `races` permission
   // (kept as the internal key for the whole multi-kind events feature).
-  if (canMobile(profile, 'races', activeLocation)) {
+  // HOSTAPP.1 — also for someone who runs events themselves (a linked host).
+  if (canMobile(profile, 'races', activeLocation) || host?.id) {
     tiles.push({ key: 'events', icon: 'calendar-outline', label: 'Events', onPress: () => router.push('/events') })
   }
   // W2 — CCF Autos car-import tracker (read-only). Off by default; master

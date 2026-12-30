@@ -53,6 +53,10 @@
       "schedule": "7,22,37,52 * * * *"
     },
     {
+      "path": "/api/cron/renewal-prices",
+      "schedule": "40 9 * * *"
+    },
+    {
       "path": "/api/cron/class-fees",
       "schedule": "5 * * * *"
     },

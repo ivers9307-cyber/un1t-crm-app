@@ -90,7 +90,7 @@ function submit() {
   }))
 }
 
-const prior = (status) => ({ id: `old-${status}`, contractor_id: CONTRACTOR, period_start: '2026-09-01', status })
+const prior = (status) => ({ id: `old-${status}`, contractor_id: CONTRACTOR, location_id: LOC, period_start: '2026-09-01', status })
 
 describe('POST /api/invoices — INVOICEHOURS.1 resubmit pre-check', () => {
   beforeEach(() => {
@@ -125,6 +125,12 @@ describe('POST /api/invoices — INVOICEHOURS.1 resubmit pre-check', () => {
       expect(res.status, status).toBe(409)
       expect(db.inserts, status).toHaveLength(0)
     }
+  })
+
+  it('an invoice at another studio for the same month does not block this one (mig 942)', async () => {
+    const db = fakeDb({ rows: [{ ...prior('submitted'), location_id: 'another-studio' }] })
+    createServerClient.mockReturnValue(db)
+    expect((await submit()).status).toBe(201)
   })
 
   // REVIEWNITS.1 (D5): approval writes awaiting_accountant_review (the

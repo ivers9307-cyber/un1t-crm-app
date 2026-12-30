@@ -110,8 +110,8 @@ describe('queueCounts + filterByQueue', () => {
   const withApproval = { ...base, id: 'e', pending_approval: true }
   const list = [handoff, inboundUnresolved, replied, resolved, withApproval]
 
-  it('counts: handoff rows also count as needs-reply (chips are filters, not partitions)', () => {
-    expect(queueCounts(list)).toEqual({ needs_reply: 3, mia_help: 1, waiting: 0, pending_approval: 1, all: 5 })
+  it('counts: a chat Mia handed over and one with a request are both in Needs reply', () => {
+    expect(queueCounts(list)).toEqual({ needs_reply: 3, follow_up: 0, waiting: 0, all: 5 })
   })
   it('filters each queue', () => {
     expect(filterByQueue(list, 'all').map(c => c.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
@@ -121,11 +121,11 @@ describe('queueCounts + filterByQueue', () => {
   })
   it('unknown queue falls back to all; empty input is safe', () => {
     expect(filterByQueue(list, 'nope').length).toBe(5)
-    expect(queueCounts([])).toEqual({ needs_reply: 0, mia_help: 0, waiting: 0, pending_approval: 0, all: 0 })
-    expect(queueCounts(null)).toEqual({ needs_reply: 0, mia_help: 0, waiting: 0, pending_approval: 0, all: 0 })
+    expect(queueCounts([])).toEqual({ needs_reply: 0, follow_up: 0, waiting: 0, all: 0 })
+    expect(queueCounts(null)).toEqual({ needs_reply: 0, follow_up: 0, waiting: 0, all: 0 })
   })
-  it('QUEUES drives the chip strip in order', () => {
-    expect(QUEUES.map(q => q.key)).toEqual(['needs_reply', 'mia_help', 'waiting', 'pending_approval', 'all'])
+  it('QUEUES drives the tabs in order', () => {
+    expect(QUEUES.map(q => q.key)).toEqual(['needs_reply', 'follow_up', 'waiting', 'all'])
   })
 })
 
@@ -152,12 +152,12 @@ describe('mediaLabel', () => {
   })
 })
 
-// INBOXFOLLOW.4 — the phone reads the row's words and the snooze presets from the
+// INBOXFOLLOW.4 — the phone reads the snooze presets from the
 // shared modules, through this file.
 describe('shared follow-up exports', () => {
-  it('re-exports the row text, the snooze rules and the presets', async () => {
+  it('re-exports the snooze rules and the presets', async () => {
     const m = await import('./inbox')
-    for (const name of ['waitChipInfo', 'windowChipInfo', 'stateLineText', 'durationLabel', 'snoozePresets', 'snoozeEnded', 'handledBy', 'sortNeedsReply']) {
+    for (const name of ['snoozePresets', 'snoozeEnded', 'handledBy', 'sortNeedsReply']) {
       expect(typeof m[name]).toBe('function')
     }
     expect(m.SNOOZE_NOTE_MAX).toBe(140)

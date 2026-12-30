@@ -9,7 +9,7 @@
 import { Notice, Section } from '@/components/dashboard/Report'
 
 const REASONS = {
-  no_salary: 'no salary',
+  no_salary: 'no salary or hourly rate',
   inactive_employee: 'deactivated employee',
   no_rate: 'no hourly rate',
   unknown_type: 'no employment type',
@@ -118,7 +118,7 @@ export function LabourPanel({ vm }) {
         &quot;so far&quot;. Class packs, drop-ins and one-off charges are not in it. Forecast is the published roster for
         the whole month. Salaries count in full (a twelfth a month, pro-rated to today for &quot;so far&quot;), split
         between their studios in every organisation by rostered hours (equally when not rostered); this block
-        counts only these studios&apos; share. Contractors count per rostered hour at their rate, admin shifts included.
+        counts only these studios&apos; share. Hourly employees and contractors count per rostered hour at their rate, admin shifts included.
       </p>
     </Section>
   )

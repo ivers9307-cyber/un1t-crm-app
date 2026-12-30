@@ -108,10 +108,11 @@ describe('GET /api/invoices/[id] — review snapshot + lifecycle', () => {
     expect(body.data.lifecycle.key).toBe('approved_not_queued')
   })
 
-  it('self contractor gets the lifecycle but never the rate × hours snapshot', async () => {
+  it('self contractor sees Approved and nothing about Xero, the rate or the hours', async () => {
     getCurrentUser.mockResolvedValue({ id: 'c1', role: 'staff', rolesByLocation: {} })
     const body = await (await GET({}, props)).json()
-    expect(body.data.lifecycle.label).toBe('Sent to Xero')
+    expect(body.data.lifecycle.label).toBe('Approved')
+    expect(JSON.stringify(body)).not.toMatch(/xero|accountant/i)
     expect(body.data.review_comparison).toBeNull()
     expect(body.data.computed_scheduled).toBeNull()
     expect(body.data).not.toHaveProperty('estimated_cost_at_review')

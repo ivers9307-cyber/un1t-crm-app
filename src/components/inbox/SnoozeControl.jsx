@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { INPUT, POPOVER, TOUCH } from './styles'
+import { HEADER_BUTTON, HEADER_WORD, INPUT, POPOVER, TOUCH } from './styles'
 import { isSnoozed, snoozeEnded } from '@/lib/inbox-queues'
 import { resolveZone, zonedWallClockToInstant } from '@/lib/location-time'
 import { snoozeUntilLabel } from '@shared/inbox-row-text'
@@ -108,7 +108,7 @@ export default function SnoozeControl({ channel, conversation, zone, onChanged }
   const presets = open ? snoozePresets(Date.now(), studioZone) : []
 
   return (
-    <div ref={rootRef} className="relative flex flex-col items-end gap-1 max-md:items-start">
+    <div ref={rootRef} className="relative flex min-w-0 flex-col items-end gap-1 max-md:items-start">
       {snoozed ? (
         <div className="flex items-center gap-1.5 text-sm text-un1t-subtle" data-testid="snoozed-state">
           <Clock size={16} aria-hidden="true" />
@@ -126,8 +126,8 @@ export default function SnoozeControl({ channel, conversation, zone, onChanged }
               <Button type="button" variant="ghost" size="sm" loading={busy} onClick={() => send(null)} className={TOUCH}>Dismiss</Button>
             </div>
           )}
-          <Button type="button" variant="secondary" size="sm" icon={Clock} aria-expanded={open} onClick={() => { setOpen(o => !o); setError(null) }} className={TOUCH}>
-            Snooze
+          <Button type="button" variant="secondary" size="sm" icon={Clock} aria-expanded={open} onClick={() => { setOpen(o => !o); setError(null) }} className={HEADER_BUTTON}>
+            <span className={HEADER_WORD}>Snooze</span>
           </Button>
         </div>
       )}

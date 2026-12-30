@@ -218,8 +218,12 @@ export async function listUnifiUsers(cfg, { maxUsers = 1000 } = {}) {
 /**
  * Register a new UniFi user. Returns the created user (with id).
  * Per §3.2 the only required fields are first_name + last_name.
+ *
+ * No employee_number: it is optional, and the CRM's profile id (a UUID) is
+ * not one. Creates that carried it came back CODE_PARAMS_INVALID. The link
+ * is profile_locations.unifi_user_id.
  */
-export async function createUnifiUser(cfg, { firstName, lastName, email, employeeNumber }) {
+export async function createUnifiUser(cfg, { firstName, lastName, email }) {
   if (!firstName || !lastName) {
     throw new UnifiError('firstName and lastName are required to create a UniFi user')
   }
@@ -227,7 +231,6 @@ export async function createUnifiUser(cfg, { firstName, lastName, email, employe
     first_name: firstName,
     last_name: lastName,
     user_email: email || undefined,
-    employee_number: employeeNumber || undefined,
   })
 }
 
@@ -254,7 +257,6 @@ export async function findOrCreateUnifiUser(cfg, profile) {
     firstName,
     lastName,
     email,
-    employeeNumber: profile.id,   // CRM profile UUID — handy for support lookups
   })
   if (!created?.id) {
     throw new UnifiError('UniFi did not return an id for the newly created user')

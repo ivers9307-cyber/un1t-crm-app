@@ -1,10 +1,10 @@
 // INBOXFOLLOW.4 — the pure side of the phone's follow-up UI: which snooze strip a
-// thread shows, who "Handled by" says has it, the snooze request body, and how a
+// thread shows, the snooze request body, and how a
 // snooze answer reads. No React, no network: the screens stay thin and this is
 // what the tests cover. The rules themselves are shared/inbox-queues.js; the
 // words of the list row are shared/inbox-row-text.js (via ./inbox).
 
-import { isSnoozed, snoozeEnded, handledBy } from 'shared/inbox-queues'
+import { isSnoozed, snoozeEnded } from 'shared/inbox-queues'
 import { SNOOZE_NOTE_MAX } from 'shared/inbox-snooze'
 
 export const SNOOZE_FAILED = 'Could not change the snooze. Try again.'
@@ -19,20 +19,6 @@ export function snoozeStripMode(conv, nowMs = Date.now()) {
   if (isSnoozed(conv, nowMs)) return 'snoozed'
   if (snoozeEnded(conv, nowMs)) return 'ended'
   return 'none'
-}
-
-/**
- * The "Handled by" status line, from the shared handledBy() states.
- * `handled_by_name` is the route's first name (null when no one is known).
- * @param {'wa'|'ig'|'whatsapp'|'instagram'} channel
- */
-export function handledByLine(conv, channel = 'wa') {
-  const ch = channel === 'ig' || channel === 'instagram' ? 'ig' : 'wa'
-  const state = handledBy(conv, ch)
-  if (state === 'paused') return 'Mia paused'
-  if (state === 'unclaimed') return 'Waiting for a person'
-  if (state === 'person') return `Handled by ${conv?.handled_by_name || 'a coach'}`
-  return 'Handled by Mia'
 }
 
 /** The note as typed, trimmed and held to the route's limit. */

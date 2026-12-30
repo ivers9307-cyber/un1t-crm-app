@@ -15,7 +15,7 @@ import {
   phoneForms,
   _un1tWriteInternals,
 } from './un1t-online-write.js'
-import { scrubMessage, classifyRefusal, classHoldsCoaches, coachIdsOf } from './un1t-online-write-judge.js'
+import { scrubMessage, classifyRefusal, classHoldsCoaches, coachIdsOf, renewsAtPrice } from './un1t-online-write-judge.js'
 import { Un1tSettingsReadError, readUn1tWriteSettings } from './un1t-online-settings.js'
 import { finishAttempt, findDone, ledgerKey, listResetAttempts, resetAttemptNo, UN1T_IN_FLIGHT_MS } from './un1t-online-write-ledger.js'
 import { applyUn1tWriteToMirror } from './un1t-online-mirror-write.js'
@@ -723,6 +723,71 @@ export async function setClassCoaches(db, args = {}, deps = {}) {
     verify,
     send: (row) => writer.send('PATCH', `/events/${eventId}`, {
       body, policy: 'verify', verify, op: 'set_coaches', origin, ledgerId: row.id, expect,
+    }),
+  })
+}
+
+// ── setRenewalPrice ────────────────────────────────────────────────────────
+
+/** The price un1t.online takes on POST /subscriptions/{id}/price, in cents. */
+export const RENEWAL_PRICE_LIMITS = Object.freeze({ min: 50, max: 1_000_000 })
+
+const wholeOrNull = (v) => (Number.isInteger(v) ? v : null)
+
+/**
+ * RENEWPRICE.1 — one membership as it stands: `GET /subscriptions/{id}`. null
+ * when the answer is not this membership at this studio. Only what the caller
+ * decides on: the answer also embeds the member. Throws what writer.read throws.
+ */
+export async function readRenewal(writer, subscriptionId) {
+  const row = await writer.read(`/subscriptions/${encodeURIComponent(subscriptionId)}`)
+  if (!isObj(row) || !sameIdText(row.id, subscriptionId) || !sameIdText(row.studio_id, writer.studioId)) return null
+  return {
+    status: statusOf(row),
+    priceCents: wholeOrNull(row.price_amount),
+    pendingCents: wholeOrNull(row.pending_price_amount),
+    nextChargeAt: plainText(row.next_charge_at) ?? plainText(row.current_period_end),
+    periodStart: plainText(row.current_period_start),
+    endsAtPeriodEnd: row.cancel_at_period_end === true,
+  }
+}
+
+/**
+ * RENEWPRICE.1 — what one membership pays from its next renewal:
+ * POST /subscriptions/{id}/price { priceAmount, clientAgreed: true }. It
+ * charges nobody. `clientAgreed` tells un1t.online the member agreed to the
+ * price, so the caller must hold the studio's word that buyers are told it.
+ * @param {{ locationId: string, subscriptionId: string, un1tUserId?: string|null, priceCents: number,
+ *   clientAgreed: true, origin: string }} args  bare un1t.online ids
+ * @returns {Promise<object>} Un1tWriteResult. done: id = the membership id.
+ */
+export async function setRenewalPrice(db, args = {}, deps = {}) {
+  const { writerFactory = createUn1tWriter } = deps
+  const { locationId, subscriptionId, un1tUserId = null, priceCents, clientAgreed, origin } = args
+  requireBareId('setRenewalPrice', 'subscriptionId', subscriptionId)
+  if (!Number.isInteger(priceCents) || priceCents < RENEWAL_PRICE_LIMITS.min || priceCents > RENEWAL_PRICE_LIMITS.max) {
+    throw new TypeError("setRenewalPrice: 'priceCents' is out of range")
+  }
+  if (clientAgreed !== true) throw new TypeError("setRenewalPrice: 'clientAgreed' must be true")
+  const writer = await writerFactory(db, locationId)
+  const refused = await opRefusal(writer, 'renewal_price')
+  if (refused) return refused
+  const body = { priceAmount: priceCents, clientAgreed: true }
+  writer.assertAllowed('renewal_price', 'POST', `/subscriptions/${subscriptionId}/price`, body)
+
+  const expect = { subscriptionId, studioId: writer.studioId, priceCents }
+  const verify = async () => {
+    const row = await writer.read(`/subscriptions/${encodeURIComponent(subscriptionId)}`)
+    if (renewsAtPrice(row, expect)) return { state: 'landed', id: subscriptionId }
+    const ours = sameIdText(row?.id, subscriptionId) && Number.isInteger(row?.price_amount)
+    return { state: ours ? 'absent' : 'unknown', id: null }
+  }
+  return attemptWrite(db, writer, {
+    attempt: { op: 'renewal_price', key: ledgerKey.renewalPrice(locationId, subscriptionId, priceCents), target: subscriptionId, un1tUserId, origin },
+    policy: 'verify',
+    verify,
+    send: (row) => writer.send('POST', `/subscriptions/${subscriptionId}/price`, {
+      body, policy: 'verify', verify, op: 'renewal_price', origin, ledgerId: row.id, expect,
     }),
   })
 }

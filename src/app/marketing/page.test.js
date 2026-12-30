@@ -9,15 +9,9 @@
 // sets all six gate keys EXPLICITLY — role defaults for staff grant
 // many of them, so an omitted key would pass for the wrong reason.
 //
-// Chain order (automations/email/whatsapp/device_control first — the
-// /automations page itself gates on that same OR, VERIFIED by reading
-// the page: canCurated || canFlows || canDevices, where canDevices is
-// device_control alone — a device_control-only holder sees the Studio
-// music (Sonos) section rendered inline on /automations and would
-// otherwise dead-end at this index's fallback; then landing_page) and the final
-// fallback ('/', unlike /team's universal-access /policies —
-// Marketing has no open-to-all tab) both come straight from the page
-// brief.
+// Chain order: email/whatsapp first (the /sequences page's own gate), then
+// landing_page, then the '/' fallback. OPSAUTO.1 moved /automations, with
+// `automations` and `device_control`, to the Operations hub.
 //
 // landing_page routes to /settings/landing-page — the in-app editor —
 // NEVER to /welcome, which is the PUBLIC landing page itself and is
@@ -83,25 +77,14 @@ describe('/marketing index page', () => {
     await expect(MarketingIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/login$/)
   })
 
-  it('redirects to /automations when automations is held (others denied)', async () => {
-    getCurrentUser.mockResolvedValue(
-      user({ perms: { automations: true } })
-    )
-    await expect(MarketingIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/automations$/)
+  it.each(['email', 'whatsapp'])('redirects to /sequences when only %s is held', async (key) => {
+    getCurrentUser.mockResolvedValue(user({ perms: { [key]: true } }))
+    await expect(MarketingIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/sequences$/)
   })
 
-  it('redirects to /automations when only email is held', async () => {
-    getCurrentUser.mockResolvedValue(
-      user({ perms: { email: true } })
-    )
-    await expect(MarketingIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/automations$/)
-  })
-
-  it('redirects to /automations when only device_control is held', async () => {
-    getCurrentUser.mockResolvedValue(
-      user({ perms: { device_control: true } })
-    )
-    await expect(MarketingIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/automations$/)
+  it.each(['automations', 'device_control'])('%s alone is an Operations key, so it falls back to / (OPSAUTO.1)', async (key) => {
+    getCurrentUser.mockResolvedValue(user({ perms: { [key]: true } }))
+    await expect(MarketingIndexPage()).rejects.toThrow(/^NEXT_REDIRECT:\/$/)
   })
 
   it('redirects to /settings/landing-page when only landing_page is held', async () => {
@@ -127,10 +110,6 @@ describe('/marketing index page', () => {
     await expect(MarketingIndexPage()).rejects.toThrow(/NEXT_REDIRECT:\/$/)
   })
 
-  // device_control deliberately left denied here (the fixture default) —
-  // the location gate below only denies automations/email/whatsapp, so
-  // granting device_control too would light the /automations branch for
-  // a reason this test isn't trying to exercise.
   it('redirects to /settings/landing-page when the location gate denies automations + email + whatsapp for everyone, even with those permissions plus landing_page held', async () => {
     const u = user({
       perms: {

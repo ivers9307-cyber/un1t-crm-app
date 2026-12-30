@@ -191,6 +191,9 @@ export function PaidTrialEdit({ block, onUpdate, membershipSource, uploadMedia, 
       <Field label="Sub-copy">
         <Textarea value={block.subhead || ''} onChange={(v) => onUpdate({ subhead: v })} maxLength={400} rows={2} />
       </Field>
+      <Field label="Sub-copy on a phone" hint="One short line at the top on phones, so the class times fit on the first screen. The full sub-copy shows under the pay button there.">
+        <Input value={block.subhead_short || ''} onChange={(v) => onUpdate({ subhead_short: v })} maxLength={60} placeholder={classFirstDefaultsFor('paid_trial').subhead_short} />
+      </Field>
       <Field label="What's included" hint="Three ticks on the price panel. Blank lines are skipped.">
         <div className="space-y-2"><FieldGroup>
           <Input value={ticks[0] || ''} onChange={(v) => setTick(0, v)} maxLength={120} placeholder="Unlimited classes for 14 days" />

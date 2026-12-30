@@ -71,14 +71,14 @@ describe('chain order mirrors each hub tab strip', () => {
   })
 
   // The Send step existed only for `sms` holders (every other Send key already
-  // reaches /automations first); it left with the SMS channel (TWILIO-RETIRE.1).
-  it('Marketing: Automations, Landing page', () => {
-    expect(order('/marketing')).toEqual(['/automations', '/settings/landing-page'])
+  // reaches /sequences first); it left with the SMS channel (TWILIO-RETIRE.1).
+  it('Marketing: Sequences, Landing page', () => {
+    expect(order('/marketing')).toEqual(['/sequences', '/settings/landing-page'])
   })
 
-  it('Operations: Maintenance, Studio, TV, Presentations, Fleet last', () => {
+  it('Operations: Maintenance, Studio, Automations, TV, Presentations, Fleet last', () => {
     expect(order('/operations')).toEqual([
-      '/maintenance', '/studio-management', '/tv-displays', '/presentations', '/admin/fleet',
+      '/maintenance', '/studio-management', '/automations', '/tv-displays', '/presentations', '/admin/fleet',
     ])
   })
 
@@ -173,9 +173,14 @@ describe('the Marketing chain', () => {
     expect(target('/marketing', 'sms')).toBe('/')
   })
 
-  it('the Automations step still matches that page own gate exactly', () => {
-    for (const k of ['automations', 'email', 'whatsapp', 'device_control']) {
-      expect(target('/marketing', k)).toBe('/automations')
+  it('the Sequences step matches that page own gate exactly', () => {
+    for (const k of ['email', 'whatsapp']) expect(target('/marketing', k)).toBe('/sequences')
+  })
+
+  it('the Automations keys open Operations, not Marketing (OPSAUTO.1)', () => {
+    for (const k of ['automations', 'device_control']) {
+      expect(target('/operations', k)).toBe('/automations')
+      expect(target('/marketing', k)).toBe('/')
     }
   })
 })

@@ -2,7 +2,7 @@
 // pattern (after (sales) HUBS.2a, (members) HUBS.2b, (money) HUBS.2c,
 // (team) HUBS.2d, (operations) HUBS.2e): one tab strip shared across
 // the hub's pages without changing any URL (route groups are
-// invisible to the router). /automations keeps its own gate and
+// invisible to the router). /sequences keeps its own gate and
 // header; this layout only adds the strip, and only when the user can
 // see 2+ tabs.
 //
@@ -15,11 +15,11 @@
 // instead of an in-app <Link>, matching the sidebar's own
 // openInNewTab idiom for the same entry (src/lib/nav-items.js). No
 // full-screen escape hatches are needed here (unlike (operations)'s
-// timer/present routes) — every /automations sub-page ([id], templates,
-// devices) already renders with ordinary page chrome (`p-6 max-w-*
+// timer/present routes) — every /sequences sub-page ([id],
+// templates) already renders with ordinary page chrome (`p-6 max-w-*
 // mx-auto` wrappers), so a tab strip above them is chrome-appropriate.
 //
-// DEEP.4 Task 2 (4B) — five CROSS-HUB tabs join Automations/Landing:
+// DEEP.4 Task 2 (4B) — five CROSS-HUB tabs join Sequences/Landing:
 // Send, Sent, Templates, Segments, List health, all hrefs OUTSIDE this
 // route group (communications/(marketing-era) — see that layout's
 // header comment for the ownership move). Same technique as (money)'s

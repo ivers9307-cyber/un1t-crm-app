@@ -121,6 +121,7 @@ export default function UserAssignmentsPanel({
     setError(null)
     setSavedSummary(null)
 
+    const warnings = new Set() // doors that did not go off
     const summary = { created: 0, updated: 0, deleted: 0, master: null }
 
     try {
@@ -157,6 +158,7 @@ export default function UserAssignmentsPanel({
         if (!r.ok || body.success === false) {
           throw new Error(body.error || `${op.kind} at ${op.location_id} failed (${r.status})`)
         }
+        if (body.warning) warnings.add(body.warning)
         if (op.kind === 'create') summary.created++
         else if (op.kind === 'update') summary.updated++
         else if (op.kind === 'delete') summary.deleted++
@@ -177,6 +179,10 @@ export default function UserAssignmentsPanel({
 
       setSavedSummary(summary)
       router.refresh()
+      if (warnings.size > 0) {
+        setError(`Saved. ${[...warnings].join(' ')}`)
+        return // stays open, so it is read
+      }
       // Auto-close after a brief moment so the user sees the success state.
       setTimeout(onClose, 750)
     } catch (e) {

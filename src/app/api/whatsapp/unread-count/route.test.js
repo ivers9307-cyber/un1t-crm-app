@@ -5,7 +5,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
-vi.mock('@/lib/inbox-followup-config', () => ({ readInboxFollowupConfig: vi.fn(async () => ({ quietHours: 48, nudgeEnabled: false })) }))
 vi.mock('@/lib/auth', async (importOriginal) => ({ ...(await importOriginal()), getCurrentUser: vi.fn() }))
 vi.mock('@/lib/permissions', async (importOriginal) => ({ ...(await importOriginal()), hasPermission: vi.fn() }))
 
@@ -13,7 +12,6 @@ import { GET } from './route.js'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
 import { createServerClient } from '@/lib/supabase'
-import { readInboxFollowupConfig } from '@/lib/inbox-followup-config'
 import { LOC_A, person } from '../../../../../tests/helpers/owner-at-location-callers.js'
 
 const NEEDS_REPLY = { resolved_at: null, last_message_at: '2026-11-20T10:00:00Z', last_message_direction: 'inbound', agent_handed_off_at: null }
@@ -82,8 +80,8 @@ describe('GET /api/whatsapp/unread-count', () => {
     }
   })
 
-  it('counts a Mia handoff request, and leaves out a coach-replied thread inside the quiet window', async () => {
-    const t = new Date(Date.now() - 10 * 3600_000).toISOString()
+  it('counts a Mia handoff request, and leaves out a thread a coach replied to, however quiet', async () => {
+    const t = new Date(Date.now() - 300 * 3600_000).toISOString()
     const rows = {
       whatsapp_conversations: [
         { ...ANSWERED, handoff_requested_at: t },
@@ -98,7 +96,5 @@ describe('GET /api/whatsapp/unread-count', () => {
       },
     })
     expect((await (await GET(new Request('http://localhost/x'))).json()).data.count).toBe(1)
-    readInboxFollowupConfig.mockResolvedValueOnce({ quietHours: 4, nudgeEnabled: false })
-    expect((await (await GET(new Request('http://localhost/x'))).json()).data.count).toBe(2)
   })
 })

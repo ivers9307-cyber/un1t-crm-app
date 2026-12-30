@@ -1,23 +1,26 @@
 // /events — operator index of events at the active location.
 // Multi-kind from mig 122 (race + workshop + seminar + open_day +
 // masterclass). Same race_events table, kind discriminator drives
-// per-row visual differences (kind tag) + which actions show
-// (e.g. "Race day" link is race-only). One row is EventListRow.
+// per-row visual differences + which actions show (e.g. "Race day" link is
+// race-only). The list itself (next event, months, filters) is EventsBrowser.
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermission } from '@/lib/permissions'
-import { Plus, Flag, Tag as TagIcon, BarChart3 } from 'lucide-react'
+import { Plus, Tag as TagIcon, BarChart3 } from 'lucide-react'
 import { resolveCustomerBaseUrl } from '@/lib/tenant-host'
 import { ADMIN_ROLES } from '@/lib/schemas'
 import { orderEventsForBrowse } from '@shared/events'
 import { eventToday } from '@/lib/event-day'
 import { sharedEventsOrFilterFor } from '@/lib/event-visibility'
 import { showsDonationsLink } from '@/lib/charity-donations'
-import { Button, EmptyState, PageHeader, Tabs } from '@/components/ui'
-import EventListRow from '@/components/EventListRow'
+import { Button, PageHeader } from '@/components/ui'
+import EventsBrowser from '@/components/EventsBrowser'
+import { eventHostOptions, eventKindOptions } from '@shared/event-list'
+import { previewEventUrl } from '@/lib/event-attribution'
+import { EVENT_LIST_COLUMNS, loadWaitingCounts, shapeEventForList } from '@/lib/event-list-facts'
 import { logWarn } from '@/lib/log'
 import { staffReportAccess } from '@/lib/event-reports-load'
 
@@ -56,14 +59,7 @@ export default async function EventsIndexPage(props) {
     const orFilter = await sharedEventsOrFilterFor(db, activeLocationId)
     const { data, error } = await db
       .from('race_events')
-      .select(`
-        id, name, slug, race_date, start_time, capacity, capacity_mode, allowed_team_sizes,
-        active, kind, shared, location_id, charity_enabled, registration_opens_at, registration_closes_at,
-        locations:location_id ( id, timezone ),
-        host:event_hosts!host_id ( id, name, organization_id ),
-        waves:race_waves ( capacity ),
-        registrations:race_registrations ( id, status, team:teams ( size ) )
-      `)
+      .select(EVENT_LIST_COLUMNS)
       .or(orFilter)
       .order('race_date', { ascending: false })
     races = data || []
@@ -80,14 +76,7 @@ export default async function EventsIndexPage(props) {
   if (orgId && ADMIN_ROLES.includes(user.role)) {
     const { data: hosted, error: hostedErr } = await db
       .from('race_events')
-      .select(`
-        id, name, slug, race_date, start_time, capacity, capacity_mode, allowed_team_sizes,
-        active, kind, shared, location_id, registration_opens_at, registration_closes_at,
-        locations:location_id ( id, timezone ),
-        host:event_hosts!host_id ( id, name, organization_id ),
-        waves:race_waves ( capacity ),
-        registrations:race_registrations ( id, status, team:teams ( size ) )
-      `)
+      .select(EVENT_LIST_COLUMNS)
       .not('host_id', 'is', null)
       .order('race_date', { ascending: false })
       .limit(200)
@@ -102,7 +91,8 @@ export default async function EventsIndexPage(props) {
   }
 
   // TZ.9: upcoming by each event's own studio day (the zone rides the read).
-  const { upcoming, past } = orderEventsForBrowse(races, (e) => eventToday(e))
+  const now = Date.now()
+  const { upcoming, past } = orderEventsForBrowse(races, (e) => eventToday(e, now))
 
   const visible = tab === 'past' ? past : upcoming
   // CHARITY.12 — the Donations link also shows for an event whose section is
@@ -144,11 +134,22 @@ export default async function EventsIndexPage(props) {
     return baseUrl ? `${baseUrl}/event/${r.slug}` : `/event/${r.slug}`
   }
 
+  // EVENTSLIST.1 — the browser half gets each event as a row needs it, never
+  // the registrations themselves.
+  const waiting = tab === 'upcoming' ? await loadWaitingCounts(db, visibleIds) : undefined
+  const events = visible.map((r) => ({
+    ...shapeEventForList(r, { now, waiting }),
+    preview_url: previewEventUrl(publicUrlFor(r)),
+    show_donations: showsDonationsLink(r, donationEventIds),
+    show_raffle: Boolean(r.charity_enabled),
+  }))
+  // From both tabs, so a filter still has its choice after changing tab.
+  const everything = races.map((r) => ({ kind: r.kind, hosted_by: r.host?.name || null }))
+
   return (
     <div className="max-w-6xl px-4 py-5 md:px-8">
       <PageHeader
         title="Events"
-        context="Races, workshops, seminars, open days and masterclasses at this location. Customers sign up on each event's public page."
         action={(
           <div className="flex flex-wrap items-center gap-2">
             {/* EVENTREPORTS.1: the reports carry money, so the link shows only to
@@ -160,11 +161,7 @@ export default async function EventsIndexPage(props) {
             <Button as={Link} className="max-md:min-h-[44px]" icon={Plus} href="/events/new">New event</Button>
           </div>
         )}
-      >
-        {/* Server-rendered via the ?tab= search param, so the page stays a
-            pure server component. */}
-        <Tabs tabs={tabs} activeId={tab} label="Which events to show" />
-      </PageHeader>
+      />
 
       {hostedFailed && !listFailed && (
         <div role="alert" className={`mb-4 ${ERROR}`}>
@@ -176,26 +173,16 @@ export default async function EventsIndexPage(props) {
         <div role="alert" className={`mb-4 ${ERROR}`}>Could not load this location&apos;s events. Reload the page to try again.</div>
       )}
 
-      {visible.length === 0 ? (!listFailed && !hostedFailed && (
-        <EmptyState
-          icon={<Flag size={28} aria-hidden="true" />}
-          title={tab === 'past' ? 'No past events yet' : 'No upcoming events'}
-          description={tab === 'past' ? 'An event moves here the day after it runs.' : 'Create one to get started.'}
-          action={tab === 'upcoming' ? <Button as={Link} variant="secondary" icon={Plus} href="/events/new">Create an event</Button> : undefined}
-        />
-      )) : (
-        <ul className="divide-y divide-un1t-border border-y border-un1t-border">
-          {visible.map((r) => (
-            <EventListRow
-              key={r.id}
-              event={r}
-              publicUrl={publicUrlFor(r)}
-              isPast={tab === 'past'}
-              showDonations={showsDonationsLink(r, donationEventIds)}
-            />
-          ))}
-        </ul>
-      )}
+      {/* Keyed by studio: a search typed at one never hides events at another. */}
+      <EventsBrowser
+        key={activeLocationId || 'none'}
+        events={events}
+        tab={tab}
+        tabs={tabs}
+        kinds={eventKindOptions(everything)}
+        hosts={eventHostOptions(everything)}
+        loadFailed={listFailed || hostedFailed}
+      />
     </div>
   )
 }

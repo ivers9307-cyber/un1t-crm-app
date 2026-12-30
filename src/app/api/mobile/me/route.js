@@ -16,6 +16,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import { createServerClient } from '@/lib/supabase'
 import { zoneOfLocation } from '@/lib/location-time'
+import { getAppHost } from '@/lib/app-host-auth'
 
 export const runtime = 'nodejs'
 
@@ -66,10 +67,12 @@ export async function GET() {
 
   // Phase 2: the staff member's own bottom-bar arrangement per location.
   const db = createServerClient()
-  const { data: barPrefRows } = await db
-    .from('mobile_bar_prefs')
-    .select('location_id, bar')
-    .eq('profile_id', user.id)
+  // HOSTAPP.1 — the host this login is also linked to, if any: the app then
+  // shows "My events". Null while a master is viewing as someone else.
+  const [{ data: barPrefRows }, appHost] = await Promise.all([
+    db.from('mobile_bar_prefs').select('location_id, bar').eq('profile_id', user.id),
+    getAppHost().catch(() => null),
+  ])
   const staffBarByLocation = {}
   for (const row of (barPrefRows || [])) staffBarByLocation[row.location_id] = row.bar || []
 
@@ -78,6 +81,7 @@ export async function GET() {
     data: {
       profile: safeProfile,
       impersonatingFrom,
+      host: appHost ? { id: appHost.host.id, name: appHost.host.name } : null,
       locations: (user.locations || []).map(l => ({
         id: l.id,
         name: l.name,

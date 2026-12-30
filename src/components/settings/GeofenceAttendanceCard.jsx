@@ -98,7 +98,7 @@ export default function GeofenceAttendanceCard({ locationId }) {
   return (
     <SettingSection
       title="Geofence attendance"
-      hint={<>When this is on, the staff mobile app detects arrival at the gym and stamps shift attendance automatically. Staff at this studio must grant &quot;Always&quot; location access before they can use the app (exempt them per person in the staff editor).</>}
+      hint={<>When this is on, the staff mobile app detects arrival at the gym and stamps shift attendance automatically. People on the rota here are asked for &quot;Always&quot; location access before they can use the rest of the app. They can ask to do without it and clock in by hand; you answer on Approvals.</>}
       state={state} what="the geofence settings" onRetry={reload} reason={reason}
     >
       <MainSwitch canEdit={canEdit} label="Stamp arrivals by location" name="Enable geofence attendance" checked={enabled} onChange={setEnabled} />

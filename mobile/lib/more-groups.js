@@ -4,7 +4,7 @@
 const TOP = ['approvals', 'briefs']
 const GROUPS = [
   { title: 'Sales and members', keys: ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar'] },
-  { title: 'Team and money', keys: ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'contracts', 'policies'] },
+  { title: 'Team and money', keys: ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'setup', 'contracts', 'policies'] },
   { title: 'Operations', keys: ['studio', 'events', 'hyrox', 'reports', 'cars', 'features', 'impersonate'] },
 ]
 // Shown on App settings (settings/app.jsx).

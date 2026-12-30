@@ -8,6 +8,8 @@
 // only; text on the pale card is black alpha or the -700 ramp.
 
 export const TRIAL_CARD = 'w-full max-w-lg rounded-3xl bg-lp-pale text-black p-6 sm:p-8 shadow-xl shadow-black/10'
+// TRIALPHONE.1 — the same card with less padding on a phone.
+export const TRIAL_CARD_COMPACT = 'w-full max-w-lg rounded-3xl bg-lp-pale text-black px-5 py-4 sm:p-8 shadow-xl shadow-black/10'
 export const TRIAL_INPUT = 'w-full bg-white border border-black/15 rounded-xl px-4 py-3.5 text-base text-black placeholder-black/40 focus:outline-none focus:border-black/60'
 // The same recipe as ClassPickStep's PICK_CTA_CLS (spelled here so this
 // module keeps no imports).
