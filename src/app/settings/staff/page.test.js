@@ -31,11 +31,14 @@ vi.mock('@/lib/auth', async (importOriginal) => ({
 
 vi.mock('@/lib/supabase', () => ({ createServerClient: vi.fn() }))
 vi.mock('@/lib/staff-setup', async (importOriginal) => ({ ...(await importOriginal()), loadStaffSetups: vi.fn(async () => []), loadAskable: vi.fn(async () => []) }))
+vi.mock('@/lib/staff-overview', () => ({ loadStaffOverview: vi.fn(async () => []) }))
 
 import StaffIndexPage from './page.js'
 import StaffSearchableList from '@/components/settings/StaffSearchableList'
 import ArchivedStaffList from '@/components/settings/ArchivedStaffList'
 import StaffSetupList from '@/components/settings/StaffSetupList'
+import StaffOverview from '@/components/settings/StaffOverview'
+import { loadStaffOverview } from '@/lib/staff-overview'
 import { Tabs } from '@/components/ui'
 import { loadStaffSetups } from '@/lib/staff-setup'
 import { getCurrentUser } from '@/lib/auth'
@@ -294,6 +297,16 @@ describe('/settings/staff — Setup tab', () => {
     expect(listProps(tree, StaffSetupList)).toBeNull()
     expect(listProps(tree)).not.toBeNull()
     expect(loadStaffSetups).not.toHaveBeenCalled()
+    expect(loadStaffOverview).not.toHaveBeenCalled()
+  })
+  it('the team table is drawn under it, and one that cannot be read leaves the list alone', async () => {
+    getCurrentUser.mockResolvedValue(owner())
+    loadStaffOverview.mockResolvedValueOnce([{ profile_id: 'a' }])
+    expect(listProps(await setupPage(), StaffOverview).rows).toHaveLength(1)
+    loadStaffOverview.mockRejectedValueOnce(new Error('timeout'))
+    const tree = await setupPage()
+    expect(listProps(tree, StaffOverview)).toBeNull()
+    expect(listProps(tree, StaffSetupList)).not.toBeNull()
   })
   it('a list that cannot be read is never drawn as empty', async () => {
     getCurrentUser.mockResolvedValue(owner())

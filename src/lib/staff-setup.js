@@ -124,7 +124,7 @@ async function readSignedIn(db, id) {
   }
 }
 
-async function readPhones(db, ids) {
+export async function readPhones(db, ids) {
   try {
     const rows = await selectAllByKeys(ids, (keys, from, to) => db.from('device_tokens')
       .select('id, user_id').in('user_id', keys).order('id').range(from, to))
@@ -136,7 +136,7 @@ async function readPhones(db, ids) {
 }
 
 /** The studios this caller owns, and the people at them they may act on (the staff form's rule). */
-async function loadTheirPeople(db, user, { self = false } = {}) {
+export async function loadTheirPeople(db, user, { self = false } = {}) {
   const { locations, error } = await loadStaffFormLocations(db)
   if (error) throw new Error('studios could not be read')
   const studios = new Map(locations.filter((l) => user.isMaster || user.rolesByLocation?.[l.id] === 'owner').map((l) => [l.id, l]))
