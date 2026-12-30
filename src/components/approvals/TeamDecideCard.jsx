@@ -35,7 +35,7 @@ function answerWarnings(body) {
 
 export default function TeamDecideCard({
   item, providerKey, providerLabel, timezone = null, onDecided, extra, activeStudioId = null,
-  approveDisabledReason, afterApprove, onApproveFailure, startingReason = '',
+  approveDisabledReason, afterApprove, onApproveFailure,
 }) {
   const cfg = TEAM_ACTIONS[providerKey]
   const [mode, setMode] = useState('idle') // 'idle' | 'confirm' | 'decline' | 'other'
@@ -165,7 +165,7 @@ export default function TeamDecideCard({
         {cfg.other && (
           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setError(null); setMode('other') }}>{cfg.other.label}</Button>
         )}
-        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setError(null); setReason((r) => r || startingReason); setMode('decline') }}>{cfg.declineLabel}</Button>
+        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setError(null); setMode('decline') }}>{cfg.declineLabel}</Button>
         <Button type="button" size="sm" variant="primary" loading={busy} disabled={busy || blocked} onClick={pressApprove}>{cfg.approveLabel}</Button>
         {blocked && <span className="w-full text-sm text-un1t-subtle md:text-right">{approveDisabledReason}</span>}
       </>

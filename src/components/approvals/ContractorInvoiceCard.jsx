@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui'
 import { rosterComparisonSummary } from '@shared/contractor-invoice-review'
-import { startingRejectReason } from '@/lib/contractor-invoice-words'
 import { loadInvoiceRosterCheck } from '@/lib/approvals/team-actions'
 import { RosterCheckNotes } from '../RosterCheckNotes'
 import { CARD_NOTE } from './card-styles'
@@ -58,7 +57,6 @@ export default function ContractorInvoiceCard({ item, ...rest }) {
       providerKey="contractor_invoices"
       {...rest}
       extra={extra}
-      startingReason={startingRejectReason(comparison)}
       approveDisabledReason={check.state === 'ready' ? undefined : (check.state === 'loading' ? 'Checking the roster…' : 'Approve is off until the roster check loads.')}
     />
   )

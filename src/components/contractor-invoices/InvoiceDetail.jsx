@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback } from 'react'
 import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { periodLabel } from '@/lib/contractor-invoices'
 import { Button, EmptyState, Field, Loading, SidePanel } from '@/components/ui'
-import { startingRejectReason } from '@/lib/contractor-invoice-words'
 import { INPUT } from '../field-classes'
 import { CARD_LINK, CARD_NOTE, PANEL_BUTTONS } from '../approvals/card-styles'
 import { RosterCheckNotes } from '../RosterCheckNotes'
@@ -110,7 +109,6 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
   }
 
   const working = actionState === 'working' || actionState === 'working-paid'
-  const comparison = data?.review_comparison?.primary?.comparison
   const canDecide = reviewerMode && data?.status === 'submitted'
   // Contractor self-revoke: only the owner of the invoice while it's still
   // pending review.
@@ -160,7 +158,7 @@ export default function InvoiceDetail({ invoiceId, reviewerMode, zone = null, on
       <div className="space-y-3 border-t border-un1t-border pt-4">
         {error && <p role="alert" className={CARD_NOTE.bad}>{error}</p>}
         <div className="flex gap-2">
-          <Button type="button" variant="secondary" disabled={working} onClick={() => { setError(null); setReason((r) => r || startingRejectReason(comparison)); setActionState('confirming-decline') }}>Decline</Button>
+          <Button type="button" variant="secondary" disabled={working} onClick={() => { setError(null); setActionState('confirming-decline') }}>Decline</Button>
           <Button type="button" className="flex-1" loading={working} onClick={() => approve()}>{working ? 'Approving…' : 'Approve & forward to Xero'}</Button>
         </div>
         <Button type="button" variant="ghost" className="w-full" disabled={working} onClick={() => { setError(null); setActionState('confirming-paid') }}>
