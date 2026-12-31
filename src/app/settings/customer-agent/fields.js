@@ -34,6 +34,7 @@
 import {
   defaultHoldingMessage, defaultWelcomeGreeting, DEFAULT_BOOKING_CTA_LABEL, DEFAULT_BOOKING_FLOW_TEXT,
   DEFAULT_FLOW_BOOKING_ACK_TEXT, DEFAULT_FLOW_BOOKING_HOLDING_TEXT, DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT,
+  DEFAULT_PAYMENT_CONFIRMED_TEXT, DEFAULT_PAYMENT_WATCH_HANDOFF_TEXT,
 } from '@/lib/agent/default-copy'
 import { productName } from '@/lib/brand-name'
 import { BOOKING_CTA_LABEL_MAX } from './save-payload'
@@ -46,6 +47,7 @@ export const SECTION_KEYS = Object.freeze([
 export const MESSAGE_GROUPS = Object.freeze([
   Object.freeze({ key: 'greeting', title: 'Greeting and links' }),
   Object.freeze({ key: 'bookings', title: 'Bookings' }),
+  Object.freeze({ key: 'payments', title: 'Overdue payments (Glofox)' }),
   Object.freeze({ key: 'booking-form', title: 'WhatsApp booking form' }),
   Object.freeze({ key: 'events-credits', title: 'Events and credits' }),
   Object.freeze({ key: 'hatch-payments', title: 'Payments at Hatch' }),
@@ -162,6 +164,14 @@ const FIELDS = [
   message('approval_decline_text', 'bookings', 'Request declined message',
     "Sorry, we couldn't complete that request this time. The team will be in touch to help.",
     'Sent to the customer when you decline a request the agent queued.'),
+
+  // ── Messages: Overdue payments (MIACARD.1) ──────────────────
+  message('payment_confirmed_text', 'payments', 'Payment received message',
+    DEFAULT_PAYMENT_CONFIRMED_TEXT,
+    'Sent once when a customer said they updated their card or just paid, and the payment then shows as paid in Glofox.'),
+  message('payment_watch_handoff_text', 'payments', 'Payment needs the team message',
+    DEFAULT_PAYMENT_WATCH_HANDOFF_TEXT,
+    'Sent when that payment has not gone through after 8 hours, or needs checking first (for example it does not match the offer they bought). The conversation is handed to the team.'),
 
   // ── Messages: WhatsApp booking form ─────────────────────────
   // booking_flow_text is new at the studio, and Hatch only there: Mia sends

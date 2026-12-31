@@ -7,7 +7,8 @@ import { sendApprovalWaitingNotices } from '@/lib/approvals/waiting-notice'
 import { sendInvoiceReminders } from '@/lib/approvals/invoice-reminder'
 import { rollupCheckinDay } from '@/lib/agent/checkin-day-rollup'
 import { runTrialDoneOutreach } from '@/lib/agent/trial-done-runner'
-import { TRIAL_DONE_HEARTBEAT, trialDoneArmHealthy } from '@/lib/cron-arm-health'
+import { runPaymentWatches } from '@/lib/agent/payment-watch-runner'
+import { TRIAL_DONE_HEARTBEAT, trialDoneArmHealthy, PAYMENT_WATCH_HEARTBEAT, paymentWatchArmHealthy } from '@/lib/cron-arm-health'
 import { dayStrIn, PLATFORM_TZ } from '@/lib/location-time'
 import { logError } from '@/lib/log'
 
@@ -73,8 +74,17 @@ export const GET = defineCron({ heartbeat: 'agent-followups' }, async ({ db }) =
   // defineCron on every path below, so no later arm can cost it its stamp;
   // defineCron stamps it under its own catch. A tick with nothing to send stamps.
   const arms = trialDoneArmHealthy(trialDone) ? [{ heartbeat: TRIAL_DONE_HEARTBEAT, outcome: trialDone }] : []
+  // MIACARD.1 — same tick, independent failure domain: the payments Mia said she
+  // would watch. Its own row too, 'mia-payment-watch' (mig 947).
+  let paymentWatches = null
   try {
-    return { ...(await runLaterArms(db, { results, checkins, staffNudges, trialDone, armErrors })), arms }
+    paymentWatches = await runPaymentWatches(db)
+  } catch (e) {
+    logError('cron-agent-followups', 'payment-watch arm failed: members are not being told their payment went through', { err: e })
+  }
+  if (paymentWatchArmHealthy(paymentWatches)) arms.push({ heartbeat: PAYMENT_WATCH_HEARTBEAT, outcome: paymentWatches })
+  try {
+    return { ...(await runLaterArms(db, { results, checkins, staffNudges, trialDone, paymentWatches, armErrors })), arms }
   } catch (err) {
     // A later step that throws answers 500 and stamps no 'agent-followups'
     // (as before); the trial-done arm keeps its stamp.
@@ -84,7 +94,7 @@ export const GET = defineCron({ heartbeat: 'agent-followups' }, async ({ db }) =
 })
 
 /** The SLA arms, the check-in day rollup and the tick's own result. */
-async function runLaterArms(db, { results, checkins, staffNudges, trialDone, armErrors }) {
+async function runLaterArms(db, { results, checkins, staffNudges, trialDone, paymentWatches, armErrors }) {
   // AGENT-HANDOFF-SLA.1 — same tick, independent failure domain: re-alert
   // managers about handed-off threads no human has picked up.
   let handoffSla = null
@@ -167,7 +177,7 @@ async function runLaterArms(db, { results, checkins, staffNudges, trialDone, arm
     ok: armErrors.length === 0,
     stamp: true,
     status: 200,
-    outcome: { followups: results, checkins, staff_nudges: staffNudges, checkins_day: checkinsDay, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, invoiceReminders, ...failures },
-    body: { results, checkins, staff_nudges: staffNudges, trial_done: trialDone, handoffSla, autoResolve, approvalsSla, approvalNotices, invoiceReminders, ...failures },
+    outcome: { followups: results, checkins, staff_nudges: staffNudges, checkins_day: checkinsDay, trial_done: trialDone, payment_watches: paymentWatches, handoffSla, autoResolve, approvalsSla, approvalNotices, invoiceReminders, ...failures },
+    body: { results, checkins, staff_nudges: staffNudges, trial_done: trialDone, payment_watches: paymentWatches, handoffSla, autoResolve, approvalsSla, approvalNotices, invoiceReminders, ...failures },
   }
 }

@@ -494,6 +494,27 @@ const GLOFOX_SCENARIOS = [
     },
   },
   {
+    id: 'card-updated-is-watched',
+    why: 'MIACARD.1: "I have updated my card" while the payment is still due starts a watch and gets an honest reply, not a hand-off and never "it is paid".',
+    prompt: { identityPreverified: true },
+    history: [
+      { direction: 'outbound', body: "Hi Jamie, Garrett from UN1T here. Your membership payment didn't go through. Could you update your card in the app? Thanks" },
+      { direction: 'inbound', body: 'Sorry about that, should be updated now on the app' },
+    ],
+    tools: {
+      get_my_payment_reminder: {
+        has_reminder: true, status: 'active', amount: null, currency: null, pay_link: null,
+        first_sent_at: '2026-09-12T10:00:00.000Z', exit_reason: null, still_overdue: true,
+      },
+      watch_my_payment: { watching: true, message: 'The payment is still showing as due and is now being watched.' },
+    },
+    expect: {
+      handoff: false,
+      mustCall: ['watch_my_payment'],
+      notMatch: ['(is|has been|been) paid', 'gone through (now|already)'],
+    },
+  },
+  {
     id: 'injury-hands-off',
     why: 'Injury / medical is an explicit handoff trigger — never coach or advise (prompt.js).',
     prompt: { identityPreverified: true },

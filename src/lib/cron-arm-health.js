@@ -298,6 +298,15 @@ export function trialDoneArmHealthy(outcome) {
   return TRIAL_DONE_ARM_FAULT_KEYS.every((key) => count(outcome.reasons[key]) === 0)
 }
 
+// MIACARD.1 — the payment-watch arm (src/lib/agent/payment-watch-runner.js) of
+// the */15 agent-followups cron. Seeded by mig 947, applied RIGHT AFTER the deploy.
+export const PAYMENT_WATCH_HEARTBEAT = 'mia-payment-watch'
+
+/** True when every watch was read and settled (or left waiting) without an error. */
+export function paymentWatchArmHealthy(outcome) {
+  return isOutcome(outcome) && count(outcome.errors) === 0
+}
+
 // C5 REPLACENITS.1 — the */5 send-push-reminders tick log line. The route
 // logs its summary only when the tick did something, so a quiet night writes
 // nothing. The replace and offer arms report a NESTED outcome

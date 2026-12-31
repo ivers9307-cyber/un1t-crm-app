@@ -68,6 +68,18 @@ export const ACCOUNT_TOOLS = [
       'conversation.',
     input_schema: { type: 'object', properties: {} },
   },
+  // MIACARD.1 — offered in the Glofox block only (tool-blocks.js).
+  {
+    name: 'watch_my_payment',
+    description:
+      "Start watching the VERIFIED customer's overdue payment after they say they have just updated " +
+      'their card or just paid. The system then messages them here once the payment has gone through, ' +
+      'or passes it to the team if it does not. It takes no payment and changes nothing on their ' +
+      'account. Do not use it when they dispute the payment or the amount, or say they had already ' +
+      'paid before the reminder: hand off instead. Only works after verify_identity has succeeded ' +
+      'this conversation.',
+    input_schema: { type: 'object', properties: {} },
+  },
   {
     name: 'get_my_next_class',
     description:
@@ -550,7 +562,28 @@ function reminderStatus(row) {
   return 'active'
 }
 
-async function getMyPaymentReminder(db, { verifiedId, locationId }) {
+// MIACARD.1 — staff also send the reminder by hand from the inbox. That leaves
+// a template message and no enrolment, and names no invoice, so what is owed is
+// read live from Glofox. Only one newer than the newest run counts.
+const HAND_SENT_REMINDER_TEMPLATES = ['outstanding_payment_']
+const HAND_SENT_REMINDER_DAYS = 14
+
+async function handSentReminder(db, { ids, nowMs }) {
+  const { data, error } = await db.from('whatsapp_messages')
+    .select('contact_id, template_name, created_at')
+    .in('contact_id', ids)
+    .in('template_name', HAND_SENT_REMINDER_TEMPLATES)
+    .eq('direction', 'outbound')
+    .not('status', 'eq', 'failed')
+    .gte('created_at', new Date(nowMs - HAND_SENT_REMINDER_DAYS * 86400_000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
+async function getMyPaymentReminder(db, { verifiedId, locationId, nowMs = Date.now() }) {
   try {
     // Lazy imports, like glofox-catalog above: dunning-payment pulls the
     // enrolment-status helper (a service client) and glofox pulls the
@@ -577,6 +610,17 @@ async function getMyPaymentReminder(db, { verifiedId, locationId }) {
       .limit(1)
       .maybeSingle()
     if (error) throw error
+
+    const byHand = await handSentReminder(db, { ids, nowMs })
+    if (byHand && (!row || byHand.created_at > row.enrolled_at)) {
+      const { glofoxAccountOf, readOverdue } = await import('./payment-watch')
+      const account = await glofoxAccountOf(db, ids)
+      const overdue = account ? await readOverdue(db, { locationId, memberId: account.glofox_member_id }) : { ok: false }
+      return {
+        ...NO_REMINDER, has_reminder: true, status: 'active', first_sent_at: byHand.created_at,
+        still_overdue: overdue.ok ? overdue.ids.length > 0 : 'unknown',
+      }
+    }
     if (!row) return { ...NO_REMINDER }
 
     const payment = paymentFromEnrollment(row)
@@ -783,8 +827,13 @@ export async function executeAccountTool(toolName, input, ctx) {
     return result
   }
 
+  if (toolName === 'watch_my_payment') {
+    const { startPaymentWatch } = await import('./payment-watch')
+    return startPaymentWatch(ctx)
+  }
+
   if (toolName === 'get_my_payment_reminder') {
-    return getMyPaymentReminder(db, { verifiedId, locationId })
+    return getMyPaymentReminder(db, { verifiedId, locationId, nowMs: ctx.nowMs })
   }
 
   if (toolName === 'get_my_next_class') {

@@ -49,7 +49,7 @@ const enrol = (over = {}) => ({
 // transactional row for the contact ids it was asked for. `trace` captures
 // the select column strings so a phantom column (ENROLFIX.1) is caught here,
 // not by a 400 in production.
-function stubDb({ groupId = null, members = [], contacts = [], enrollments = [], groupError = null, enrolError = null, trace = {}, membershipSource = 'glofox' } = {}) {
+function stubDb({ groupId = null, members = [], contacts = [], enrollments = [], groupError = null, enrolError = null, trace = {}, membershipSource = 'glofox', messages = [], messageError = null } = {}) {
   return {
     from(table) {
       const st = { cols: '', filters: {}, order: null, limit: null }
@@ -79,6 +79,11 @@ function stubDb({ groupId = null, members = [], contacts = [], enrollments = [],
             .sort((a, b) => (a.enrolled_at < b.enrolled_at ? 1 : -1))
           return single ? { data: rows[0] || null, error: null } : { data: rows, error: null }
         }
+        if (table === 'whatsapp_messages') {
+          if (messageError) return { data: null, error: messageError }
+          const rows = messages.filter((m) => st.filters.contact_id.includes(m.contact_id) && st.filters.template_name.includes(m.template_name))
+          return { data: rows[0] || null, error: null }
+        }
         return single ? { data: null, error: null } : { data: [], error: null }
       }
       const b = {
@@ -87,6 +92,8 @@ function stubDb({ groupId = null, members = [], contacts = [], enrollments = [],
         in(col, vals) { st.filters[col] = vals; return b },
         order(col, opts) { st.order = { col, ...(opts || {}) }; return b },
         limit(n) { st.limit = n; return b },
+        gte() { return b },
+        not() { return b },
         range() { return b }, // ORGCONTACTS.2: studiosOfContacts paginates contact_studios (answered empty here)
         async maybeSingle() { return settle(true) },
         async single() { return settle(true) },
@@ -377,5 +384,34 @@ describe('get_my_payment_reminder · executor', () => {
     expect(res.error).not.toContain('policy xyz')
     expect(res.has_reminder).toBeUndefined()
     spy.mockRestore()
+  })
+})
+
+// MIACARD.1 — staff also send the reminder by hand (template
+// outstanding_payment_). It leaves no enrolment, so Mia used to answer "no
+// record of any reminder" and hand the member straight over.
+describe('get_my_payment_reminder · a reminder staff sent by hand', () => {
+  const byHand = (over = {}) => ({ contact_id: 'c1', template_name: 'outstanding_payment_', created_at: '2026-12-30T17:23:00.000Z', ...over })
+  const contacts = [{ id: 'c1', glofox_member_id: MEMBER, location_id: 'loc1' }]
+
+  it('counts as a reminder, and what is owed is read live from Glofox', async () => {
+    const res = await run(stubDb({ contacts, messages: [byHand()] }))
+    expect(res).toMatchObject({ has_reminder: true, status: 'active', still_overdue: true, first_sent_at: '2026-12-30T17:23:00.000Z', amount: null, pay_link: null })
+  })
+  it('nothing overdue any more → still_overdue false', async () => {
+    vi.mocked(getGlofoxOverdueInvoices).mockResolvedValue({ ok: true, status: 200, invoiceIds: [], error: null })
+    expect((await run(stubDb({ contacts, messages: [byHand()] }))).still_overdue).toBe(false)
+  })
+  it('Glofox unreadable → unknown', async () => {
+    vi.mocked(getGlofoxOverdueInvoices).mockResolvedValue({ ok: false, status: 500, invoiceIds: [], error: 'x' })
+    expect((await run(stubDb({ contacts, messages: [byHand()] }))).still_overdue).toBe('unknown')
+  })
+  it('a newer hand-sent reminder wins over an old finished run', async () => {
+    const res = await run(stubDb({ contacts, messages: [byHand()], enrollments: [enrol({ status: 'completed' })] }))
+    expect(res).toMatchObject({ first_sent_at: '2026-12-30T17:23:00.000Z', still_overdue: true, status: 'active' })
+  })
+  it('a run newer than the hand-sent reminder still answers', async () => {
+    const res = await run(stubDb({ contacts, messages: [byHand({ created_at: '2026-09-01T10:00:00.000Z' })], enrollments: [enrol()] }))
+    expect(res).toMatchObject({ amount: '€209', pay_link: LINK })
   })
 })

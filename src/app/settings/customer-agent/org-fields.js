@@ -26,6 +26,7 @@ const ORG_LAYOUT = [
     'holding_message', 'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
     'comp_credits_confirmation_text', 'event_move_confirmation_text', 'event_move_failed_text',
     'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text',
+    'payment_confirmed_text', 'payment_watch_handoff_text',
     // MIAHATCH.2 — the studio editor shows this one under Payments at Hatch.
     'chat_booking_unavailable_text',
     'booking_flow_text', 'flow_booking_ack_text', 'flow_booking_holding_text', 'flow_booking_duplicate_text',

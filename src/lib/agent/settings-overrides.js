@@ -97,6 +97,8 @@ export const INHERITABLE_SCALAR_KEYS = Object.freeze([
   'booking_issue_handoff_text',
   'no_credits_handoff_text',
   'account_conflict_handoff_text',
+  'payment_confirmed_text',
+  'payment_watch_handoff_text',
   'chat_booking_unavailable_text',
   'purchase_offer_intro_text',
   'purchase_link_text',

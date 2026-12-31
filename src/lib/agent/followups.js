@@ -37,6 +37,7 @@ import { isWhatsAppStaffOutbound } from '@/lib/whatsapp-staff-sources'
 import { resolveAgentSettingsForLocation } from './settings-resolve'
 import { selectAll, selectAllByKeys } from '@/lib/select-all'
 import { agentReplyPatch } from '@/lib/inbox-state'
+import { watchedConversationIds } from './payment-watch'
 import { MODEL_FOR } from '@/lib/ai-models'
 
 // MIA-SONNET5 — kept in step with the inbound reply path so a nudge sounds
@@ -721,8 +722,11 @@ export async function runAgentFollowups(db, { nowMs = Date.now() } = {}) {
       continue
     }
 
+    // MIACARD.1 — Mia already said she will message once their payment is through.
+    const watched = await watchedConversationIds(db, (convs || []).map((c) => c.id))
     for (const c of convs || []) {
       try {
+        if (watched.has(c.id)) { results.skipped++; skipLog(c.id, 'payment_watched'); continue }
         // INBOXFOLLOW.2 — a coach snoozed this thread: no proactive message
         // while the snooze is active (done here, not in the query, to keep it simple).
         if (c.snoozed_until && new Date(c.snoozed_until).getTime() > nowMs) {

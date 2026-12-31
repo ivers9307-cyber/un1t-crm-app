@@ -156,6 +156,8 @@ export function buildSavePayload(settings, overridden) {
     booking_issue_handoff_text: settings.booking_issue_handoff_text || null,
     no_credits_handoff_text: settings.no_credits_handoff_text || null,
     account_conflict_handoff_text: settings.account_conflict_handoff_text || null,
+    payment_confirmed_text: settings.payment_confirmed_text || null,
+    payment_watch_handoff_text: settings.payment_watch_handoff_text || null,
     // MIAHATCH.4 — the Hatch booking and payment copy (a blank is null: the code default).
     ...Object.fromEntries(HATCH_COPY_FIELDS.map(({ key }) => [key, (settings[key] || '').trim() || null])),
     approval_decline_text: settings.approval_decline_text || null,

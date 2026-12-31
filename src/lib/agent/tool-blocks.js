@@ -15,7 +15,7 @@
 // the executors can import tool-capability.js without a cycle.
 
 import {
-  UN1T_WRITE_TOOL_NAMES, UN1T_PURCHASE_TOOL_NAMES, providerTakesBookings,
+  UN1T_WRITE_TOOL_NAMES, UN1T_PURCHASE_TOOL_NAMES, GLOFOX_BLOCK_ONLY_TOOL_NAMES, providerTakesBookings,
 } from './tool-capability'
 import { PURCHASE_TOOLS } from './purchase-tools'
 
@@ -100,7 +100,7 @@ const UN1T_CLASS_LIST_SCHEMA = Object.freeze({
  */
 export function deriveUn1tReadTools(tools, { dual = false } = {}) {
   return tools
-    .filter((t) => dual || !UN1T_READ_DROPPED.has(t.name))
+    .filter((t) => !GLOFOX_BLOCK_ONLY_TOOL_NAMES.has(t.name) && (dual || !UN1T_READ_DROPPED.has(t.name)))
     .map((t) => {
       const description = (dual && UN1T_DUAL_TOOL_DESCRIPTIONS[t.name]) || UN1T_TOOL_DESCRIPTIONS[t.name]
       if (!description) return t
