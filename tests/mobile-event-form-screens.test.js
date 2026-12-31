@@ -65,7 +65,7 @@ describe('the event form on the phone (wiring)', () => {
     expect(FORM).toMatch(/const now = latest\.current/)
   })
   it('leaving with something typed asks first', () => {
-    expect(FORM).toMatch(/usePreventRemove\(!savedId && \(dirty \|\| saving \|\| page !== null\)/)
+    expect(FORM).toMatch(/usePreventRemove\(!savedId && !leaving && \(dirty \|\| saving \|\| page !== null\)/)
   })
   it('an event goes on sale only from the check sheet', () => {
     expect(FORM).not.toMatch(/\bactive: /)

@@ -37,22 +37,6 @@ const withUnionedBackgroundModes = (config) =>
     return cfg
   })
 
-// IOS27.2 — points the scene manifest at our own scene delegate, which is Expo's
-// plus one rule: never start a second copy of a running app
-// (mobile/modules/scene-start). expo-build-properties writes the manifest and
-// refuses one it did not write, so this is registered BEFORE it: mods run in
-// reverse, so this one runs after and only swaps the class name.
-const withRepsetSceneDelegate = (config) =>
-  withInfoPlist(config, (cfg) => {
-    const scenes = cfg.modResults.UIApplicationSceneManifest
-      ?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication
-    if (scenes?.length !== 1) {
-      throw new Error('withRepsetSceneDelegate: expected the scene manifest from expo-build-properties')
-    }
-    scenes[0] = { ...scenes[0], UISceneDelegateClassName: 'RepsetSceneDelegate' }
-    return cfg
-  })
-
 export default ({ config }) => ({
   ...config,
   // REBRAND.2 (2026-07-27) — "CF Studio" → "Repset", the platform brand
@@ -147,7 +131,7 @@ export default ({ config }) => ({
   // with its matching native packages (React Native 0.86.0 → 0.86.3). Native →
   // new EAS Build and store release, NEVER an OTA; runtimeVersion moves to
   // 2.5.0 in lockstep (see the runtimeVersion log below).
-  version: '2.5.0',
+  version: '2.6.0',
   // We ship iOS + Android only. Without this, Expo defaults to
   // ['ios','android','web'] and `eas update` exports for web too —
   // which crashes the publish because react-native-web isn't installed.
@@ -232,6 +216,22 @@ export default ({ config }) => ({
       // never have to re-answer the "are you using encryption?"
       // question in App Store Connect for each version.
       ITSAppUsesNonExemptEncryption: false,
+      // IOS27.2, EXPO58.1 — Expo's own scene manifest, except that it names our
+      // delegate (mobile/modules/scene-start): it keeps the running app when a
+      // scene connects to it. Written out whole and not patched by a plugin:
+      // Expo's copy is in its project template, which is not there when EAS
+      // only reads this config, so a plugin that needs it fails the build.
+      UIApplicationSceneManifest: {
+        UIApplicationSupportsMultipleScenes: false,
+        UISceneConfigurations: {
+          UIWindowSceneSessionRoleApplication: [
+            {
+              UISceneConfigurationName: 'Default Configuration',
+              UISceneDelegateClassName: 'RepsetSceneDelegate',
+            },
+          ],
+        },
+      },
     },
     // WIDGET.1 — the App Group the app and its widget extension share.
     //
@@ -308,8 +308,6 @@ export default ({ config }) => ({
     // has the final say on UIBackgroundModes (unions 'remote-notification'
     // back in for push; never touches 'location', which GEO-ATT needs).
     withUnionedBackgroundModes,
-    // IOS27.2 — must stay above expo-build-properties (see the function).
-    withRepsetSceneDelegate,
     // PHASE2 — direct HealthKit (Apple Health), ported from champ-app.
     // `background: true` adds the HealthKit entitlement + background-
     // delivery entitlement + the usage strings below. NATIVE module →
@@ -392,17 +390,8 @@ export default ({ config }) => ({
     [
       'expo-build-properties',
       {
-        // IOS27.2 — adopts Apple's UIScene life cycle. iOS 27 stops an app
-        // built with Xcode 27 at launch without it. Expo rewrites its own
-        // AppDelegate template and adds the scene manifest, so never patch
-        // AppDelegate by hand: the plugin refuses a template it does not
-        // recognise. Needs expo 57.0.23 or newer; SDK 58 does this by itself,
-        // and the line can go then. NATIVE → new EAS Build, not an OTA.
-        ios: {
-          enableSceneSupport: true,
-        },
         android: {
-          enableProguardInReleaseBuilds: true,
+          enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
         },
       },
@@ -503,7 +492,12 @@ export default ({ config }) => ({
   // this merges, installs on the 2.4.0 lane FREEZE (they do not crash) and
   // receive nothing until users install the 2.5.0 binary. Merge only as part
   // of that store release (mobile/docs/store-release-one-app.md §9).
-  runtimeVersion: '2.5.0',
+  //
+  // 2.6.0 — EXPO58.1: Expo SDK 57→58 (RN 0.86→0.88, React 19.2→19.3). A whole
+  // native change, so a new lane, at the same cost as 2.5.0 above: installs on
+  // the 2.5.0 lane freeze when this merges. Merge only once 2.6.0 is out in
+  // both stores.
+  runtimeVersion: '2.6.0',
   extra: {
     // Supabase URL + anon key are PUBLIC by design — the anon key is
     // protected by Row-Level Security on the database, not by secrecy

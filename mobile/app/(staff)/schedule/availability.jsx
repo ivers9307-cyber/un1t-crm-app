@@ -12,8 +12,7 @@
 // Schedule tab): no native picker, so the screen ships over the air.
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useRouter, useNavigation, Stack } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { useRouter, usePreventRemove, Stack } from 'expo-router'
 import {
   View, Pressable, ScrollView, Switch, ActivityIndicator,
   Alert, KeyboardAvoidingView, Platform, AccessibilityInfo,
@@ -47,7 +46,6 @@ export default function MyAvailability() {
   // judges with (staffZoneOfUser, TZ.8a).
   const tz = useStudioZone()
   const router = useRouter()
-  const navigation = useNavigation()
   const scrollRef = useRef(null)
   const nextKey = useRef(null)
   if (nextKey.current === null) nextKey.current = createRowKeys()
@@ -63,6 +61,7 @@ export default function MyAvailability() {
   const [rows, setRows] = useState([])
   const [loadState, setLoadState] = useState({ loading: true, message: null, canRetry: false })
   const [saving, setSaving] = useState(false)
+  const [leaving, setLeaving] = useState(false) // Discard was pressed
   const [showProblems, setShowProblems] = useState(false)
   const [serverErrors, setServerErrors] = useState({})
   const [message, setMessage] = useState(null) // { tone, text }
@@ -106,16 +105,16 @@ export default function MyAvailability() {
   // Unsaved edits: Cancel, the Android back button and the iOS swipe-down all
   // ask first (gestureEnabled below is the belt for the swipe). Mid-save
   // nothing leaves.
-  usePreventRemove(dirty || saving, ({ data }) => {
+  usePreventRemove(!leaving && (dirty || saving), ({ repeat }) => {
     const action = closeAction({ saving, dirty })
     if (action === 'block') return
     if (action === 'close') {
-      navigation.dispatch(data.action)
+      repeat()
       return
     }
     Alert.alert(COPY.discardTitle, COPY.discardBody, [
       { text: COPY.discardKeep, style: 'cancel' },
-      { text: COPY.discardConfirm, style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      { text: COPY.discardConfirm, style: 'destructive', onPress: () => { setLeaving(true); repeat() } },
     ])
   })
 

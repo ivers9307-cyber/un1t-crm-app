@@ -6,8 +6,7 @@
 // A new event is always saved as a draft; it goes on sale from its own page.
 import { useEffect, useRef, useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
-import { Stack, useNavigation } from 'expo-router'
-import { usePreventRemove } from 'expo-router/react-navigation'
+import { Stack, usePreventRemove } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { eventKindLabel, isRaceKind } from 'shared/events'
@@ -69,7 +68,6 @@ function SizeChips({ form, onToggle }) {
  * @param {(id: string) => void} props.onSaved
  */
 export default function EventForm({ initial, id = null, locationId, today, note = null, saveLabel, studios = [], studioLocked = false, backHref, onSaved }) {
-  const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const scroll = useRef(null)
   const scrollY = useRef(0)
@@ -83,6 +81,7 @@ export default function EventForm({ initial, id = null, locationId, today, note 
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [checked, setChecked] = useState(false) // problems show once Save was pressed
   const [saving, setSaving] = useState(false)
+  const [leaving, setLeaving] = useState(false) // Leave was pressed
   const [error, setError] = useState(null)
   const [savedId, setSavedId] = useState(null)
 
@@ -108,12 +107,12 @@ export default function EventForm({ initial, id = null, locationId, today, note 
     setError(null)
   }
 
-  usePreventRemove(!savedId && (dirty || saving || page !== null), ({ data }) => {
+  usePreventRemove(!savedId && !leaving && (dirty || saving || page !== null), ({ repeat }) => {
     if (saving) return
     if (page) { openPage(null); return }
     Alert.alert(id ? 'Leave without saving?' : 'Leave this event?', id ? 'Your changes will be lost.' : 'What you typed will be lost.', [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      { text: 'Leave', style: 'destructive', onPress: () => { setLeaving(true); repeat() } },
     ])
   })
 

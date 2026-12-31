@@ -12,7 +12,6 @@ const read = (path) => readFileSync(join(__dirname, '..', 'mobile', path), 'utf8
 
 describe('the iOS start-up module', () => {
   const config = stripComments(read('app.config.js'))
-  const plugins = config.slice(config.indexOf('plugins: ['))
 
   it('is linked: the subscriber Expo is told about exists', () => {
     const [name] = JSON.parse(read('modules/scene-start/expo-module.config.json')).apple.appDelegateSubscribers
@@ -24,9 +23,12 @@ describe('the iOS start-up module', () => {
     expect(read(`modules/scene-start/ios/${name}.swift`)).toContain(`@objc(${name})`)
   })
 
-  it('swaps the class after Expo writes the manifest: listed above expo-build-properties', () => {
-    const ours = plugins.indexOf('withRepsetSceneDelegate')
-    expect(ours).toBeGreaterThan(-1)
-    expect(ours).toBeLessThan(plugins.indexOf("'expo-build-properties'"))
+  // Expo SDK 58 keeps its own manifest in the project template. EAS reads the
+  // config with no template there, so ours is whole, in the config itself.
+  it('is named by a whole scene manifest in ios.infoPlist, not patched in by a plugin', () => {
+    const infoPlist = config.slice(config.indexOf('infoPlist: {'), config.indexOf('plugins: ['))
+    expect(infoPlist).toMatch(/UIApplicationSceneManifest: \{\s*UIApplicationSupportsMultipleScenes: false,/)
+    expect(infoPlist).toMatch(/UIWindowSceneSessionRoleApplication: \[\s*\{\s*UISceneConfigurationName: 'Default Configuration',\s*UISceneDelegateClassName: 'RepsetSceneDelegate',\s*\},\s*\]/)
+    expect(config).not.toMatch(/modResults\.UIApplicationSceneManifest/)
   })
 })
