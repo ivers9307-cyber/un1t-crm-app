@@ -216,6 +216,10 @@ export default function More() {
     tiles.push({ key: 'accounting', icon: 'calculator-outline', label: 'Accounting', badge: outstandingInvoices > 0 ? String(outstandingInvoices) : null, onPress: () => router.push(ACCOUNTING_ROUTES[accLanding]) })
   }
   if (inMore.has('radar'))     tiles.push({ key: 'radar', icon: 'pulse-outline', label: 'Radar', onPress: () => router.push('/radar') })
+  // PHONEMKT.1 — the web's Ads page and sent emails (read). The web keys, as
+  // their routes enforce them.
+  if (canDashboard(profile, 'dashboard_ads', activeLocation)) tiles.push({ key: 'ads', icon: 'megaphone-outline', label: 'Ads report', onPress: () => router.push('/ads') })
+  if (canDashboard(profile, 'email', activeLocation)) tiles.push({ key: 'email-results', icon: 'stats-chart-outline', label: 'Email results', onPress: () => router.push('/email-results') })
   // REPORTS-HUB.1 — one "Reports" tile for the whole issue feature. The
   // hub routes by access level: a regular staffer lands straight on My
   // reports (submit + own history); a handler (issue_triage) gets a

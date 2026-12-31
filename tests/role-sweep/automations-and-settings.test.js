@@ -31,6 +31,8 @@ import * as classCategories from '@/app/api/settings/class-categories/route.js'
 import * as journey from '@/app/api/pulse/journey/route.js'
 import * as adsRefresh from '@/app/api/dashboard/ads/refresh/route.js'
 import * as adsTrialSteps from '@/app/api/dashboard/ads/trial-steps/route.js'
+import * as adsReport from '@/app/api/dashboard/ads/report/route.js'
+import * as emailResults from '@/app/api/communications/campaigns/results/route.js'
 
 const T = { getCurrentUser, createServerClient, describe, it, expect }
 const json = (method, body) => new Request('http://localhost/api/x', {
@@ -129,4 +131,18 @@ describeGate('GET /api/dashboard/ads/trial-steps?location_id=', {
   call: (loc) => adsTrialSteps.GET(get(`location_id=${loc}`)),
   forbidden: { status: 403, body: { success: false, error: 'Forbidden' } },
   hidden: NOT_MEMBER, cases: permissionCases('dashboard_ads'),
+}, T)
+
+// ── the phone's Ads report (PHONEMKT.1): permission dashboard_ads at ?location_id ──
+describeGate('GET /api/dashboard/ads/report?location_id=', {
+  call: (loc) => adsReport.GET(get(`location_id=${loc}`)),
+  forbidden: { status: 403, body: { success: false, error: 'Forbidden' } },
+  hidden: NOT_MEMBER, cases: permissionCases('dashboard_ads'),
+}, T)
+
+// ── the phone's Email results (PHONEMKT.1): permission email at ?location_id ──
+describeGate('GET /api/communications/campaigns/results?location_id=', {
+  call: (loc) => emailResults.GET(get(`location_id=${loc}`)),
+  forbidden: { status: 403, body: { success: false, error: 'No email permission at this location' } },
+  hidden: { status: 404, body: { success: false, error: 'Not found' } }, cases: permissionCases('email'),
 }, T)

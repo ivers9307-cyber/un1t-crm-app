@@ -1194,6 +1194,9 @@ export const CROSS_PLATFORM_DASHBOARD_KEYS = Object.freeze([
 // for these keys.
 export const CROSS_PLATFORM_KEYS = Object.freeze([
   ...CROSS_PLATFORM_DASHBOARD_KEYS,
+  // PHONEMKT.1 — the phone's Ads report reads the same key its routes enforce.
+  // Not a dashboard key above: it is a page of its own, not a Dashboard tab.
+  'dashboard_ads',
   'studio_management',
   // CLASS-TIMER-PERM.1 — one toggle governs the web timer page and
   // the mobile timer screen, same shape as studio_management.

@@ -6,7 +6,7 @@ const keysOf = (items) => items.map((t) => t.key)
 const ALL = [
   'schedule', 'whatsapp', 'email', 'studio', 'tasks', 'bookings', 'pipeline', 'contacts', 'notifications', 'briefs', 'plan', 'setup', 'accounting',
   'radar', 'reports', 'contracts', 'policies', 'approvals', 'hyrox', 'staff', 'events', 'cars', 'features', 'widgets',
-  'customise', 'impersonate',
+  'customise', 'impersonate', 'ads', 'email-results',
 ]
 const everything = ({ top, groups, settings }) => [...top, ...groups.flatMap((g) => g.items), ...settings]
 
@@ -15,7 +15,7 @@ describe('groupMoreItems', () => {
     const { top, groups, settings } = groupMoreItems(tiles(...ALL))
     expect(keysOf(top)).toEqual(['approvals', 'notifications', 'briefs'])
     expect(groups.map((g) => [g.title, keysOf(g.items)])).toEqual([
-      ['Sales and members', ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar']],
+      ['Sales and members', ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar', 'ads', 'email-results']],
       ['Team and money', ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'setup', 'contracts', 'policies']],
       ['Operations', ['studio', 'events', 'hyrox', 'reports', 'cars', 'features', 'impersonate']],
     ])

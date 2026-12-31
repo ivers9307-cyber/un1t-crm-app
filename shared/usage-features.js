@@ -163,6 +163,8 @@ const PHONE_PREFIXES = [
   ['/timer', 'timer'],
   ['/issues', 'issues'],
   ['/radar', 'radar'],
+  ['/ads', 'dashboard'],
+  ['/email-results', 'campaigns'],
   ['/settings', 'settings'],
   ['/location-features', 'settings'],
   ['/customise-bar', 'settings'],
