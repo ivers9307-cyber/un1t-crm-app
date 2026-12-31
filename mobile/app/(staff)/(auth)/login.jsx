@@ -21,7 +21,7 @@
 
 import { useState } from 'react'
 import { useIsFocused, useRouter } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from '../../../components/AppStatusBar'
 import { savePairing } from '../../../lib/studio-device'
 import { useStudioPin } from '../../../lib/studio-pin'
 import {
@@ -153,7 +153,7 @@ export default function Login() {
 
   return (
     <View className="flex-1 bg-un1t-bg">
-      {focused ? <StatusBar style="light" /> : null}
+      {focused ? <AppStatusBar style="light" /> : null}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
         <View
           className="rounded-b-[28px] bg-un1t-menu px-6 pb-7"
