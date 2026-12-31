@@ -5,11 +5,12 @@
 // named comes entirely from `configuration.devicesInOrder`
 // (StudioControlsIntents.swift, Task 10) — the picker already resolved
 // those against /api/widget/devices when the operator built the
-// configuration. Re-fetching here would be exactly the kind of
+// configuration, and WidgetKit re-reads their names from this phone
+// (WidgetDeviceStore.swift, WIDGET.5) before each redraw. Re-fetching here would be exactly the kind of
 // re-deciding this extension is built to avoid; the timeline's only job
 // is to render what configuration already settled, plus the one thing
-// that genuinely changes between config edits: the door's own armed/
-// disarmed state (see below).
+// that genuinely changes between config edits: what a tap left behind (an
+// armed door, or a notice such as "Didn't work").
 //
 // medium shows every configured button (up to 4); small shows the FIRST
 // TWO in configured order, per spec — so the operator controls which two
@@ -19,11 +20,10 @@
 // RELOAD POLICY: `.never` is the steady state — content changes only when
 // the operator re-edits the widget (an automatic WidgetKit reload on
 // config change, not a timer) or a button's own AppIntent calls
-// `WidgetCenter.shared.reloadAllTimelines()` after it fires. The ONE
-// exception is a currently-armed door (see `ArmDoorWindow` below): that
-// needs to revert its own look the instant its 3-second window closes,
-// which a static `.never` entry can't do on its own.
+// `StudioButtons.redraw()`. An armed door and a notice both end by
+// themselves, so the timeline carries one extra entry per ending.
 
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -56,11 +56,15 @@ struct StudioControlsEntry: TimelineEntry {
     let studioId: String
     let studioName: String
     let devices: [DeviceEntity]
-    /// `rawId`s of doors currently inside their 3-second arm window, AS OF
+    /// `rawId`s of doors currently inside their arm window, AS OF
     /// `date` — not "right now" when the view happens to render, so a
     /// cached/redrawn entry stays internally consistent with its own
     /// timestamp.
     let armedDoorIds: Set<String>
+    /// Per `rawId`, the word to show in place of the device's name AS OF `date`.
+    let notices: [String: ButtonNotice]
+    /// `rawId`s whose switch is currently the "on" way round (`TapSide`).
+    let tapSides: Set<String>
     /// A local (UserDefaults, no network) read of whether this studio's
     /// widget credential is still stored on-device. `false` means either
     /// this studio was removed from the app, or the widget was never
@@ -88,7 +92,7 @@ struct StudioControlsEntry: TimelineEntry {
 
 struct StudioControlsProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> StudioControlsEntry {
-        StudioControlsEntry(date: Date(), studioId: "", studioName: "", devices: [], armedDoorIds: [], credentialPresent: false, anyCredentialStored: false, toggledOnIds: [])
+        StudioControlsEntry(date: Date(), studioId: "", studioName: "", devices: [], armedDoorIds: [], notices: [:], tapSides: [], credentialPresent: false, anyCredentialStored: false, toggledOnIds: [])
     }
 
     func snapshot(for configuration: StudioControlsConfigurationIntent, in context: Context) async -> StudioControlsEntry {
@@ -97,55 +101,46 @@ struct StudioControlsProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: StudioControlsConfigurationIntent, in context: Context) async -> Timeline<StudioControlsEntry> {
         let now = Date()
-        let devices = configuration.devicesInOrder
-
-        // Doors currently mid-arm, each with its own exact expiry — ArmState
-        // is keyed per device id (Task 10's own comment on that type), so
-        // more than one configured door CAN be independently armed at once.
-        let doorExpiries: [(id: String, until: Date)] = devices
-            .filter { $0.kind == "door" }
-            .compactMap { device in
-                doorArmedUntil(device.rawId).map { (device.rawId, $0) }
-            }
-
-        let current = buildEntry(at: now, configuration: configuration, armedDoorIds: Set(doorExpiries.map(\.id)))
-
-        guard !doorExpiries.isEmpty else {
-            return Timeline(entries: [current], policy: .never)
+        // Everything a tap leaves on a button ends by itself: draw now, and
+        // again at each ending. The last entry is the resting tile, so nothing
+        // needs reloading after it.
+        let endings = configuration.devicesInOrder.flatMap { device in
+            [
+                device.kind == "door" ? doorArmedUntil(device.rawId) : nil,
+                ButtonNotice.current(device.rawId, at: now)?.until,
+            ].compactMap { $0 }
         }
-
-        // One follow-up entry per distinct expiry, dropping that door from
-        // the armed set as its own window closes — so a door tapped once
-        // and then left alone reverts to its disarmed look on its own,
-        // with no second `reloadAllTimelines()` needed for the common
-        // "armed, then the operator walked away" case.
-        var entries = [current]
-        var remaining = Set(doorExpiries.map(\.id))
-        for (id, until) in doorExpiries.sorted(by: { $0.until < $1.until }) {
-            remaining.remove(id)
-            entries.append(buildEntry(at: until, configuration: configuration, armedDoorIds: remaining))
-        }
-        let lastExpiry = doorExpiries.map(\.until).max() ?? now
-        return Timeline(entries: entries, policy: .after(lastExpiry))
+        let dates = [now] + Set(endings).sorted()
+        return Timeline(entries: dates.map { buildEntry(at: $0, configuration: configuration) }, policy: .never)
     }
 
     private func buildEntry(
         at date: Date,
-        configuration: StudioControlsConfigurationIntent,
-        armedDoorIds: Set<String> = []
+        configuration: StudioControlsConfigurationIntent
     ) -> StudioControlsEntry {
         // WIDGET.2 — `studio` is Optional (Apple requires it on a
         // WidgetConfigurationIntent; StudioControlsIntents.swift). An unpicked
         // studio is the ORDINARY state of a freshly placed widget, and "" is
         // exactly what the view's not-configured branch already keys off.
         let studioId = configuration.studio?.id ?? ""
+        // Buttons left over from another studio could only be refused.
+        let devices = configuration.devicesInOrder.filter { WidgetDeviceStore.mayBelong($0.id, to: studioId) }
+        let armedDoorIds = Set(devices.filter { device in
+            device.kind == "door" && (doorArmedUntil(device.rawId).map { $0 > date } ?? false)
+        }.map(\.rawId))
+        let notices = Dictionary(
+            devices.compactMap { device in
+                ButtonNotice.current(device.rawId, at: date).map { (device.rawId, $0.notice) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
         // Local UserDefaults read, same as `armedDoorIds`/`credentialPresent`
         // above — NOT a network call, so this doesn't violate this file's
         // own "no network call in this provider" rule. `ToggleState` never
         // holds an entry for a door, so the `kind != "door"` filter is
         // belt-and-braces, not load-bearing.
         let toggledOnIds = Set(
-            configuration.devicesInOrder
+            devices
                 .filter { $0.kind != "door" && ToggleState.isOn($0.rawId) }
                 .map(\.rawId)
         )
@@ -153,8 +148,10 @@ struct StudioControlsProvider: AppIntentTimelineProvider {
             date: date,
             studioId: studioId,
             studioName: configuration.studio?.name ?? "",
-            devices: configuration.devicesInOrder,
+            devices: devices,
             armedDoorIds: armedDoorIds,
+            notices: notices,
+            tapSides: Set(devices.map(\.rawId).filter { TapSide.current($0) }),
             credentialPresent: WidgetAPI.token(forLocation: studioId) != nil,
             anyCredentialStored: !WidgetAPI.storedStudios().isEmpty,
             toggledOnIds: toggledOnIds
@@ -164,108 +161,136 @@ struct StudioControlsProvider: AppIntentTimelineProvider {
 
 // MARK: - Views
 
-/// One button: a glyph over the device's own name (per spec — a button
-/// names a specific device, never a generic kind label). Armed doors swap
-/// both the glyph and the label, and take the ONE volt usage in this
-/// widget — see WidgetPalette.swift's header on why nothing else does.
-private struct StudioControlsButton: View {
-    let device: DeviceEntity
-    let locationId: String
-    let armed: Bool
-    /// Whether we BELIEVE this device is currently on/playing — from
-    /// `entry.toggledOnIds`, itself `ToggleState.isOn` (StudioControlsIntents.swift):
-    /// the last state THIS WIDGET sent, not a live read of the device.
-    /// Meaningless (and unused) for "door", which has its own armed/
-    /// disarmed look below.
-    let isOn: Bool
+/// What one button looks like at one moment.
+private struct ButtonLook {
+    let symbol: String
+    let label: String
+    /// The door's genuinely-armed state, the ONE volt usage in this widget —
+    /// see WidgetPalette.swift's header on why nothing else does.
+    var armed = false
+    var dimmed = false
+    /// A command is on its way: the strongest contrast there is, short of volt.
+    var busy = false
+}
 
-    private var symbolName: String {
-        switch device.kind {
-        case "door": return armed ? "lock.open.fill" : "lock.fill"
-        case "ac": return "snowflake"
-        // Not "poweroutlet.type.b.fill" (Type B is a US/Japan socket) —
-        // this app is Dublin-only (BS 1363 / "Type G"), and a generic plug
-        // glyph reads correctly everywhere rather than showing the wrong
-        // country's outlet shape. Filled when we believe it's on, outline
-        // when off — both are real, standard SF Symbols (iOS 16+).
-        case "plug": return isOn ? "powerplug.fill" : "powerplug"
-        // ⏸/▶ per the signed-off mockup — filled play/pause, no separate
-        // "off" glyph the way plug/AC have, since a speaker only has two
-        // states to begin with.
-        case "speaker": return isOn ? "pause.fill" : "play.fill"
-        default: return "questionmark.circle"
-        }
-    }
+/// A glyph over a short label.
+private struct ButtonBadge: View {
+    let look: ButtonLook
 
-    private var displayLabel: String {
-        // The only re-labelling this view does — everything else renders
-        // exactly the name the operator chose in the config sheet,
-        // unmodified, per spec ("every button names a specific device").
-        (device.kind == "door" && armed) ? "Tap to confirm" : device.label
-    }
-
-    /// Non-door devices dim their glyph/label when we believe they're off,
-    /// so the belief this button will act on is visible at a glance —
-    /// deliberately NOT `WidgetPalette.volt`, which is reserved for the
-    /// door's genuinely-armed state (see that palette's own header on why
-    /// nothing else should reach for it). AC has no distinct on/off glyph
-    /// (no reliable SF Symbol pair for it), so this dimming is the ONLY
-    /// visual cue its toggle state gets.
-    private var glyphColor: Color {
-        guard device.kind != "door" else { return WidgetPalette.text }
-        return isOn ? WidgetPalette.text : WidgetPalette.muted
-    }
-
-    @ViewBuilder
-    private var badge: some View {
+    var body: some View {
+        let quiet = look.dimmed ? WidgetPalette.muted : WidgetPalette.text
         VStack(spacing: 6) {
-            Image(systemName: symbolName)
+            Image(systemName: look.symbol)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(armed ? WidgetPalette.ink : glyphColor)
+                .foregroundStyle(look.armed || look.busy ? WidgetPalette.ink : quiet)
                 .frame(width: 40, height: 40)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(armed ? WidgetPalette.volt : WidgetPalette.surface)
+                        .fill(look.armed ? WidgetPalette.volt : look.busy ? WidgetPalette.text : WidgetPalette.surface)
                 )
-            Text(displayLabel)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(armed ? WidgetPalette.volt : glyphColor)
+            Text(look.label)
+                .font(.system(size: 11, weight: look.busy ? .bold : .medium))
+                .foregroundStyle(look.armed ? WidgetPalette.volt : look.busy ? .white : quiet)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+/// WIDGET.5 — the instant answer to a tap.
+///
+/// A widget cannot run code when it is touched: a `Button(intent:)` stays as it
+/// was until the intent has finished and the tile has been redrawn. A `Toggle`
+/// is the exception. The system draws both of its positions in advance and
+/// flips to the other one the moment it is tapped. So every button here is a
+/// Toggle, and the position it is NOT in is drawn as "command on its way".
+///
+/// The position means nothing about the device. Every tap really does flip it
+/// (`TapSide`): the system keeps a tapped Toggle faded until a redraw brings it
+/// back in the new position, so one that always came back "off" stayed faded
+/// for seconds and hid its own result (seen in the simulator, WIDGET.5).
+private struct TapAnswerStyle: ToggleStyle {
+    let side: Bool
+    let resting: ButtonLook
+    let tapped: ButtonLook
+
+    func makeBody(configuration: Configuration) -> some View {
+        // 🔴 Never `.invalidatableContent(false)` on or in this Toggle (to stop
+        // the system fading it under the finger): taps then opened the app
+        // instead of running the intent, in the iOS 27 simulator.
+        ButtonBadge(look: configuration.isOn == side ? resting : tapped)
+    }
+}
+
+/// A button names a specific device, never a generic kind label. The name
+/// gives way only to "Tap to confirm" or a notice, for a few seconds.
+private struct StudioControlsButton: View {
+    let device: DeviceEntity
+    let locationId: String
+    let armed: Bool
+    /// The last state THIS WIDGET sent, not a live read of the device
+    /// (`ToggleState`, StudioControlsIntents.swift). Unused for a door.
+    let isOn: Bool
+    let notice: ButtonNotice?
+    let side: Bool
+
+    private var symbolName: String {
+        switch device.kind {
+        case "door": return armed || notice == .unlocked ? "lock.open.fill" : "lock.fill"
+        case "ac": return "snowflake"
+        // Not "poweroutlet.type.b.fill" (Type B is a US/Japan socket): a
+        // generic plug reads correctly everywhere.
+        case "plug": return isOn ? "powerplug.fill" : "powerplug"
+        case "speaker": return isOn ? "pause.fill" : "play.fill"
+        default: return "questionmark.circle"
+        }
+    }
+
+    private var resting: ButtonLook {
+        if device.kind == "door" && armed {
+            return ButtonLook(symbol: symbolName, label: "Tap to confirm", armed: true)
+        }
+        if let notice {
+            let wrong = notice == .failed || notice == .noAnswer
+            return ButtonLook(symbol: wrong ? "exclamationmark.triangle.fill" : symbolName, label: notice.text, busy: notice == .sending)
+        }
+        // Dimmed when we believe it is off: for the AC, which has no on/off
+        // pair of symbols, that is the only sign of its state.
+        return ButtonLook(symbol: symbolName, label: device.label, dimmed: device.kind != "door" && !isOn)
+    }
+
+    /// What the button becomes the instant it is touched. A door's first tap
+    /// must not promise "Tap to confirm" before the door is really armed.
+    private var tapped: ButtonLook {
+        if device.kind == "door" {
+            return ButtonLook(symbol: "lock.fill", label: armed ? "Unlocking…" : "Wait…", busy: true)
+        }
+        return ButtonLook(symbol: symbolName, label: ButtonNotice.sending.text, busy: true)
+    }
+
+    private func tapTarget<I: AppIntent>(_ intent: I) -> some View {
+        Toggle(isOn: side, intent: intent) { Text(device.label) }
+            .toggleStyle(TapAnswerStyle(side: side, resting: resting, tapped: tapped))
+            .accessibilityLabel(resting.label == device.label ? device.label : "\(device.label), \(resting.label)")
+    }
 
     var body: some View {
         switch device.kind {
         case "door":
-            Button(intent: UnlockDoorIntent(locationId: locationId, doorId: device.rawId, doorName: device.label)) { badge }
-                .buttonStyle(.plain)
+            tapTarget(UnlockDoorIntent(locationId: locationId, doorId: device.rawId, doorName: device.label))
+        // The three below carry no direction: the intent reads `ToggleState`
+        // at tap time and sends the opposite.
         case "ac":
-            // Fires ToggleAcIntent with no direction of its own — the
-            // intent reads ToggleState (StudioControlsIntents.swift) and
-            // sends the opposite of what THIS WIDGET last sent, not a
-            // hard-coded "on". `isOn` above is this same belief, read
-            // separately here purely to render the badge.
-            Button(intent: ToggleAcIntent(locationId: locationId, deviceId: device.rawId)) { badge }
-                .buttonStyle(.plain)
+            tapTarget(ToggleAcIntent(locationId: locationId, deviceId: device.rawId))
         case "plug":
-            // Same shape as "ac" above.
-            Button(intent: TogglePlugIntent(locationId: locationId, deviceId: device.rawId)) { badge }
-                .buttonStyle(.plain)
+            tapTarget(TogglePlugIntent(locationId: locationId, deviceId: device.rawId))
         case "speaker":
-            // Same shape as "ac"/"plug" above — the approved mockup's ⏯
-            // behaviour. See ToggleState's header (StudioControlsIntents.swift)
-            // for why this is an optimistic belief, not a live read of
-            // what Sonos is actually doing.
-            Button(intent: ToggleSpeakerIntent(locationId: locationId, playerId: device.rawId)) { badge }
-                .buttonStyle(.plain)
+            tapTarget(ToggleSpeakerIntent(locationId: locationId, playerId: device.rawId))
         default:
-            // An unrecognised kind (a future device type the server started
-            // returning before this extension knew about it) renders, but
-            // isn't wired to any action — the extension never guesses which
-            // route an unknown kind would need.
-            badge
+            // A device type newer than this widget shows, but does nothing:
+            // the extension never guesses which route it would need.
+            ButtonBadge(look: resting)
         }
     }
 }
@@ -330,7 +355,9 @@ struct StudioControlsWidgetView: View {
                         device: device,
                         locationId: entry.studioId,
                         armed: entry.armedDoorIds.contains(device.rawId),
-                        isOn: entry.toggledOnIds.contains(device.rawId)
+                        isOn: entry.toggledOnIds.contains(device.rawId),
+                        notice: entry.notices[device.rawId],
+                        side: entry.tapSides.contains(device.rawId)
                     )
                 }
             }
@@ -341,7 +368,7 @@ struct StudioControlsWidgetView: View {
 // MARK: - Widget
 
 struct StudioControlsWidget: Widget {
-    let kind: String = "StudioControls"
+    let kind: String = StudioButtons.kind
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: StudioControlsConfigurationIntent.self, provider: StudioControlsProvider()) { entry in

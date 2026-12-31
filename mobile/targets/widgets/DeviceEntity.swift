@@ -50,16 +50,10 @@
 //
 // `DeviceQuery` here is only what `AppEntity` actually requires of
 // `defaultQuery`: resolving previously-picked identifiers back to entities
-// (`entities(for:)`, e.g. Siri/Shortcuts re-hydrating a stored selection or
-// the config sheet redrawing its current summary row) and a
-// context-free fallback list. NEITHER of those call sites is handed a
-// studio parameter by the protocol — `entities(for:)`'s signature is fixed
-// to `([Entity.ID]) -> [Entity]`, nothing else — so both fall back to
-// "the first studio this device has minted a credential for" when no
-// locationId is available. That is a real limitation of the plain
-// `EntityQuery` surface, not a mechanism this file is choosing not to use;
-// flagging it here rather than quietly resolving cross-studio devices
-// against the wrong studio.
+// (`entities(for:)`, which WidgetKit calls on every redraw) and a context-free
+// fallback list. Neither is handed a studio by the protocol, so `entities(for:)`
+// looks in every studio this phone holds (WIDGET.5) and `suggestedEntities()`
+// falls back to the first.
 //
 // `degraded` IS surfaced, through a mechanism the SDK actually offers:
 // `EntityQuery.suggestedEntities()`'s return type is not fixed to a plain
@@ -88,14 +82,26 @@ struct DeviceEntity: AppEntity {
 }
 
 struct DeviceQuery: EntityQuery {
+    /// WIDGET.5 — runs on EVERY redraw, so it reads the names saved on this
+    /// phone (WidgetDeviceStore.swift) and asks the server only for an id it
+    /// does not know. Every studio on the phone is looked in: this method is
+    /// given ids and no studio, and looking only in the first one left a
+    /// second studio's widget with no buttons.
     func entities(for identifiers: [DeviceEntity.ID]) async throws -> [DeviceEntity] {
-        // Re-derive labels from the live list rather than trusting whatever
-        // Siri/Shortcuts cached — a renamed or removed device must not
-        // silently keep its stale label in the config sheet. No studio is
-        // available here (see file header) — falls back to the first
-        // stored studio, same fallback `suggestedEntities()` below uses.
-        let all = try await Self.fetchAll()
-        return all.filter { identifiers.contains($0.id) }
+        if identifiers.contains(where: { WidgetDeviceStore.label(for: $0) == nil }) {
+            let ask = WidgetAPI.storedStudios().map(\.locationId).filter { WidgetDeviceStore.shouldAsk($0) }
+            await withTaskGroup(of: Void.self) { group in
+                for studio in ask {
+                    group.addTask { _ = try? await WidgetDeviceFetcher.shared.fetch(studio) }
+                }
+            }
+        }
+        return identifiers.compactMap { id in
+            if let label = WidgetDeviceStore.label(for: id) { return DeviceEntity(id: id, label: label) }
+            // Really removed: no button. Merely unknown (offline, say): keep
+            // the button under a plain name; the server judges the tap anyway.
+            return WidgetDeviceStore.isGone(id) ? nil : DeviceEntity(id: id, label: Self.plainName(id))
+        }
     }
 
     /// Context-free fallback only — see file header. The real, studio-scoped
@@ -105,22 +111,13 @@ struct DeviceQuery: EntityQuery {
         try await Self.buildResult(locationId: nil)
     }
 
-    /// Fetches `GET /api/widget/devices` for `locationId` (or the first
-    /// stored studio when nil — see file header) and returns the raw
-    /// entities with no additional filtering: the server already applied
-    /// every gate (UNIFI-DOORS-SCOPE, AC-ROLE.1, the studio_management /
-    /// device_control split) and this extension re-derives nothing.
-    static func fetchAll(locationId: String? = nil) async throws -> [DeviceEntity] {
-        let studio = locationId ?? WidgetAPI.storedStudios().first?.locationId
-        guard let studio else { return [] }
-        let json = try await WidgetAPI.call(path: "/api/widget/devices", locationId: studio)
-        guard let data = json["data"] as? [String: Any],
-              let devices = data["devices"] as? [[String: Any]] else { return [] }
-        return devices.compactMap { d in
-            guard let kind = d["kind"] as? String,
-                  let rawId = d["id"] as? String,
-                  let label = d["label"] as? String else { return nil }
-            return DeviceEntity(id: "\(kind):\(rawId)", label: label)
+    private static func plainName(_ id: String) -> String {
+        switch WidgetDeviceStore.kind(of: id) {
+        case "door": return "Door"
+        case "ac": return "AC"
+        case "plug": return "Plug"
+        case "speaker": return "Speaker"
+        default: return "Device"
         }
     }
 
@@ -128,25 +125,18 @@ struct DeviceQuery: EntityQuery {
     /// options provider — the one place that turns the server's
     /// `{ devices, degraded }` envelope into what the config sheet shows,
     /// so both call sites surface `degraded` identically rather than one
-    /// of them quietly dropping it.
+    /// of them quietly dropping it. Always a fresh answer, and saved. The
+    /// server already applied every gate (UNIFI-DOORS-SCOPE, AC-ROLE.1, the
+    /// studio_management / device_control split); nothing is re-derived here.
     static func buildResult(locationId: String?) async throws -> IntentItemCollection<DeviceEntity> {
         let studio = locationId ?? WidgetAPI.storedStudios().first?.locationId
         guard let studio else { return .empty }
-        let json = try await WidgetAPI.call(path: "/api/widget/devices", locationId: studio)
-        guard let data = json["data"] as? [String: Any],
-              let rawDevices = data["devices"] as? [[String: Any]] else { return .empty }
-        let devices: [DeviceEntity] = rawDevices.compactMap { d in
-            guard let kind = d["kind"] as? String,
-                  let rawId = d["id"] as? String,
-                  let label = d["label"] as? String else { return nil }
-            return DeviceEntity(id: "\(kind):\(rawId)", label: label)
-        }
-        let degraded = (data["degraded"] as? [String]) ?? []
-        let sectionTitle: LocalizedStringResource = degraded.isEmpty
+        let answer = try await WidgetDeviceFetcher.shared.fetch(studio)
+        let sectionTitle: LocalizedStringResource = answer.degraded.isEmpty
             ? "Devices"
-            : "Devices (could not check: \(degraded.joined(separator: ", ")))"
+            : "Devices (could not check: \(answer.degraded.joined(separator: ", ")))"
         return IntentItemCollection(sections: [
-            IntentItemSection(sectionTitle, items: devices)
+            IntentItemSection(sectionTitle, items: answer.devices)
         ])
     }
 }

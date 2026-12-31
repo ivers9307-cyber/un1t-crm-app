@@ -107,19 +107,25 @@ struct DeviceOptionsProvider: DynamicOptionsProvider {
 /// tile afterwards is the App Group's `UserDefaults(suiteName: APP_GROUP)`
 /// — the same container `WidgetAPI` already reads credentials from. A
 /// timestamp (arm expiry) is written there on the first tap and read back
-/// on the second; `WidgetCenter.reloadAllTimelines()` after arming is what
+/// on the second; `StudioButtons.redraw()` after arming is what
 /// makes the tile's own timeline provider (Task 11) notice the armed state
-/// and relabel the button before the second tap ever happens. This mirrors
-/// doors/index.jsx's `setTimeout(() => setArmed(false), 3000)` window
-/// exactly, just with the timer expressed as a deadline read at question-time
+/// and relabel the button before the second tap ever happens. This is
+/// doors/index.jsx's `setTimeout(() => setArmed(false), …)` with a longer
+/// window (see `window`) and the timer expressed as a deadline read at question-time
 /// (`Date() < until`) rather than a scheduled callback — an extension has no
 /// live run loop to fire a callback on once `perform()` returns.
 enum ArmState {
     private static func key(_ deviceId: String) -> String { "armed_until_\(deviceId)" }
 
+    /// WIDGET.5 — 8 seconds, not the 3 the app's own door screen uses. The
+    /// window starts when the tap is handled, but "Tap to confirm" appears only
+    /// once the tile has redrawn, so part of it is always gone before anyone
+    /// can read it. The second tap is still required.
+    static let window: TimeInterval = 8
+
     static func arm(_ deviceId: String) {
         UserDefaults(suiteName: APP_GROUP)?.set(
-            Date().addingTimeInterval(3).timeIntervalSince1970,
+            Date().addingTimeInterval(window).timeIntervalSince1970,
             forKey: key(deviceId)
         )
     }
@@ -152,26 +158,29 @@ struct UnlockDoorIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        // Two-stage arm→fire, same 3s window as doors/index.jsx. The FIRST
+        // Two-stage arm→fire, as in doors/index.jsx. The FIRST
         // tap only arms; the SECOND tap (within the window) fires. This is a
         // UI affordance only — server-side re-authorisation on every call is
         // the actual gate (studio_management + the per-user door allowlist,
         // src/app/api/studio-management/unlock/route.js), same as every
         // other intent in this file. Nothing here re-checks or caches
         // authorisation; the extension renders and calls, it never decides.
+        TapSide.flip(doorId)
+        guard !StudioButtons.isBusy(doorId) else { return .result() }
         guard ArmState.isArmed(doorId) else {
+            ButtonNotice.clear(doorId)
             ArmState.arm(doorId)
-            WidgetCenter.shared.reloadAllTimelines()
+            StudioButtons.redraw()
             return .result()
         }
         ArmState.disarm(doorId)
-        _ = try? await WidgetAPI.call(
+        ButtonNotice.show(.sending, on: doorId)
+        let outcome = await WidgetAction.send(
             path: "/api/studio-management/unlock",
             locationId: locationId,
-            method: "POST",
             body: ["door_id": doorId, "door_name": doorName]
         )
-        WidgetCenter.shared.reloadAllTimelines()
+        StudioButtons.finish(doorId, outcome.notice ?? .unlocked)
         return .result()
         // RESOLVED 2026-09-10 by measurement: keep awaiting the response.
         //
@@ -255,6 +264,44 @@ enum ToggleState {
     }
 }
 
+/// What the three on/off intents and the door share (WIDGET.5).
+enum StudioButtons {
+    static let kind = "StudioControls"
+
+    /// Only this widget: reloading them all made What Needs Me fetch its
+    /// counts again on every tap.
+    static func redraw() { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+
+    /// A tap on a button whose last command is still out does nothing.
+    static func isBusy(_ deviceId: String) -> Bool {
+        ButtonNotice.current(deviceId)?.notice == .sending
+    }
+
+    static func finish(_ deviceId: String, _ notice: ButtonNotice?) {
+        if let notice { ButtonNotice.show(notice, on: deviceId) } else { ButtonNotice.clear(deviceId) }
+        redraw()
+    }
+
+    /// Toggle by OUR OWN last-SENT state (`ToggleState` above), read here at
+    /// tap time, never from the value drawn on the button. The new belief is
+    /// written only when the server took the command, or said the AC was
+    /// already on: a failed call must leave it as it was, or one network blip
+    /// would invert the button for good.
+    static func toggle(_ deviceId: String, send: (_ turningOn: Bool) async -> WidgetAction.Outcome) async {
+        TapSide.flip(deviceId)
+        guard !isBusy(deviceId) else { return }
+        let turningOn = !ToggleState.isOn(deviceId)
+        ButtonNotice.show(.sending, on: deviceId)
+        let outcome = await send(turningOn)
+        switch outcome {
+        case .done, .queued: ToggleState.setOn(deviceId, turningOn)
+        case .alreadyOn: ToggleState.setOn(deviceId, true)
+        case .refused, .noAnswer: break
+        }
+        finish(deviceId, outcome.notice)
+    }
+}
+
 struct ToggleAcIntent: AppIntent {
     static var title: LocalizedStringResource = "Toggle AC"
     static var isDiscoverable: Bool = false
@@ -269,22 +316,14 @@ struct ToggleAcIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        // Toggle by OUR OWN last-SENT state (`ToggleState` above) — read
-        // fresh here, at perform() time, not trusted from a value the view
-        // captured when the button was drawn.
-        let turningOn = !ToggleState.isOn(deviceId)
-        let path = turningOn
-            ? "/api/studio-management/ac/devices/\(deviceId)/turn-on"
-            : "/api/studio-management/ac/devices/\(deviceId)/turn-off"
-        if (try? await WidgetAPI.call(path: path, locationId: locationId, method: "POST")) != nil {
-            // Write the new belief ONLY on success — a thrown/failed call
-            // (offline, timeout, non-2xx) must leave the stored value
-            // exactly as it was, or one network blip permanently inverts
-            // this button: every future tap would keep sending the same
-            // action instead of alternating.
-            ToggleState.setOn(deviceId, turningOn)
+        await StudioButtons.toggle(deviceId) { turningOn in
+            await WidgetAction.send(
+                path: turningOn
+                    ? "/api/studio-management/ac/devices/\(deviceId)/turn-on"
+                    : "/api/studio-management/ac/devices/\(deviceId)/turn-off",
+                locationId: locationId
+            )
         }
-        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -303,17 +342,14 @@ struct TogglePlugIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let turningOn = !ToggleState.isOn(deviceId)
-        if (try? await WidgetAPI.call(
-            path: "/api/shelly/devices/\(deviceId)/toggle",
-            locationId: locationId,
-            method: "POST",
-            body: ["state": turningOn ? "on" : "off"]
-        )) != nil {
-            // Success only — see ToggleAcIntent's identical comment above.
-            ToggleState.setOn(deviceId, turningOn)
+        await StudioButtons.toggle(deviceId) { turningOn in
+            await WidgetAction.send(
+                path: "/api/shelly/devices/\(deviceId)/toggle",
+                locationId: locationId,
+                body: ["state": turningOn ? "on" : "off"],
+                queues: true
+            )
         }
-        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
@@ -332,31 +368,13 @@ struct ToggleSpeakerIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        // The widget button toggles by its OWN last-SENT state
-        // (`ToggleState` above, read fresh at perform() time) — NOT a live
-        // query issued from inside this intent to ask Sonos what it is
-        // actually doing right now, and NOT the value the view happened
-        // to render when the button was drawn. See ToggleState's header
-        // for why this is an approximation, not device truth.
-        let willPlay = !ToggleState.isOn(playerId)
-        // An unknown player_id answers 404 `not_found`; a stale group_id
-        // answers 409 `regrouped`. WidgetAPIError.server(status:message:code:)
-        // carries both `code` and the server's own `message` distinctly —
-        // deliberately not conflated here or anywhere downstream. `try?`
-        // still discards the outcome for this direct-fire button (matching
-        // the other two intents in this file); Task 11's timeline is
-        // where a surfaced error, if ever added, would need to read that
-        // `code` back out rather than pattern-matching `message` text.
-        if (try? await WidgetAPI.call(
-            path: "/api/sonos/control",
-            locationId: locationId,
-            method: "POST",
-            body: ["player_id": playerId, "action": willPlay ? "play" : "pause"]
-        )) != nil {
-            // Success only — see ToggleAcIntent's identical comment above.
-            ToggleState.setOn(playerId, willPlay)
+        await StudioButtons.toggle(playerId) { willPlay in
+            await WidgetAction.send(
+                path: "/api/sonos/control",
+                locationId: locationId,
+                body: ["player_id": playerId, "action": willPlay ? "play" : "pause"]
+            )
         }
-        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
