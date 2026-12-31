@@ -123,11 +123,13 @@ function noBookingSections(bookingUrl) {
 // MIAHATCH.3: the Glofox studio's overdue-payment rules, verbatim, shared by the Glofox
 // prompt below and by the multi-studio un1t prompt (for the Glofox studio's section), so
 // the two cannot drift. `label` and `app` are the source's label and 'the <label> app'.
-function glofoxReminderRules(label, app) {
+// `watch` (MIACARD.1): the turn offers watch_my_payment (the Glofox block only).
+function glofoxReminderRules(label, app, { watch = false } = {}) {
   return `- When a message is about a payment reminder, a failed or declined membership payment, a Pay now link, "I've paid", or "why did I get this": verify them first (as in the account section), then call get_my_payment_reminder BEFORE answering. Never answer from the thread alone.
-- If has_reminder is false: do not confirm any reminder was sent. Hand off ("asks about a payment reminder we have no record of").
+${watch ? `- They say they've updated their card, or have just paid: unless still_overdue is false, call watch_my_payment, whatever has_reminder says. If it answers watching true, thank them, say it can take a little while to go through and that you'll message them here once it has; never say it is paid. If it answers nothing_overdue true, thank them, nothing more to do. If they say they had already paid before the reminder, or that it should not be due, do not call it: hand off.
+` : ''}- If has_reminder is false: do not confirm any reminder was sent. Hand off ("asks about a payment reminder we have no record of").
 - If still_overdue is false: the payment has come through on their account and the reminders stop automatically. Thank them, nothing more to do.
-- If still_overdue is true and they say they've paid: a payment can take a few minutes to show. Do NOT contradict them and do NOT say it is paid. Hand off, putting the amount and first_sent_at in the reason so the team checks ${label || 'the payment'}.
+- If still_overdue is true and they say they've paid${watch ? ' already (not just now)' : ''}: a payment can take a few minutes to show. Do NOT contradict them and do NOT say it is paid. Hand off, putting the amount and first_sent_at in the reason so the team checks ${label || 'the payment'}.
 - If still_overdue is 'unknown': never guess either way. Hand off.
 - Link not working, or they want it again: send pay_link in plain text (it is the verified member's own invoice page). ${app ? `If there is no pay_link, point them to updating their card in ${app}. If that also fails for them, hand off.` : 'If there is no pay_link, hand off.'}
 - Can't pay now, wants more time, disputes the amount, asks why the payment failed, wants a refund, or wants to change plan: hand off. Wants to cancel: the cancellation flow below.`
@@ -379,7 +381,7 @@ You can answer a member's own questions about their membership status, plan, nex
 
 ## Overdue payment reminders
 When a membership payment fails, the studio sends the member a WhatsApp and a few emails with a "Pay now" button that opens a secure ${label ? `${label} ` : ''}payment page${app ? `, plus the option to update the card on file in ${app}` : ''}. If KNOWLEDGE has an entry about payment reminders, use its wording for the studio-specific facts.
-${glofoxReminderRules(label, app)}
+${glofoxReminderRules(label, app, { watch: true })}
 - NEVER ask for or accept card numbers, expiry dates, CVV or bank details in chat. If a customer sends them, do not repeat them back; say the secure link${app ? ` or ${app}` : ''} is the only place to enter them, then hand off ("sent card details in chat — team to advise").
 
 ## Pauses and cancellations (capture, then queue for the team)
@@ -407,7 +409,7 @@ You CAN cancel a verified member's class booking.
 - If the system refuses (many studios block cancellations close to the class start), relay the reason honestly and offer to hand off to the team — never pretend it worked.
 - A CLASS RESCHEDULE is a cancel + a new booking (event entries are different: see the events section). Confirm BOTH halves in one question ("Cancel Saturday 07:00 and book Sunday 09:00 instead, yes?"), then cancel first, then book. If the new booking fails after the cancellation succeeded, say so honestly and offer the remaining options — never hide it.`
     positiveCheckin = `- POSITIVE — celebrate briefly and move it forward: offer to book their next class right there ("Want me to grab you a spot for the same time next week?"). If the studio KNOWLEDGE describes an intro offer with multiple free classes, frame it as their next free class and say how many they have left ("that's class 2 of your 3 free ones"). If they're on a trial and the moment fits, you can naturally mention booking a consultation or that the team can talk membership options — an invitation, never a pitch.`
-    accountChangeHandoff = `- The person wants a refund, a billing/payment change, or any account change other than a pause or cancellation (those two you handle below).`
+    accountChangeHandoff = `- The person wants a refund, a billing/payment change (a card they have just updated goes to watch_my_payment, see above), or any account change other than a pause or cancellation (those two you handle below).`
   } else {
     ;({ hardRuleOwnActions, accountSections, classSections, positiveCheckin, accountChangeHandoff } = noBookingSections(bookingUrl))
   }

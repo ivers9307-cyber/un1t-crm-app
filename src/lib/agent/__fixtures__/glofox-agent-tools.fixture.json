@@ -4,6 +4,7 @@
     "verify_identity",
     "get_my_membership",
     "get_my_payment_reminder",
+    "watch_my_payment",
     "get_my_next_class",
     "get_my_recent_attendance",
     "request_pause",
@@ -55,6 +56,14 @@
     {
       "name": "get_my_payment_reminder",
       "description": "Look up whether the verified customer has been sent an overdue membership payment reminder, the amount, the pay link, and whether Glofox still shows the payment as outstanding. Call this before answering anything about a payment reminder, a failed payment, or a Pay now link. Only works after verify_identity has succeeded this conversation.",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "watch_my_payment",
+      "description": "Start watching the VERIFIED customer's overdue payment after they say they have just updated their card or just paid. The system then messages them here once the payment has gone through, or passes it to the team if it does not. It takes no payment and changes nothing on their account. Do not use it when they dispute the payment or the amount, or say they had already paid before the reminder: hand off instead. Only works after verify_identity has succeeded this conversation.",
       "input_schema": {
         "type": "object",
         "properties": {}

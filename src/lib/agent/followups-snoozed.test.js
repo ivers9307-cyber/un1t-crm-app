@@ -17,7 +17,7 @@ const ago = (h) => new Date(NOW - h * H).toISOString()
 const LOCATION = { id: STILL, name: 'Stillorgan', organization_id: null, settings: { customer_agent: STILLORGAN_BLOB } }
 
 // `convs` answers the whatsapp_conversations read; `reads` records every table touched.
-function tickDb({ convs = [], contacts = [] }) {
+function tickDb({ convs = [], contacts = [], watches = [] }) {
   const reads = []
   return {
     reads,
@@ -29,6 +29,7 @@ function tickDb({ convs = [], contacts = [] }) {
         if (table === 'locations') return { data: [LOCATION], error: null }
         if (table === 'contacts') return state.selectOpts?.head ? { count: 0, error: null } : { data: contacts, error: null }
         if (table === 'whatsapp_conversations') return { data: convs, error: null }
+        if (table === 'mia_payment_watches') return { data: watches, error: null }
         return { data: [], error: null }
       }
       const b = {
@@ -95,5 +96,16 @@ describe('runFirstClassCheckins — snoozed threads', () => {
     const db = tickDb({ contacts: [CONTACT], convs: [conversation({ snoozed_until: ago(1) })] })
     const res = await runFirstClassCheckins(db, { nowMs: NOW })
     expect(res.reasons.snoozed).toBeUndefined()
+  })
+})
+
+// MIACARD.1 — Mia has said she will message once the payment is through.
+describe('runAgentFollowups — a payment being watched', () => {
+  it('gets no "still there?" nudge while the watch is live', async () => {
+    const db = tickDb({ convs: [followupCandidate()], watches: [{ conversation_id: 'conv-1' }] })
+    const out = await runAgentFollowups(db, { nowMs: NOW })
+    expect(out).toMatchObject({ nudges: 0, templates: 0, skipped: 1 })
+    expect(warn.mock.calls.flat().join()).toContain('payment_watched')
+    expect(db.reads).not.toContain('whatsapp_messages')
   })
 })

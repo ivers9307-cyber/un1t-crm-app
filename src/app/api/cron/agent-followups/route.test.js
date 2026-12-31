@@ -14,6 +14,7 @@ vi.mock('@/lib/approvals/waiting-notice', () => ({ sendApprovalWaitingNotices: v
 vi.mock('@/lib/approvals/invoice-reminder', () => ({ sendInvoiceReminders: vi.fn(async () => ({ reminded: 0, failed: 0 })) }))
 vi.mock('@/lib/agent/staff-nudges', () => ({ runStaffThreadNudges: vi.fn() }))
 vi.mock('@/lib/agent/trial-done-runner', () => ({ runTrialDoneOutreach: vi.fn() }))
+vi.mock('@/lib/agent/payment-watch-runner', () => ({ runPaymentWatches: vi.fn() }))
 vi.mock('@/lib/agent/checkin-day-rollup', async (importOriginal) => {
   const real = await importOriginal()
   return { ...real, rollupCheckinDay: vi.fn(real.rollupCheckinDay) }
@@ -25,6 +26,7 @@ import { stampHeartbeat } from '@/lib/cron-heartbeat'
 import { runAgentFollowups, runFirstClassCheckins } from '@/lib/agent/followups'
 import { runStaffThreadNudges } from '@/lib/agent/staff-nudges'
 import { runTrialDoneOutreach } from '@/lib/agent/trial-done-runner'
+import { runPaymentWatches } from '@/lib/agent/payment-watch-runner'
 import { runHandoffSlaSweep } from '@/lib/agent/handoff-sla'
 import { rollupCheckinDay } from '@/lib/agent/checkin-day-rollup'
 
@@ -46,6 +48,7 @@ beforeEach(() => {
   runAgentFollowups.mockResolvedValue({ nudges: 0, templates: 0, skipped: 0 })
   runFirstClassCheckins.mockResolvedValue({ candidates: 2, freeform: 0, templates: 1, skipped: 1, reasons: { human_active: 1 } })
   runStaffThreadNudges.mockResolvedValue({ freeform: 1, templates: 0, skipped: 0, waiting: 2 })
+  runPaymentWatches.mockResolvedValue({ waiting: 1, paid: 0, handed_off: 0, closed: 0, errors: 0 })
   runTrialDoneOutreach.mockResolvedValue({ openers: 1, followups: 0, skipped: 2, reasons: { too_soon: 2 } })
 })
 afterEach(() => { vi.useRealTimers(); console.error.mockRestore?.() })
@@ -66,7 +69,7 @@ describe('GET /api/cron/agent-followups — checkins_day', () => {
     createServerClient.mockReturnValue(hbDb({ data: null, error: null }))
     await GET(req())
     expect(stampHeartbeat).toHaveBeenCalledWith('agent-followups', expect.any(Object))
-    expect(Object.keys(outcome()).sort()).toEqual(['approvalNotices', 'approvalsSla', 'autoResolve', 'checkins', 'checkins_day', 'followups', 'handoffSla', 'invoiceReminders', 'staff_nudges', 'trial_done'])
+    expect(Object.keys(outcome()).sort()).toEqual(['approvalNotices', 'approvalsSla', 'autoResolve', 'checkins', 'checkins_day', 'followups', 'handoffSla', 'invoiceReminders', 'payment_watches', 'staff_nudges', 'trial_done'])
     expect(outcome().followups).toEqual({ nudges: 0, templates: 0, skipped: 0 })
     expect(outcome().handoffSla).toEqual({})
     expect(outcome().autoResolve).toEqual({})
@@ -173,7 +176,7 @@ describe('GET /api/cron/agent-followups — the trial-done arm heartbeat', () =>
     stampHeartbeat.mockImplementation(async (name) => { order.push(`stamp:${name}`) })
     runHandoffSlaSweep.mockImplementation(async () => { order.push('handoff-sla'); return {} })
     await GET(req())
-    expect(order).toEqual(['handoff-sla', 'stamp:agent-followups', 'stamp:trial-done-outreach'])
+    expect(order).toEqual(['handoff-sla', 'stamp:agent-followups', 'stamp:trial-done-outreach', 'stamp:mia-payment-watch'])
   })
 
   it('a later step that throws answers a fixed 500 and no parent stamp, but the clean arm keeps its stamp', async () => {
@@ -181,7 +184,7 @@ describe('GET /api/cron/agent-followups — the trial-done arm heartbeat', () =>
     const res = await GET(req())
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ success: false, error: 'Follow-ups tick failed' })
-    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['trial-done-outreach'])
+    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['trial-done-outreach', 'mia-payment-watch'])
   })
 
   it('a stamp that rejects costs neither the tick nor the parent stamp', async () => {
@@ -206,11 +209,11 @@ describe('GET /api/cron/agent-followups — defineCron stamp paths', () => {
     expect(stampHeartbeat).not.toHaveBeenCalled()
   })
 
-  it('a clean tick answers 200 success and stamps exactly its own row and the trial-done arm', async () => {
+  it('a clean tick answers 200 success and stamps exactly its own row and the two arms with rows of their own', async () => {
     const res = await GET(req())
     expect(res.status).toBe(200)
     expect((await res.json()).success).toBe(true)
-    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['agent-followups', 'trial-done-outreach'])
+    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['agent-followups', 'trial-done-outreach', 'mia-payment-watch'])
   })
 
   it('an arm that failed answers success:false with 200 and still stamps its own row, naming the arm', async () => {
@@ -221,7 +224,7 @@ describe('GET /api/cron/agent-followups — defineCron stamp paths', () => {
     expect(body).toMatchObject({ success: false, arm_errors: ['handoff_sla'] })
     expect(JSON.stringify(body)).not.toContain('secret down')
     expect(outcome()).toMatchObject({ arm_errors: ['handoff_sla'], handoffSla: null })
-    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['agent-followups', 'trial-done-outreach'])
+    expect(stampHeartbeat.mock.calls.map(([n]) => n)).toEqual(['agent-followups', 'trial-done-outreach', 'mia-payment-watch'])
   })
 
   it('INBOXFOLLOW.3 — the staff-thread nudge counts ride on the heartbeat outcome', async () => {
@@ -249,5 +252,22 @@ describe('GET /api/cron/agent-followups — defineCron stamp paths', () => {
     expect(await res.json()).toEqual({ success: false, error: 'Follow-ups tick failed' })
     expect(runTrialDoneOutreach).not.toHaveBeenCalled()
     expect(stampHeartbeat).not.toHaveBeenCalled()
+  })
+})
+
+// MIACARD.1 — the payment-watch arm has a heartbeat row of its own.
+describe('GET /api/cron/agent-followups — payment watches', () => {
+  const stamps = () => stampHeartbeat.mock.calls.filter(([name]) => name === 'mia-payment-watch')
+  beforeEach(() => createServerClient.mockReturnValue(hbDb({ data: null, error: null })))
+  it('stamps its own row on a clean run', async () => {
+    await GET(req())
+    expect(stamps()).toHaveLength(1)
+  })
+  it('stamps nothing when a watch failed or the arm threw; the tick still finishes', async () => {
+    runPaymentWatches.mockResolvedValueOnce({ waiting: 0, paid: 0, handed_off: 0, closed: 0, errors: 1 })
+    expect((await GET(req())).status).toBe(200)
+    runPaymentWatches.mockRejectedValueOnce(new Error('x'))
+    expect((await GET(req())).status).toBe(200)
+    expect(stamps()).toHaveLength(0)
   })
 })

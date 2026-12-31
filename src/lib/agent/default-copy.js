@@ -109,3 +109,12 @@ export const DEFAULT_FLOW_BOOKING_HOLDING_TEXT = 'Thanks, the team is confirming
  */
 export const DEFAULT_FLOW_BOOKING_DUPLICATE_TEXT = "You've already asked for that class. We're checking it now and we'll let you know shortly."
 
+/**
+ * MIACARD.1 — sent once when a payment Mia is watching ("I've updated my card")
+ * shows as paid in Glofox, and when a watched payment goes to the team instead.
+ * The second covers every reason (unpaid, failed, forgiven, unreadable), so it
+ * never says which. The operator's payment_confirmed_text and
+ * payment_watch_handoff_text override them.
+ */
+export const DEFAULT_PAYMENT_CONFIRMED_TEXT = 'Good news, your payment has gone through. Thanks for sorting it.'
+export const DEFAULT_PAYMENT_WATCH_HANDOFF_TEXT = "I've asked the team to check your payment, and they'll get back to you here."

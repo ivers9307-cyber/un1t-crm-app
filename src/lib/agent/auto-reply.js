@@ -59,6 +59,8 @@ import {
 } from './core'
 import { personGroupResolver } from '@/lib/person-links'
 import { ACCOUNT_TOOLS, ACCOUNT_TOOL_NAMES, executeAccountTool } from './account-tools'
+import { PAYMENT_WATCH_REFUSALS } from './payment-watch'
+import { DEFAULT_PAYMENT_WATCH_HANDOFF_TEXT } from './default-copy'
 import { BOOKING_TOOLS, executeBookingTool } from './booking-tools'
 import { SEND_BOOKING_FLOW_TOOL, SEND_BOOKING_FLOW_TOOL_NAME, bookingFlowOffered, executeSendBookingFlow } from './booking-flow'
 import { EVENT_TOOLS, EVENT_TOOL_NAMES, executeEventTool } from './event-tools'
@@ -1278,6 +1280,9 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
     // DIFFERENT product: the thread goes to the team in this turn, the customer
     // reads the tool's operator-editable open text (purchase_link_open_text).
     let purchaseLinkOpenHandoff = null
+    // MIACARD.1 — watch_my_payment refused (an offer that still covers the charge,
+    // or something unreadable): the reason the team sees.
+    let paymentWatchHandoff = null
     let modelText = ''
     // A stop_reason / tool outcome that must NOT become a customer reply.
     // Set inside the loop, actioned as a soft handoff just after it.
@@ -1479,6 +1484,9 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
             if (block.name === 'book_class' && result?.account_conflict === true) {
               accountConflictHandoff = true
             }
+            if (block.name === 'watch_my_payment' && result?.handoff === true) {
+              paymentWatchHandoff = result.reason || 'failed'
+            }
             if (block.name === 'send_purchase_link' && result?.open_link_handoff === true) {
               purchaseLinkOpenHandoff = { text: typeof result.text === 'string' ? result.text : '' }
             }
@@ -1657,6 +1665,17 @@ async function runChannelAgentInner(db, adapter, ctx, trace = {}) {
         holdingOverride: (settings?.account_conflict_handoff_text || '').trim() || DEFAULT_ACCOUNT_CONFLICT_HANDOFF_TEXT,
       })
       return { handled: true, action: 'handoff', reason: 'account_conflict' }
+    }
+
+    // MIACARD.1 — the payment cannot be watched. Same shape: the model's text
+    // is DISCARDED, so a refusal can never read as "I'll keep an eye on it".
+    if (paymentWatchHandoff) {
+      const reason = PAYMENT_WATCH_REFUSALS[paymentWatchHandoff] || PAYMENT_WATCH_REFUSALS.failed
+      await handoff(db, adapter, {
+        ...common, reason, settings, brand: branding.companyName,
+        holdingOverride: (settings?.payment_watch_handoff_text || '').trim() || DEFAULT_PAYMENT_WATCH_HANDOFF_TEXT,
+      })
+      return { handled: true, action: 'handoff', reason, category: paymentWatchHandoff.startsWith('offer_') ? 'offer' : 'account' }
     }
 
     // MIAFIX.1 (6) — a payment link is already open for another product. Same

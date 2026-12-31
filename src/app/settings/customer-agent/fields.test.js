@@ -22,7 +22,7 @@ const STUDIO_PATHS = [
   'tone', 'extra_rules', 'holding_message',
   'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
   'comp_credits_confirmation_text', 'event_move_confirmation_text', 'event_move_failed_text',
-  'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text',
+  'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text', 'payment_confirmed_text', 'payment_watch_handoff_text',
   'flow_booking_ack_text', 'flow_booking_holding_text', 'flow_booking_duplicate_text', 'flow_paid_trial_text',
   'approval_decline_text', 'welcome_greeting', 'link_button_text',
   'un1t_chat_actions_enabled',
@@ -46,7 +46,7 @@ const ORG_GROUPS_BEFORE = [
   ['messages', 'Messages to customers', [
     'holding_message', 'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
     'comp_credits_confirmation_text', 'event_move_confirmation_text', 'event_move_failed_text',
-    'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text',
+    'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text', 'payment_confirmed_text', 'payment_watch_handoff_text',
     'chat_booking_unavailable_text', 'booking_flow_text', 'flow_booking_ack_text', 'flow_booking_holding_text',
     'flow_booking_duplicate_text', 'flow_paid_trial_text', 'approval_decline_text', 'welcome_greeting', 'link_button_text',
   ]],
@@ -144,10 +144,11 @@ describe('fields.js, the one registry', () => {
     }
   })
 
-  it('the five message groups, in order', () => {
+  it('the six message groups, in order', () => {
     expect(MESSAGE_GROUPS).toEqual([
       { key: 'greeting', title: 'Greeting and links' },
       { key: 'bookings', title: 'Bookings' },
+      { key: 'payments', title: 'Overdue payments (Glofox)' },
       { key: 'booking-form', title: 'WhatsApp booking form' },
       { key: 'events-credits', title: 'Events and credits' },
       { key: 'hatch-payments', title: 'Payments at Hatch' },
@@ -158,6 +159,7 @@ describe('fields.js, the one registry', () => {
       'booking_confirmation_text', 'cancellation_confirmation_text', 'class_move_confirmation_text',
       'booking_issue_handoff_text', 'no_credits_handoff_text', 'account_conflict_handoff_text', 'approval_decline_text',
     ])
+    expect(ids('payments')).toEqual(['payment_confirmed_text', 'payment_watch_handoff_text'])
     expect(ids('booking-form')).toEqual([
       'booking_flow_text', 'flow_booking_ack_text', 'flow_booking_holding_text', 'flow_booking_duplicate_text', 'flow_paid_trial_text',
     ])

@@ -91,8 +91,11 @@ describe('cache stability', () => {
 describe('the un1t read blocks', () => {
   it('3a has no book_class/cancel_class_booking; 3a dual has both; neither has a purchase or refund tool', () => {
     const glofoxNames = names(ALL_AGENT_TOOLS)
-    expect(names(CACHED_UN1T_READ_TOOLS)).toEqual(glofoxNames.filter((n) => !TWO_BOOKING.includes(n)))
-    expect(names(CACHED_UN1T_READ_DUAL_TOOLS)).toEqual(glofoxNames)
+    // MIACARD.1 — the payment watch reads Glofox and is offered in the Glofox block only.
+    const shared = glofoxNames.filter((n) => n !== 'watch_my_payment')
+    expect(glofoxNames).toContain('watch_my_payment')
+    expect(names(CACHED_UN1T_READ_TOOLS)).toEqual(shared.filter((n) => !TWO_BOOKING.includes(n)))
+    expect(names(CACHED_UN1T_READ_DUAL_TOOLS)).toEqual(shared)
     for (const block of [CACHED_UN1T_READ_TOOLS, CACHED_UN1T_READ_DUAL_TOOLS]) {
       for (const n of [...UN1T_PURCHASE_TOOL_NAMES, 'request_refund']) expect(names(block)).not.toContain(n)
     }

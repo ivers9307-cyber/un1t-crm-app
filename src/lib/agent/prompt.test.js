@@ -508,6 +508,13 @@ describe('overdue payment reminders section', () => {
     expect(out).toMatch(/still_overdue is true[^\n]*they(’|')ve paid[^\n]*Do NOT contradict/i)
     expect(out).toMatch(/still_overdue is 'unknown'[^\n]*never guess/i)
   })
+  // MIACARD.1 — a card update no longer goes straight to the team.
+  it('a card update or a fresh payment is watched; a dispute still hands off', () => {
+    expect(out).toMatch(/updated their card[^\n]*call watch_my_payment/i)
+    expect(out).toMatch(/updated their card[^\n]*never say it is paid/i)
+    expect(out).toMatch(/already paid before the reminder[^\n]*hand off/i)
+    expect(out).toMatch(/billing\/payment change[^\n]*watch_my_payment/i)
+  })
   it('bans card details in chat and says where they go instead', () => {
     expect(out).toMatch(/NEVER ask for or accept card numbers, expiry dates, CVV or bank details in chat/)
     expect(out).toMatch(/do not repeat them back/i)
@@ -780,8 +787,12 @@ describe('un1t.online prompt variants', () => {
       CUSTOMER_AGENT_BASE_PROMPT.indexOf('- When a message is about a payment reminder'),
       CUSTOMER_AGENT_BASE_PROMPT.indexOf('- NEVER ask for or accept card numbers, expiry dates, CVV or bank details in chat. If a customer sends them, do not repeat them back; say the secure link'),
     ).trimEnd()
-    expect(glofoxBullets.split('\n')).toHaveLength(7)
-    expect(named).toContain(glofoxBullets)
+    expect(glofoxBullets.split('\n')).toHaveLength(8)
+    // MIACARD.1 — less the payment watch, which only the Glofox block offers.
+    const shared = glofoxBullets.split('\n').filter((l) => !l.includes('watch_my_payment')).join('\n').replace(' already (not just now)', '')
+    expect(shared.split('\n')).toHaveLength(7)
+    expect(named).toContain(shared)
+    expect(named).not.toContain('watch_my_payment')
     expect(named).toContain('send pay_link in plain text')
     // Unnamed dual: the unnamed wording.
     expect(render('read', true, null)).toMatch(/section for the un1t\.online studio\./)

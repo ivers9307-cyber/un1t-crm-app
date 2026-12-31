@@ -64,6 +64,10 @@ export const DEFAULTS = {
   // the code default in lib/agent/core.js
   // (DEFAULT_ACCOUNT_CONFLICT_HANDOFF_TEXT).
   account_conflict_handoff_text: null,
+  // MIACARD.1 — a watched payment that went through, and one passed to the team.
+  // Null → the code defaults in lib/agent/default-copy.js.
+  payment_confirmed_text: null,
+  payment_watch_handoff_text: null,
   // MIAHATCH.2 — what Mia says when a member asks her to book or cancel a
   // class at a un1t.online studio (no chat booking there yet). {studio} and
   // {link} (the studio's booking_url) are filled in. Null → the code defaults
@@ -211,6 +215,8 @@ export const SettingsSchema = z.object({
   booking_issue_handoff_text: z.string().max(500).nullable().optional(),
   no_credits_handoff_text: z.string().max(500).nullable().optional(),
   account_conflict_handoff_text: z.string().max(500).nullable().optional(),
+  payment_confirmed_text: z.string().max(500).nullable().optional(),
+  payment_watch_handoff_text: z.string().max(500).nullable().optional(),
   chat_booking_unavailable_text: z.string().max(500).nullable().optional(),
   purchase_offer_intro_text: z.string().max(500).nullable().optional(),
   purchase_link_text: z.string().max(500).nullable().optional(),
@@ -437,6 +443,8 @@ function buildFullBlob(data) {
     booking_issue_handoff_text: data.booking_issue_handoff_text?.trim() || null,
     no_credits_handoff_text: data.no_credits_handoff_text?.trim() || null,
     account_conflict_handoff_text: data.account_conflict_handoff_text?.trim() || null,
+    payment_confirmed_text: data.payment_confirmed_text?.trim() || null,
+    payment_watch_handoff_text: data.payment_watch_handoff_text?.trim() || null,
     chat_booking_unavailable_text: data.chat_booking_unavailable_text?.trim() || null,
     purchase_offer_intro_text: data.purchase_offer_intro_text?.trim() || null,
     purchase_link_text: data.purchase_link_text?.trim() || null,

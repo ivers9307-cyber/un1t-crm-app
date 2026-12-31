@@ -54,6 +54,7 @@ export const STAMPED_HEARTBEATS = Object.freeze([
   'lieu-credits',
   'member-days',
   'membership-snapshot',
+  'mia-payment-watch',
   'mia-purchase-intents',
   'mia-unanswered',
   'morning-briefing',

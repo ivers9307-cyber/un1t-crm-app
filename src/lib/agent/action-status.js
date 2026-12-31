@@ -56,6 +56,8 @@ export const UNSTAMPED_TOOLS = Object.freeze(new Set([
   'list_upcoming_events',
   // The turn's own plumbing: who is writing, which studio, what was sent.
   'verify_identity', 'choose_studio', 'save_lead_details', 'send_card_set', 'send_booking_flow',
+  // Starts watching a payment (MIACARD.1). "done" would read as "it is paid".
+  'watch_my_payment',
   // Sends a payment link and has its own result words (link_sent, intent
   // states). "done" beside a link would read as "the purchase is done".
   'send_purchase_link',
