@@ -72,6 +72,7 @@ export async function readOverdue(db, { locationId, memberId }) {
     const provider = await resolveMembershipSource(db, locationId)
     if (!memberId || provider.key !== 'glofox' || !provider.capabilities.invoices) return bad
     const creds = await glofox.glofoxCredentialsForLocation(db, locationId)
+    if (creds?.readError) throw new Error(`Glofox settings unreadable: ${creds.readError}`)
     if (!creds?.branchId || !creds?.apiKey || !creds?.apiToken) return bad
     const res = await glofox.getGlofoxOverdueInvoices(creds, { memberId })
     // A full page may be cut short, so it proves nothing about what is absent.

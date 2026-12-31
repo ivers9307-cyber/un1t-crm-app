@@ -111,6 +111,10 @@ describe('startPaymentWatch', () => {
       invoice_ids: ['inv1'], status: 'watching', deadline_at: at(NOW + 8 * HOUR),
     })
   })
+  it('Glofox settings that could not be read: handed over, even with keys present', async () => {
+    vi.mocked(glofoxCredentialsForLocation).mockResolvedValue({ branchId: 'b', apiKey: 'k', apiToken: 't', readError: 'db down' })
+    expect(await start()).toMatchObject({ handoff: true, reason: 'overdue_unreadable' })
+  })
   it('two Glofox accounts for one person: handed over, never guessed', async () => {
     tables.contacts.push({ id: 'c2', location_id: 'loc2', glofox_member_id: '64aa00000000000000000002' })
     tables.person_group_members = [{ group_id: 'g', contact_id: 'c1' }, { group_id: 'g', contact_id: 'c2' }]
