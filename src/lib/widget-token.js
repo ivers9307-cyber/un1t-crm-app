@@ -8,8 +8,9 @@
 // being mistaken for a session.
 
 import { createHash, randomBytes } from 'node:crypto'
+import { WIDGET_TOKEN_PREFIX } from './widget-gate-edge.js'
 
-export const WIDGET_TOKEN_PREFIX = 'rwt_'
+export { WIDGET_TOKEN_PREFIX }
 
 const BEARER_RE = /^Bearer\s+(\S+)$/i
 

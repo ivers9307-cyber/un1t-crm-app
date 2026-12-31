@@ -10,6 +10,7 @@ import {
   PUBLIC_PAGE_HEADER,
 } from '@/lib/public-pages-edge'
 import { isApiKeyToken, sha256HexEdge } from '@/lib/api-keys-edge'
+import { isWidgetToken, isWidgetRequest } from '@/lib/widget-gate-edge'
 import { jwtClientId, cookieSessionUser } from '@/lib/oauth-token-edge'
 import { readSupportModeEdge, decideSupportWriteBlock } from '@/lib/support-session-edge'
 import { decideLegacyHostRedirect } from '@/lib/legacy-host-redirect'
@@ -335,7 +336,7 @@ export async function proxy(request) {
     }
   }
 
-  // Allow API requests authenticated with a valid Bearer token. Two paths
+  // Allow API requests authenticated with a valid Bearer token. Three paths
   // (APIKEYS.4 removed the legacy shared-key path; any other Bearer value
   // falls through to the cookie gate and is rejected there):
   //   1. Per-org API key (SAAS-3) — `unitk_…` keys from mig 217, issued at
@@ -351,6 +352,8 @@ export async function proxy(request) {
   //      device. We validate it via `supabase.auth.getUser(token)`, which
   //      verifies the signature against the project's JWT secret over the
   //      network (no node:crypto needed — Edge-runtime safe).
+  //   3. Widget credential — `rwt_…`, on the widget's own requests only
+  //      (src/lib/widget-gate-edge.js). The route validates it.
   //
   // Routes without their own key check will still see the request as
   // authenticated and can call getCurrentUser() — which itself tries the
@@ -387,6 +390,12 @@ export async function proxy(request) {
         // Unknown/revoked per-org key. A `unitk_` token is never a valid
         // Supabase JWT — skip Path 2's network round-trip and fall through
         // to the cookie gate below (which rejects keyless callers).
+      } else if (isWidgetToken(token)) {
+        // Path 3: an iPhone widget's credential (WIDGET.4). Admitted on the
+        // widget's own requests only; the route looks the token up and judges
+        // the person and the studio. Anywhere else it falls through to the
+        // cookie gate. Never a Supabase JWT, so Path 2 is skipped.
+        if (isWidgetRequest(request.method, pathname)) return pass()
       } else if (jwtClientId(token)) {
         // MCP.1: an OAuth-issued token (payload carries `client_id`) opens
         // /api/mcp ONLY, and /api/mcp is a public path so it never reaches
