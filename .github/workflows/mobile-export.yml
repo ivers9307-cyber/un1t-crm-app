@@ -12,11 +12,9 @@
 # so bundle-breaking changes are caught before merge. expo export is local (no
 # Expo account / EXPO_TOKEN needed), so it runs on PRs fine.
 #
-# NOTE (the other half of P0-4 — OPERATOR action): the OTA lane is
-# runtimeVersion 2.0.0 (Expo SDK 57, MOBILE-SDK57.2); installed binaries are on
-# the older 1.x lanes, so OTAs reach zero devices until a 2.0.0 (SDK 57) binary
-# ships. Close it with a production build + submit:
-#   cd mobile && eas build -p ios --profile production --submit
+# NOTE: an OTA reaches only phones whose installed app is on the same
+# runtimeVersion (mobile/app.config.js). A change that moves it needs a store
+# release first: mobile/docs/store-release-one-app.md section 9.
 
 name: Mobile bundle export
 

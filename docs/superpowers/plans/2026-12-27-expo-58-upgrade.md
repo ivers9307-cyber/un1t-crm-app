@@ -46,6 +46,11 @@
 
 ---
 
+> **What the plan missed (31 Dec 2026).** (1) `withRepsetSceneDelegate` stopped
+> `expo config --type introspect`, which EAS runs first: the manifest is now whole
+> in `ios.infoPlist`. (2) The status bar is decided by each native screen, so
+> `<StatusBar>` alone left black text on dark green: `AppStatusBar`.
+
 ### Task 1: Move the packages
 
 **Files:**
