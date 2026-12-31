@@ -35,6 +35,7 @@ import ThreadFollowupBar from '../../../components/ThreadFollowupBar'
 import { colors } from '../../../lib/colors'
 import { createNewestOnly, isNearEnd, keepSame } from 'shared/live-rows'
 import { useLiveRows } from '../../../lib/use-live-rows'
+import { useStayAtEnd } from '../../../lib/use-stay-at-end'
 import { useNow } from '../../../lib/use-now'
 
 export default function InstagramConversation() {
@@ -53,10 +54,9 @@ export default function InstagramConversation() {
   const nowMs = useNow()
   const [togglingAgent, setTogglingAgent] = useState(false)
   const [feedback, setFeedback] = useState({})
-  const scrollRef = useRef(null)
   // A message that arrives while someone reads back up the chat must not pull
   // them to the end; one they send does.
-  const atEnd = useRef(true)
+  const { scrollRef, atEnd, stayAtEnd } = useStayAtEnd()
   const [startLoad] = useState(createNewestOnly)
   const loadedOnce = useRef(false)
 
@@ -218,7 +218,8 @@ export default function InstagramConversation() {
             ref={scrollRef}
             className="flex-1"
             contentContainerClassName="p-4"
-            onContentSizeChange={() => { if (atEnd.current) scrollRef.current?.scrollToEnd?.({ animated: false }) }}
+            onContentSizeChange={stayAtEnd}
+            onLayout={stayAtEnd}
             onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
             onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >

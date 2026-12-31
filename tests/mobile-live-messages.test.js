@@ -15,8 +15,19 @@ describe('the phone Messages screens are live', () => {
     const code = read(file)
     expect(code).toContain(`useLiveRows(refresh, { tables: ['${table}'], filter: \`conversation_id=eq.\${conversationId}\``)
     // A new message never pulls someone reading back up the chat to the end.
-    expect(code).toMatch(/onContentSizeChange=\{\(\) => \{ if \(atEnd\.current\)/)
-    expect(code.match(/scrollToEnd/g)).toHaveLength(1)
+    expect(code).toContain('const { scrollRef, atEnd, stayAtEnd } = useStayAtEnd()')
+    expect(code).toContain('onContentSizeChange={stayAtEnd}')
+    expect(code).not.toContain('scrollToEnd')
+    // The keyboard makes the list shorter, not its content.
+    expect(code).toContain('onLayout={stayAtEnd}')
+  })
+
+  it('useStayAtEnd scrolls only a reader who is at the end, and again once the keyboard is up', () => {
+    const hook = stripComments(readFileSync(path.resolve(import.meta.dirname, '../mobile/lib/use-stay-at-end.js'), 'utf8'))
+    expect(hook).toMatch(/if \(atEnd\.current\) scrollRef\.current\?\.scrollToEnd/)
+    expect(hook.match(/scrollToEnd/g)).toHaveLength(1)
+    expect(hook).toContain("Keyboard.addListener('keyboardDidShow', stayAtEnd)")
+    expect(hook).toContain('sub.remove()')
   })
 
   it('the list', () => {
