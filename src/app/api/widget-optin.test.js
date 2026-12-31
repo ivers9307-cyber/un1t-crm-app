@@ -2,6 +2,8 @@
 // WIDGET.1 — the opt-in list, as a test. Adding allowWidgetToken to a route
 // widens what a lost phone reaches, so the set is pinned here: a seventh
 // route cannot join quietly — someone has to come to this file and read this.
+// The proxy holds the same list (src/lib/widget-gate-edge.js, WIDGET.4): a route
+// added here but not there is sent to /login before it runs.
 
 import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
