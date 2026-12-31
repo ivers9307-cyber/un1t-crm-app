@@ -25,6 +25,8 @@ export default function StaffLayout() {
         <Stack.Screen name="tasks" options={{ headerShown: false }} />
         <Stack.Screen name="bookings" options={{ headerShown: false }} />
         <Stack.Screen name="radar" options={{ headerShown: false }} />
+        <Stack.Screen name="ads" options={{ headerShown: false }} />
+        <Stack.Screen name="email-results" options={{ headerShown: false }} />
         <Stack.Screen name="staff" options={{ headerShown: false }} />
         <Stack.Screen name="cars" options={{ headerShown: false }} />
         <Stack.Screen name="briefs" options={{ headerShown: false }} />

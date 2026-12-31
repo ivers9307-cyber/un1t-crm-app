@@ -188,10 +188,9 @@ const WEB_ONLY_OK = {
   // dashboards; the member-facing side ships in the champ app, not the
   // staff mobile app, so there is no staff-mobile counterpart by design.
   pulse_admin: 'Pulse operator hub (/pulse) — desktop management surface for the first-90-days journey lane + future Pulse features. The member-facing side is the champ app; no staff-mobile counterpart by design.',
-  // ADS-REPORT.0 — paid-ad performance dashboard (/dashboard/ads).
-  // Desktop ads analytics dashboard — no mobile counterpart, like
-  // the other radar dashboards.
-  dashboard_ads: 'desktop ads analytics dashboard — no mobile counterpart, like the other radar dashboards',
+  // PHONEMKT.1 (parity inversion): dashboard_ads is no longer web-only. The
+  // phone's Ads report (mobile/app/(staff)/ads) reads the same top-level key
+  // via CROSS_PLATFORM_KEYS.
   // RCOV.P0 — receipt-coverage board (/accounting). Desktop
   // bookkeeping surface, like bookkeeper/invoices analyse-and-send
   // flows; mobile counterpart deferred to RCOV.P2.

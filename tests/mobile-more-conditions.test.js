@@ -25,6 +25,9 @@ const ITEMS = [
   ['if (planLabel)', 'plan', "router.push('/plan')"],
   ['if (accLanding) {', 'accounting', 'router.push(ACCOUNTING_ROUTES[accLanding])'],
   ["if (inMore.has('radar'))", 'radar', "router.push('/radar')"],
+  // PHONEMKT.1
+  ["if (canDashboard(profile, 'dashboard_ads', activeLocation))", 'ads', "router.push('/ads')"],
+  ["if (canDashboard(profile, 'email', activeLocation))", 'email-results', "router.push('/email-results')"],
   ["if (inMore.has('issues') || canMobile(profile, 'issue_triage', activeLocation)) {", 'reports', "router.push('/issues/hub')"],
   ['if (setup && !setup.hereBefore)', 'setup', 'router.push(SETUP_HOME)'],
   ["if (inMore.has('contracts'))", 'contracts', "router.push('/contracts')"],

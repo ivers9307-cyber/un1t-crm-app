@@ -141,6 +141,11 @@ const PAIRS = {
       '`export * from` shim; src/components/mail/mail-vocabulary.js re-exports it for the web components and mobile ' +
       "imports 'shared/mail-vocabulary' directly, so the two surfaces read the very same functions.",
   },
+  'trial-step-ranges.js': {
+    mode: 'reexport',
+    web: 'src/lib/ads/trial-step-ranges.js',
+    why: 'PHONEMKT.1 — the web Ads page and the phone\'s Ads report offer the same periods; src/lib/ads is an `export * from` shim.',
+  },
   'inbox-queues.js': {
     mode: 'reexport',
     why: 'INBOXFOLLOW.1 — the inbox queue rules (needs reply, Mia needs help, waiting, wait clocks) live in shared/ because the web inbox, the badge counts and the phone must put a thread in the same queue; src/lib is an `export * from` shim and mobile/lib/inbox.js re-exports shared.',

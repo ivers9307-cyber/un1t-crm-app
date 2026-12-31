@@ -1,6 +1,6 @@
 // src/lib/ads/read.js
 // Dashboard read layer: shape per-ad rows (pure) + load the full dashboard payload.
-import { computeCostPerBooking, loadSpendByAd, loadBookingsByAd, resolveAdId, createdAtWindow } from './attribution'
+import { computeCostPerBooking, loadSpendByAd, loadBookingsByAd, resolveAdId, createdAtWindow, adRows } from './attribution'
 import { adsDayZoneForDisplay } from './account-day'
 import { todayStrIn, dateKeyIn, DAY_MS } from '@/lib/location-time'
 
@@ -37,29 +37,30 @@ export function shapePerAdTable(entities, spendByAd, bookingsByAd, insightTotals
 /** Load the whole dashboard payload for a location over the last `sinceDays`.
  *  Returns { kpis, perAd, trend }. All reads scoped to location_id + level='ad'.
  *  TZ.11c: the window is in the ad account's zone (ad_insights_daily.date is a
- *  Meta account-zone day), falling back to the location's; see account-day.js. */
-export async function loadAdsDashboard(db, locationId, sinceDays = 30) {
+ *  Meta account-zone day), falling back to the location's; see account-day.js.
+ *  `strict` (the phone's report) throws on a failed read instead of counting zero. */
+export async function loadAdsDashboard(db, locationId, sinceDays = 30, { strict = false } = {}) {
   const zone = await adsDayZoneForDisplay(db, locationId)
   const nowMs = Date.now()
   const since = todayStrIn(zone, nowMs - sinceDays * DAY_MS)
   const until = todayStrIn(zone, nowMs)
 
-  const { data: entRows } = await db.from('ad_entities')
+  const entRows = await db.from('ad_entities')
     .select('external_id, name, status').eq('location_id', locationId).eq('level', 'ad')
-  const entities = entRows || []
+  const entities = adRows(entRows, strict)
   const nameToId = {}
   for (const e of entities) if (e.name) nameToId[e.name] = e.external_id
 
-  const spendByAd = await loadSpendByAd(db, locationId, since, until)
-  const bookingsByAd = await loadBookingsByAd(db, locationId, since, until, nameToId, zone)
+  const spendByAd = await loadSpendByAd(db, locationId, since, until, { strict })
+  const bookingsByAd = await loadBookingsByAd(db, locationId, since, until, nameToId, zone, { strict })
 
   // Per-ad insight totals + daily spend trend from ad_insights_daily (level='ad').
-  const { data: insights } = await db.from('ad_insights_daily')
+  const insights = await db.from('ad_insights_daily')
     .select('entity_external_id, date, spend, impressions, link_clicks, landing_page_views, clicks')
     .eq('location_id', locationId).eq('level', 'ad').gte('date', since).lte('date', until)
   const insightTotalsByAd = {}
   const trendByDate = {}
-  for (const r of insights || []) {
+  for (const r of adRows(insights, strict)) {
     const id = r.entity_external_id
     const t = (insightTotalsByAd[id] ||= { impressions: 0, link_clicks: 0, landing_page_views: 0, clicks: 0 })
     t.impressions += Number(r.impressions || 0)
@@ -78,20 +79,20 @@ export async function loadAdsDashboard(db, locationId, sinceDays = 30) {
   // TZ.17 — bounded by the window's local midnights and bucketed by the local
   // day, in the same zone as the spend dates (they were the UTC days).
   const { startIso, endIso } = createdAtWindow(since, until, zone)
-  const { data: cbrDates } = await db.from('class_booking_requests')
+  const cbrDates = await db.from('class_booking_requests')
     .select('created_at, contacts!inner(ad_external_id, utm_content)')
     .eq('location_id', locationId).eq('status', 'booked')
     .gte('created_at', startIso).lt('created_at', endIso)
-  for (const r of cbrDates || []) {
+  for (const r of adRows(cbrDates, strict)) {
     if (!resolveAdId(r.contacts, nameToId)) continue
     const d = dateKeyIn(r.created_at, zone)
     ;(trendByDate[d] ||= { date: d, spend: 0, bookings: 0 }).bookings += 1
   }
-  const { data: bkDates } = await db.from('bookings')
+  const bkDates = await db.from('bookings')
     .select('booking_date, contacts!inner(ad_external_id, utm_content)')
     .eq('location_id', locationId).eq('source', 'meta_book')
     .gte('booking_date', since).lte('booking_date', until)
-  for (const r of bkDates || []) {
+  for (const r of adRows(bkDates, strict)) {
     if (!resolveAdId(r.contacts, nameToId)) continue
     const d = String(r.booking_date).slice(0, 10)
     ;(trendByDate[d] ||= { date: d, spend: 0, bookings: 0 }).bookings += 1

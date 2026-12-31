@@ -35,6 +35,7 @@ import { useRouter, useFocusEffect } from 'expo-router'
 import { monthLabel } from 'shared/incentive-words'
 import { useAuth } from '../../lib/auth-context'
 import { fetchBusinessCommandCentre } from '../../lib/dashboard-api'
+import { canDashboard } from '../../lib/permissions'
 import { businessMembershipView } from '../../lib/membership-source-copy'
 import { arrearsSublabel, arrearsCardValue } from '../../lib/arrears-estimate-label'
 import { KpiCard, KpiRow, SectionHeader, formatCurrency } from './cards'
@@ -90,7 +91,7 @@ function FunnelMini({ funnel, onOpenPipeline }) {
   )
 }
 
-function AdsSummaryPanel({ ads }) {
+function AdsSummaryPanel({ ads, onOpenReport }) {
   return (
     <View>
       <Text className="text-section font-semibold text-un1t-text">
@@ -100,6 +101,7 @@ function AdsSummaryPanel({ ads }) {
         {ads.costPerResult != null ? `€${ads.costPerResult.toFixed(2)} per result` : 'no results yet'}
         {' · '}{ads.attributedContacts} contact{ads.attributedContacts === 1 ? '' : 's'} attributed (7d)
       </Text>
+      {onOpenReport ? <Button variant="ghost" size="sm" label="Open the 30-day report" onPress={onOpenReport} className="self-start -ml-3 -mb-2" /> : null}
     </View>
   )
 }
@@ -254,7 +256,8 @@ function PanelCard({ title, children }) {
 // ---------------------------------------------------------------------------
 
 export default function BusinessDashboard({ refreshKey }) {
-  const { activeLocation } = useAuth()
+  const { profile, activeLocation } = useAuth()
+  const canSeeAds = canDashboard(profile, 'dashboard_ads', activeLocation)
   const router = useRouter()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -364,7 +367,7 @@ export default function BusinessDashboard({ refreshKey }) {
       </PanelCard>
       <PanelCard title="Ads · last 7 days">
         {ads
-          ? <AdsSummaryPanel ads={ads} />
+          ? <AdsSummaryPanel ads={ads} onOpenReport={canSeeAds ? () => router.push('/ads') : null} />
           : <Text className="text-[15px] text-un1t-subtle">Ads couldn&apos;t load. Pull down to refresh.</Text>}
       </PanelCard>
 

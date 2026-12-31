@@ -3,7 +3,7 @@
 
 const TOP = ['approvals', 'notifications', 'briefs']
 const GROUPS = [
-  { title: 'Sales and members', keys: ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar'] },
+  { title: 'Sales and members', keys: ['whatsapp', 'contacts', 'pipeline', 'bookings', 'email', 'radar', 'ads', 'email-results'] },
   { title: 'Team and money', keys: ['schedule', 'staff', 'tasks', 'accounting', 'plan', 'setup', 'contracts', 'policies'] },
   { title: 'Operations', keys: ['studio', 'events', 'hyrox', 'reports', 'cars', 'features', 'impersonate'] },
 ]
