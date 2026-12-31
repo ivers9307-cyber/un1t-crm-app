@@ -357,19 +357,19 @@ describe('the shipped allowlist files', () => {
   // 3.x is patched, and react-native-svg > css-select 5 needs ^3.0.1. A
   // source-mapped `expo export` holds no module of domutils or css-select.
   //
+  // EXPO58.1 (2026-12-31) dropped image-size (two ids), zod and
+  // decode-uri-component: Expo SDK 58 fixed or no longer brings them. Only the two
+  // domutils ids are left.
+  //
   // Exact-match on sorted ids, so ANY additional accept — or a swap to a
   // different id — still fails here and forces a reviewed decision.
-  it('mobile accepts exactly the image-size, dev-server zod, expo-router decode-uri-component and unbundled domutils advisories', () => {
+  it('mobile accepts exactly the two unbundled domutils advisories', () => {
     const ids = load('../mobile/.audit-allowlist.json')
       .accepted.map((e) => e.id)
       .sort()
     expect(ids).toEqual([
       'GHSA-42h4-gpjh-8xhf', // domutils under react-native-svg > css-select (DEPAUDIT.12)
-      'GHSA-5p2g-fcmc-qvqq', // image-size
       'GHSA-67qx-9g9r-35qr', // domutils, the same copy (DEPAUDIT.12)
-      'GHSA-mrhx-c7xc-m3w5', // zod under @expo/cli (DEPAUDIT.7)
-      'GHSA-qr28-fpjm-wq7f', // decode-uri-component under expo-router@57 (DEPAUDIT.8)
-      'GHSA-w3rx-r6r6-pgpr', // image-size
     ])
   })
 

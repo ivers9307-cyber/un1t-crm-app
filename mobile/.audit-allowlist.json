@@ -37,7 +37,7 @@
     "",
     "DEPAUDIT.12 (2026-12-25). The plist accept is gone: on 23 Dec 2026 GHSA-rwwr-mcmf-whxp was narrowed to >= 5.0.0, < 5.0.1, and this",
     "tree has plist 3.1.1. The two domutils accepts are NOT fixable in range: the fix is 4.1.0, there is no patched 3.x, and",
-    "react-native-svg (15.15.4 here, 15.16.2 the latest) declares css-select ^5.1.0, which declares domutils ^3.0.1. Re-check",
+    "react-native-svg (15.16.0 here, 15.16.2 the latest) declares css-select ^5.1.0, which declares domutils ^3.0.1. Re-check",
     "`npm view react-native-svg dependencies` at expiry. An import of `react-native-svg/css` anywhere in the app puts css-select and",
     "domutils in the bundle: re-argue both entries before adding one.",
     "",
@@ -48,13 +48,13 @@
     {
       "id": "GHSA-42h4-gpjh-8xhf",
       "package": "domutils",
-      "reason": "Not in the shipped app. domutils 3.2.2 is reached solely through react-native-svg@15.15.4 > css-select@5.2.2 (declares ^3.0.1), and react-native-svg imports css-select only in src/css/css.tsx, behind its separate react-native-svg/css entry point; the app imports only the root entry. Measured 25 Dec 2026: `expo export --source-maps` holds no module of domutils, css-select or react-native-svg/src/css on iOS (2796 modules) or Android (2841). Even that entry point would not call the vulnerable removeSubsets(): it hands css-select its own adapter, with its own removeSubsets. Not fixable in range: the fix is 4.1.0, no 3.x is patched, and the latest react-native-svg (15.16.2) still declares css-select ^5.1.0; domutils 4 under css-select 5 crosses a major version its parent does not admit.",
+      "reason": "Not in the shipped app. domutils 3.2.2 is reached solely through react-native-svg@15.16.0 > css-select@5.2.2 (declares ^3.0.1), and react-native-svg imports css-select only in src/css/css.tsx, behind its separate react-native-svg/css entry point; the app imports only the root entry. Measured 31 Dec 2026 on Expo SDK 58: `expo export --source-maps` holds no module of domutils, css-select or react-native-svg/src/css on iOS (2827 modules) or Android (2798). Even that entry point would not call the vulnerable removeSubsets(): it hands css-select its own adapter, with its own removeSubsets. Not fixable in range: the fix is 4.1.0, no 3.x is patched, and the latest react-native-svg (15.16.2) still declares css-select ^5.1.0; domutils 4 under css-select 5 crosses a major version its parent does not admit.",
       "expires": "2027-01-31"
     },
     {
       "id": "GHSA-67qx-9g9r-35qr",
       "package": "domutils",
-      "reason": "Not in the shipped app. domutils 3.2.2 is reached solely through react-native-svg@15.15.4 > css-select@5.2.2 (declares ^3.0.1), and react-native-svg imports css-select only in src/css/css.tsx, behind its separate react-native-svg/css entry point; the app imports only the root entry. Measured 25 Dec 2026: `expo export --source-maps` holds no module of domutils, css-select or react-native-svg/src/css on iOS (2796 modules) or Android (2841). Nothing in the app reads an RSS or Atom feed, and neither css-select nor react-native-svg calls getFeed(). Not fixable in range: the fix is 4.1.0, no 3.x is patched, and the latest react-native-svg (15.16.2) still declares css-select ^5.1.0; domutils 4 under css-select 5 crosses a major version its parent does not admit.",
+      "reason": "Not in the shipped app. domutils 3.2.2 is reached solely through react-native-svg@15.16.0 > css-select@5.2.2 (declares ^3.0.1), and react-native-svg imports css-select only in src/css/css.tsx, behind its separate react-native-svg/css entry point; the app imports only the root entry. Measured 31 Dec 2026 on Expo SDK 58: `expo export --source-maps` holds no module of domutils, css-select or react-native-svg/src/css on iOS (2827 modules) or Android (2798). Nothing in the app reads an RSS or Atom feed, and neither css-select nor react-native-svg calls getFeed(). Not fixable in range: the fix is 4.1.0, no 3.x is patched, and the latest react-native-svg (15.16.2) still declares css-select ^5.1.0; domutils 4 under css-select 5 crosses a major version its parent does not admit.",
       "expires": "2027-01-31"
     }
   ]
