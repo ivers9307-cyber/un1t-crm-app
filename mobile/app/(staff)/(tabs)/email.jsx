@@ -90,7 +90,9 @@ import { chipClasses } from '../../../lib/ui-styles'
 // underlay (archive, in green, the panel following the finger like the
 // mockup); swiping LEFT reveals the read toggle. onSwipeableOpen fires once
 // the row settles open: the handler closes it and acts, so the row never
-// sits half-open while the write runs — the action is optimistic anyway.
+// sits half-open while the write runs — the action is optimistic anyway. Its
+// `direction` is the way the finger went, not the panel that opened: 'right'
+// is the left panel, Archive (MAILSWIPE.1).
 function SwipeableMailRow({ row, registerRef, onOpen, onArchive, onToggleRead }) {
   const aMeta = archiveToggleMeta(row)
   const rMeta = readToggleMeta(row)
@@ -122,7 +124,7 @@ function SwipeableMailRow({ row, registerRef, onOpen, onArchive, onToggleRead })
           />
         </View>
       )}
-      onSwipeableOpen={(direction) => (direction === 'left' ? onArchive() : onToggleRead())}
+      onSwipeableOpen={(direction) => (direction === 'right' ? onArchive() : onToggleRead())}
     >
       <MailRow row={row} onPress={onOpen} onArchiveToggle={onArchive} />
     </ReanimatedSwipeable>

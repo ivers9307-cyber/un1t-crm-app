@@ -47,6 +47,7 @@ import ListRow from '../../../components/ui/ListRow'
 import { colors } from '../../../lib/colors'
 import { createNewestOnly, isNearEnd, keepSame } from 'shared/live-rows'
 import { useLiveRows } from '../../../lib/use-live-rows'
+import { useStayAtEnd } from '../../../lib/use-stay-at-end'
 import { useNow } from '../../../lib/use-now'
 
 export default function Conversation() {
@@ -85,11 +86,10 @@ export default function Conversation() {
   // WA-BLOCK + C6 action state.
   const [blocking, setBlocking] = useState(false)
   const [reactingId, setReactingId] = useState(null)
-  const scrollRef = useRef(null)
   const sendingTplRef = useRef(false)
   // A message that arrives while someone reads back up the chat must not pull
   // them to the end; one they send does.
-  const atEnd = useRef(true)
+  const { scrollRef, atEnd, stayAtEnd } = useStayAtEnd()
   const [startLoad] = useState(createNewestOnly)
 
   // INBOXLOC.1 (C37) — every call acts at the CONVERSATION's studio, not the
@@ -415,7 +415,8 @@ export default function Conversation() {
             ref={scrollRef}
             className="flex-1"
             contentContainerClassName="p-4"
-            onContentSizeChange={() => { if (atEnd.current) scrollRef.current?.scrollToEnd?.({ animated: false }) }}
+            onContentSizeChange={stayAtEnd}
+            onLayout={stayAtEnd}
             onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
             onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >
