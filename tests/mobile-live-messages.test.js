@@ -22,6 +22,15 @@ describe('the phone Messages screens are live', () => {
     expect(code).toContain('onLayout={stayAtEnd}')
   })
 
+  it('an open email keeps its newest message above the keyboard, but not over one just unfolded', () => {
+    const code = read('email/[conversationId].jsx')
+    expect(code).toContain('const { scrollRef, atEnd, stayAtEnd } = useStayAtEnd()')
+    expect(code).toContain('onLayout={stayAtEnd}')
+    expect(code).toMatch(/onScrollEndDrag=\{\(e\) => \{ atEnd\.current = isNearEnd\(e\.nativeEvent\) \}\}/)
+    expect(code).toMatch(/onMomentumScrollEnd=\{\(e\) => \{ atEnd\.current = isNearEnd\(e\.nativeEvent\) \}\}/)
+    expect(code).toMatch(/function setFolded\(id, expanded\) \{\s*suppressAutoScrollRef\.current = true\s*if \(expanded\) atEnd\.current = false/)
+  })
+
   it('useStayAtEnd scrolls only a reader who is at the end, and again once the keyboard is up', () => {
     const hook = stripComments(readFileSync(path.resolve(import.meta.dirname, '../mobile/lib/use-stay-at-end.js'), 'utf8'))
     expect(hook).toMatch(/if \(atEnd\.current\) scrollRef\.current\?\.scrollToEnd/)

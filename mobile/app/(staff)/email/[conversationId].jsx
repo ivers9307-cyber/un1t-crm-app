@@ -135,6 +135,8 @@ import EmailBody, { openHref } from '../../../components/mail/EmailBody'
 import { splitTextLinks, linkLabel } from '../../../lib/mail-blocks'
 import { readableText } from 'shared/mail-entities'
 import { colors } from '../../../lib/colors'
+import { isNearEnd } from 'shared/live-rows'
+import { useStayAtEnd } from '../../../lib/use-stay-at-end'
 import { chipClasses } from '../../../lib/ui-styles'
 
 function formatTime(iso) {
@@ -791,7 +793,9 @@ export default function EmailConversation() {
   const [replyRecipients, setReplyRecipients] = useState(null)
   // EMAIL-ATTACH-PREVIEW.1 — the one image being looked at, if any.
   const [viewingImage, setViewingImage] = useState(null)
-  const scrollRef = useRef(null)
+  // Someone reading back up the thread is not pulled to the end by the
+  // keyboard or by a late change; a new message still goes there (below).
+  const { scrollRef, atEnd, stayAtEnd } = useStayAtEnd()
   const readMarked = useRef(false)
   const hydrationStarted = useRef(false)
   const fileSeq = useRef(0)
@@ -961,9 +965,10 @@ export default function EmailConversation() {
 
   useEffect(() => {
     if (messages.length && scrollRef.current) {
+      atEnd.current = true
       setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 50)
     }
-  }, [messages.length])
+  }, [messages.length, scrollRef, atEnd])
 
   const canReply = !!conversation?.requester_email
   // EMAIL-PARTICIPANTS.9 — the audience sentence and whether a reply is even
@@ -1316,6 +1321,8 @@ export default function EmailConversation() {
     // Growing content would yank the viewport to the composer (audit F6) —
     // and so would shrinking it back. One-shot suppression either way.
     suppressAutoScrollRef.current = true
+    // They are reading the one they opened: the keyboard must not move them.
+    if (expanded) atEnd.current = false
     setFoldOverrides(prev => {
       const next = new Map(prev)
       next.set(id, expanded)
@@ -1509,8 +1516,11 @@ export default function EmailConversation() {
                 suppressAutoScrollRef.current = false
                 return
               }
-              scrollRef.current?.scrollToEnd?.({ animated: false })
+              stayAtEnd()
             }}
+            onLayout={stayAtEnd}
+            onScrollEndDrag={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
+            onMomentumScrollEnd={(e) => { atEnd.current = isNearEnd(e.nativeEvent) }}
           >
             {attachmentsUnavailable && (
               <Notice tone="apricot" className="mx-4 my-3">
