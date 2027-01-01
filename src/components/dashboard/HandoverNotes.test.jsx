@@ -19,6 +19,31 @@ describe('HandoverNotes', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/schedule/handovers?location_id=loc-1'))
     expect(container.innerHTML).toBe('')
   })
+  it('draws the notes the page sent at once, then takes the newer list', async () => {
+    fetch.mockResolvedValue(answer([]))
+    const initial = { notes: [NOTE], timezone: 'Europe/Dublin', can_sort: true }
+    render(<HandoverNotes locationId="loc-1" initial={initial} />)
+    expect(screen.getByText('Rower 4 is down')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Rower 4 is down')).toBeNull())
+  })
+  it('reads again when the page is refreshed', async () => {
+    fetch.mockResolvedValue(answer([]))
+    const sent = (notes) => ({ notes, timezone: 'Europe/Dublin', can_sort: true })
+    const { rerender } = render(<HandoverNotes locationId="loc-1" initial={sent([])} />)
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    fetch.mockResolvedValue(answer([NOTE]))
+    rerender(<HandoverNotes locationId="loc-1" initial={sent([NOTE])} />)
+    expect(await screen.findByText('Rower 4 is down')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+  it('shows the newest three, counts them all and links to the page', async () => {
+    fetch.mockResolvedValue(answer([1, 2, 3, 4].map((n) => ({ ...NOTE, id: `n${n}`, body: `Note ${n}` }))))
+    render(<HandoverNotes locationId="loc-1" />)
+    await screen.findByText('Note 3')
+    expect(screen.queryByText('Note 4')).toBeNull()
+    expect(screen.getByRole('heading').textContent).toBe('Handover 4')
+    expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/handover')
+  })
   it('says so when the notes could not be read', async () => {
     fetch.mockResolvedValue(json(500, { success: false }))
     render(<HandoverNotes locationId="loc-1" />)

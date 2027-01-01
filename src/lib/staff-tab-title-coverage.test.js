@@ -53,6 +53,7 @@ const STAFF = {
   achievements: 'achievement admin',
   admin: 'master console. A master with an active studio reads that studio',
   approvals: 'approvals inbox',
+  handover: 'handover notes at the active studio (HANDOVER.2)',
   notifications: 'the person\'s own notifications, and messages to staff (NOTIFCENTRE.1)',
   cars: 'CCF Autos car processing (the active location is the CCF one)',
   communications: 'Messages hub, mail, template editors',

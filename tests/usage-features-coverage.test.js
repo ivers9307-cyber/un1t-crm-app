@@ -29,7 +29,9 @@ const WEB_NOT_STAFF = new Set([
 ])
 
 // Staff routes deliberately filed under `other`, with the reason.
-const WEB_UNCATEGORISED = {}
+const WEB_UNCATEGORISED = {
+  handover: 'HANDOVER.2 is website only, and shared/usage-features.js ships to every phone: file it under schedule with the next change there',
+}
 const PHONE_UNCATEGORISED = {}
 
 function routeDirs(dir) {

@@ -11,10 +11,13 @@ import { MANAGER_ROLES, uuidLike } from '@/lib/schemas'
 import { dayStartMsIn, dayStrIn, getLocationZone } from '@/lib/location-time'
 import { isLiveAssignment } from '@/lib/roster'
 import { isViewingAs } from '@/lib/my-setup'
+import { HANDOVER_EARLIER_DAYS } from '@/lib/handover-earlier'
 import { HANDOVER_MAX, HANDOVER_SHOWN_DAYS } from '@shared/shift-handover'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const LIST_MAX = 50
+const EARLIER_MAX = 200
+const SOMEBODY = 'A colleague'
 
 const Words = z.string().trim().min(1, 'Write the note first.').max(HANDOVER_MAX, `Keep it to ${HANDOVER_MAX} characters.`)
 export const AddHandoverSchema = z.object({ location_id: uuidLike, body: Words })
@@ -41,22 +44,33 @@ async function mayWrite(db, user, locationId, day) {
   return (data || []).some((a) => isLiveAssignment(a) && a.shift_blocks?.rosters?.status === 'published')
 }
 
-/** The open notes at one studio, newest first, and what this person may do there. */
-export async function listHandovers(db, user, locationId, nowMs = Date.now()) {
+/**
+ * The open notes at one studio, newest first, and what this person may do there.
+ * With `earlier`, also the ones off the list: sorted, or left there 7 days.
+ */
+export async function listHandovers(db, user, locationId, { earlier = false, nowMs = Date.now() } = {}) {
   if (!worksAt(user, locationId)) return NOT_FOUND
   const zone = await getLocationZone(db, locationId)
   const today = dayStrIn(nowMs, zone)
-  const [open, mine, canWrite] = await Promise.all([
+  const daysAgo = (days) => new Date(nowMs - days * DAY_MS).toISOString()
+  const shownFrom = daysAgo(HANDOVER_SHOWN_DAYS)
+  const [open, mine, canWrite, past] = await Promise.all([
     db.from('shift_handovers').select('id, body, author_id, created_at, edited_at')
       .eq('location_id', locationId).is('sorted_at', null)
-      .gte('created_at', new Date(nowMs - HANDOVER_SHOWN_DAYS * DAY_MS).toISOString())
+      .gte('created_at', shownFrom)
       .order('created_at', { ascending: false }).order('id').limit(LIST_MAX),
     db.from('shift_handovers').select('id').eq('location_id', locationId).eq('author_id', user.id)
       .gte('created_at', new Date(dayStartMsIn(today, zone)).toISOString()).limit(1),
     mayWrite(db, user, locationId, today),
+    earlier
+      ? db.from('shift_handovers').select('id, body, author_id, created_at, edited_at, sorted_at, sorted_by')
+        .eq('location_id', locationId).gte('created_at', daysAgo(HANDOVER_EARLIER_DAYS))
+        .or(`sorted_at.not.is.null,created_at.lt.${shownFrom}`)
+        .order('created_at', { ascending: false }).order('id').limit(EARLIER_MAX)
+      : { data: [] },
   ])
-  if (open.error || mine.error) throw open.error || mine.error
-  const ids = [...new Set((open.data || []).map((n) => n.author_id))]
+  if (open.error || mine.error || past.error) throw open.error || mine.error || past.error
+  const ids = [...new Set([...(open.data || []), ...(past.data || [])].flatMap((n) => [n.author_id, n.sorted_by]).filter(Boolean))]
   const names = new Map()
   if (ids.length) {
     const { data, error } = await db.from('profiles').select('id, full_name').in('id', ids)
@@ -64,12 +78,18 @@ export async function listHandovers(db, user, locationId, nowMs = Date.now()) {
     for (const p of data || []) names.set(p.id, p.full_name)
   }
   const viewing = isViewingAs(user)
+  const shown = (n) => ({
+    id: n.id, body: n.body, author: names.get(n.author_id) || SOMEBODY,
+    mine: !viewing && n.author_id === user.id, created_at: n.created_at, edited: !!n.edited_at,
+  })
   return {
     data: {
-      notes: (open.data || []).map((n) => ({
-        id: n.id, body: n.body, author: names.get(n.author_id) || 'A colleague',
-        mine: !viewing && n.author_id === user.id, created_at: n.created_at, edited: !!n.edited_at,
-      })),
+      notes: (open.data || []).map(shown),
+      ...(earlier && {
+        earlier: (past.data || []).map((n) => ({
+          ...shown(n), sorted_at: n.sorted_at, sorted_by: n.sorted_at ? names.get(n.sorted_by) || SOMEBODY : null,
+        })),
+      }),
       timezone: zone,
       can_write: canWrite,
       can_sort: !viewing,
