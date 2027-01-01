@@ -158,7 +158,7 @@ export const PALETTE_KEYWORDS = Object.freeze({
   '/communications/segments': ['audiences', 'lists'],
   '/communications/list-health': ['bounces', 'unsubscribes', 'deliverability'],
   '/sequences': ['automations', 'drips', 'flows'],
-  '/automations': ['climate', 'heating', 'screens', 'sonos', 'music', 'smart plugs', 'lights', 'renewal price'],
+  '/automations': ['climate', 'heating', 'screens', 'sonos', 'music', 'lighting control', 'smart plugs', 'lights', 'renewal price'],
   '/admin/fleet': ['devices', 'tablets', 'restart'],
   '/live': ['heart rate', 'hr'],
   '/pulse': ['survey', 'feedback'],

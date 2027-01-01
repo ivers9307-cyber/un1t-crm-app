@@ -54,7 +54,7 @@ export default async function ShellyPage() {
   return (
     <div className="max-w-7xl px-4 pb-8 md:px-8">
       <PageHeader
-        title={`Smart plugs · ${location.name || 'your studio'}`}
+        title={`Lighting control · ${location.name || 'your studio'}`}
         context="Shelly plugs and relays — power schedules, live switching and energy use."
       />
       {glofox.known === false && (

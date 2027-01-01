@@ -18,7 +18,7 @@ export default function ShellyLayout() {
           no auto back chevron, so supply one explicitly. */}
       <Stack.Screen
         name="index"
-        options={{ title: 'Smart plugs', headerLeft: () => <BackHeaderLeft label="Studio" fallbackHref="/studio" /> }}
+        options={{ title: 'Lighting control', headerLeft: () => <BackHeaderLeft label="Studio" fallbackHref="/studio" /> }}
       />
     </Stack>
   )

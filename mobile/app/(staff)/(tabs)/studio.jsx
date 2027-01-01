@@ -8,12 +8,12 @@
 //   • Class timer      → /timer  (Myzone-style interval timer on the TV)
 //   • TV displays      → /tv     (view TVs + current content + clear)
 //   • Studio music     → /sonos  (live Sonos control — SONOSMOB.5)
-//   • Smart plugs      → /shelly (live on/off for adopted relays — SHELLY-MOB.1)
+//   • Lighting control → /shelly (live on/off for adopted relays — SHELLY-MOB.1)
 //
 // AC + Door gate on `studio_management` (cross-platform key, mig 093);
 // Class timer gates on `class_timer` (CLASS-TIMER-PERM.1 — every role by
 // default, so coaches can run the timer without door unlock); TV gates on
-// the `tv_displays` mobile permission. Studio music AND Smart plugs gate on
+// the `tv_displays` mobile permission. Studio music AND Lighting control gate on
 // `device_control` (cross-platform since SONOSMOB.2 — the same key the
 // `/api/sonos/*` and `/api/shelly/*` routes enforce), so one grant opens both
 // device surfaces and neither offers what its routes would refuse. Reached
@@ -98,7 +98,7 @@ export default function StudioHub() {
         {canDevices && (
           <ChoiceCard
             icon="flash-outline"
-            title="Smart plugs"
+            title="Lighting control"
             subtitle="Switch an adopted Shelly relay on or off"
             onPress={() => router.push('/shelly')}
           />

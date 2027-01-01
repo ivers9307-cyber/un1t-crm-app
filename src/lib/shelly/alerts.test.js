@@ -40,8 +40,8 @@ describe('planShellyAlerts', () => {
     expect(rest).toEqual([])
     expect(a.eventKey).toBe('shelly_key:c1:2026-07-06T13:59:00.000Z')
     expect(a.payload).toEqual({
-      title: 'Smart plugs need attention at Hatch Street',
-      body: "Shelly stopped accepting the studio's key. Re-paste it on the web Smart plugs page.",
+      title: 'Lighting control needs attention at Hatch Street',
+      body: "Shelly stopped accepting the studio's key. Re-paste it on the web Lighting control page.",
       data: { type: 'shelly_alert', kind: 'key_rejected', location_id: 'loc-A' },
       category: 'shelly_alert',
     })

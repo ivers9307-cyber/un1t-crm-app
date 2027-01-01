@@ -81,7 +81,7 @@ export function homeTopDetail({ physStatus, studioName }) {
 // screen commands another. Timer/TV are not yet loc-aware (follow-up).
 const TILES = [
   { key: 'sonos',  href: '/sonos',  perm: 'device_control',    icon: 'musical-notes-outline', title: 'Studio music',     subtitle: 'Play, pause, volume, favourites', locAware: true },
-  { key: 'shelly', href: '/shelly', perm: 'device_control',    icon: 'flash-outline',         title: 'Smart plugs',      subtitle: 'Switch an adopted Shelly relay on or off', locAware: true },
+  { key: 'shelly', href: '/shelly', perm: 'device_control',    icon: 'flash-outline',         title: 'Lighting control', subtitle: 'Switch an adopted Shelly relay on or off', locAware: true },
   { key: 'ac',     href: '/ac',     perm: 'studio_management', icon: 'snow-outline',          title: 'Air conditioning', subtitle: 'Sensibo gym floor + LG ThinQ units', locAware: true },
   { key: 'doors',  href: '/doors',  perm: 'studio_management', icon: 'key-outline',           title: 'Door unlock',      subtitle: 'UniFi Access doors', locAware: true },
   { key: 'timer',  href: '/timer',  perm: 'class_timer',       icon: 'stopwatch-outline',     title: 'Class timer',      subtitle: 'Run a Myzone-style interval timer on the TV' },
