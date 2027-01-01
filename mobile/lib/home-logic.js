@@ -118,6 +118,14 @@ function atLocal(iso, hhmm) {
   return d
 }
 
+/** When one shift starts and ends, phone-local, or null when it has no times. */
+export function shiftSpan(shift) {
+  const start = atLocal(shift?.shift_date, effShiftStart(shift))
+  const end = atLocal(shift?.shift_date, effShiftEnd(shift))
+  if (!start || !end) return null
+  return { start, end: end <= start ? addDays(end, 1) : end }
+}
+
 /**
  * @param {object[]} shifts  /api/schedule/shifts rows (shift_date + times)
  * @param {Date} [now]
@@ -127,12 +135,9 @@ export function nextShift(shifts, now = new Date()) {
   const todayIso = isoDate(now)
   let best = null
   for (const s of shifts || []) {
-    const start = atLocal(s?.shift_date, effShiftStart(s))
-    let end = atLocal(s?.shift_date, effShiftEnd(s))
-    if (!start || !end) continue
-    if (end <= start) end = addDays(end, 1)
-    if (end <= now) continue
-    if (!best || start < best.start) best = { s, start }
+    const span = shiftSpan(s)
+    if (!span || span.end <= now) continue
+    if (!best || span.start < best.start) best = { s, start: span.start }
   }
   if (!best) return null
   const tomorrowIso = isoDate(addDays(parseIsoDate(todayIso), 1))

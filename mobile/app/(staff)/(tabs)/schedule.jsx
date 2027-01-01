@@ -53,6 +53,7 @@ import ManageMode from '../../../components/schedule/ManageMode'
 import SheetHeader from '../../../components/schedule/SheetHeader'
 import CalendarSubscribeRow from '../../../components/schedule/CalendarSubscribeRow'
 import MyAvailabilityRow from '../../../components/schedule/MyAvailabilityRow'
+import HandoverRow from '../../../components/schedule/HandoverRow'
 // LEAVE.2 — one label per leave type (unpaid/other used to read "Time off").
 import { timeOffLeaveLabel } from 'shared/time-off'
 import { briefingOf } from 'shared/shift-briefing'
@@ -776,6 +777,10 @@ export default function Schedule() {
         {view === 'me' && <CalendarSubscribeRow />}
         {/* AVAIL.2 — when the coach can't work. Me view, phone and iPad, every role. */}
         {view === 'me' && <MyAvailabilityRow onPress={() => router.push('/schedule/availability')} />}
+        {/* HANDOVER.1 — notes for the next people on at the open studio. */}
+        {view === 'me' && activeLocation?.id ? (
+          <HandoverRow onPress={() => router.push({ pathname: '/schedule/handover', params: { loc: activeLocation.id } })} />
+        ) : null}
       </ScrollView>
 
       {/* The leave buttons, in a bar under the list — MOBILE-PERMS: gated on the
