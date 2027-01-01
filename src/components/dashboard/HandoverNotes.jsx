@@ -2,13 +2,16 @@
 // HANDOVER.1 — "Handover" on /dashboard/today: what the last people on at this
 // studio left, until somebody marks it sorted. Left from the phone; read and
 // sorted here too. Draws nothing when there is none; a failed read says so.
+// It sits at the top of the page, so the page sends the notes with it (`initial`)
+// and nothing below is pushed down late. They are still read again here, so a
+// page kept by the Back button never goes on showing a sorted note.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, ConfirmDialog } from '@/components/ui'
 import { ActionRow, Notice, Rows, Section } from '@/components/dashboard/Report'
 import { handoverWhen } from '@shared/shift-handover'
 
-export default function HandoverNotes({ locationId }) {
-  const [data, setData] = useState(null)
+export default function HandoverNotes({ locationId, initial = null, className }) {
+  const [data, setData] = useState(initial)
   const [failed, setFailed] = useState(false)
   const [asking, setAsking] = useState(null) // the note being marked as sorted
   const [busy, setBusy] = useState(false)
@@ -28,7 +31,7 @@ export default function HandoverNotes({ locationId }) {
       if (mine === latest.current) setFailed(true)
     }
   }, [locationId])
-  useEffect(() => { load(); return () => { latest.current += 1 } }, [load])
+  useEffect(() => { load(); return () => { latest.current += 1 } }, [load, initial])
 
   async function sort() {
     setBusy(true); setError(null)
@@ -48,7 +51,7 @@ export default function HandoverNotes({ locationId }) {
   const notes = data?.notes || []
   if (!notes.length && !failed) return null
   return (
-    <Section title="Handover" count={notes.length || null}>
+    <Section className={className} title="Handover" count={notes.length || null}>
       {failed && <Notice role="alert" tone="rose" className="mt-3">Could not load the handover notes. Refresh the page to try again.</Notice>}
       {notes.length > 0 && (
         <Rows>
