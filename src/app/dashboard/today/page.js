@@ -40,6 +40,7 @@ import MonthRoster from '@/components/dashboard/MonthRoster'
 import MyRequests from '@/components/dashboard/MyRequests'
 import SwapActions from '@/components/dashboard/SwapActions'
 import OfferedShifts from '@/components/dashboard/OfferedShifts'
+import HandoverNotes from '@/components/dashboard/HandoverNotes'
 import OnWithYouToday from '@/components/dashboard/OnWithYouToday'
 
 // HOME.3's assembleHomeQueue (src/lib/home-queue.js) covers approvals
@@ -287,6 +288,8 @@ export default async function PersonalDashboardPage() {
 
   const roster = (
     <div key="roster" className="min-w-0 space-y-9 lg:col-start-1">
+      {/* HANDOVER.1: what the last people on left. Draws nothing when there is none. */}
+      <HandoverNotes key={user.activeLocation?.id} locationId={user.activeLocation?.id} />
       <MonthRoster
         weeks={buildMonthMatrix(monthStartIso, monthEndIso, monthShifts, todayIso)}
         monthLabel={`${formatRecordDay(monthStartIso, zone, DAY_MONTH)} to ${formatRecordDay(monthEndIso, zone, DAY_MONTH)}`}

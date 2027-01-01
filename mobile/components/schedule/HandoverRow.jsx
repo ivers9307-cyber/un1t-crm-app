@@ -1,0 +1,16 @@
+// HANDOVER.1 — "Handover notes" on the Schedule tab (Me view). Every role: the
+// screen it opens says who may write.
+import { Ionicons } from '@expo/vector-icons'
+import ListRow from '../ui/ListRow'
+import { colors } from '../../lib/colors'
+
+export default function HandoverRow({ onPress }) {
+  return (
+    <ListRow
+      title="Handover notes"
+      detail="Tell the next people on what they need to know"
+      left={<Ionicons name="chatbox-ellipses-outline" size={22} color={colors.accent} />}
+      onPress={onPress}
+    />
+  )
+}

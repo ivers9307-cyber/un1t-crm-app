@@ -37,10 +37,12 @@ import { isoDate } from '../../../lib/dates'
 import { pickLocationColor } from 'shared/location-colors'
 import { groupTeamShiftsByCoach, coachSpanLabel } from 'shared/team-today'
 import * as SecureStore from 'expo-secure-store'
+import { handoverStudio } from '../../../lib/handover'
 import { shouldShowLocationNudge, hasOnSiteFeatures } from '../../../lib/location-nudge'
 import { useLocationRule } from '../../../lib/location-context'
 import { CLOCK_IN } from '../../../lib/location-wall'
 import EnableLocationCard from '../../../components/EnableLocationCard'
+import HandoverCard from '../../../components/schedule/HandoverCard'
 import StaffTopBlock from '../../../components/StaffTopBlock'
 import NotificationBell from '../../../components/NotificationBell'
 import ChoiceCard from '../../../components/ChoiceCard'
@@ -94,6 +96,8 @@ export default function Home() {
   // "Today at Hatch Street" for the whole of the next fetch.
   const [roster, setRoster] = useState({ locationId: null, rows: [] })
   const [refreshing, setRefreshing] = useState(false)
+  const [stood, setStood] = useState(null) // the last answer to "which studio are you in", kept while it is asked again
+  const [handoverTurn, setHandoverTurn] = useState(0) // a pull to refresh reads the handover notes again
   // LOC-NUDGE.1 — the enable-location card's inputs that live outside the
   // hook: the sticky per-device dismissal and the kiosk carve-out (a shared
   // studio iPad can't meaningfully grant location — same rule as
@@ -134,6 +138,10 @@ export default function Home() {
     // next launch, which is the safe direction for a nudge.
     SecureStore.setItemAsync(NUDGE_DISMISSED_KEY, '1').catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (physStatus !== 'loading') setStood({ profileId: profile?.id, locationId: physStatus === 'at_studio' ? physLocationId : null })
+  }, [physStatus, physLocationId, profile?.id])
 
   // Identity swap (View-as, or a sign-in on a shared studio device) — drop
   // the previous user's shifts rather than showing them while the new
@@ -230,6 +238,7 @@ export default function Home() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
+    setHandoverTurn((n) => n + 1)
     // Real liveness, not `() => true`: a pull-to-refresh the user walks away
     // from must not repaint the screen they left. The spinner is stopped
     // unconditionally, though — a stuck spinner is worse than a late one.
@@ -365,6 +374,8 @@ export default function Home() {
   // PHONEHOME.1 — on site, Home showed the studio but never the coach's own
   // next shift, although it loads them. One card, tappable to that day.
   const upcoming = myShifts ? nextShift(myShifts) : null
+  // HANDOVER.1 — whose handover notes Home shows: the studio you are in, else the one you work at today.
+  const handoverAt = stood && stood.profileId === profile?.id ? handoverStudio(myShifts, stood.locationId) : null
   const openDay = (iso) => router.push({ pathname: '/(tabs)/schedule', params: { date: iso } })
   // ONE ROW PER COACH, via the same shared grouper the personal dashboard's
   // "On with you today" strip uses — a coach working three blocks today is
@@ -424,6 +435,16 @@ export default function Home() {
           detail="When you get to the studio"
           left={<Ionicons name="time-outline" size={22} color={colors.accent} />}
           onPress={() => router.push(CLOCK_IN)}
+        />
+      ) : null}
+      {handoverAt ? (
+        <HandoverCard
+          key={`${profile.id}:${handoverAt}`}
+          profileId={profile.id}
+          locationId={handoverAt}
+          studioName={showChips ? (locations || []).find((l) => l.id === handoverAt)?.name : null}
+          shifts={myShifts}
+          turn={handoverTurn}
         />
       ) : null}
       {physStatus === 'loading' ? (
