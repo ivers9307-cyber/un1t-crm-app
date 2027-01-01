@@ -27,3 +27,12 @@ Approved by Richard, 1 Jan 2027.
 - On Home, the studio is the one the person is standing in; otherwise the one they are on shift at, then the one they have just finished at, then the next one today.
 - The prompt and the right to write both stop at midnight, so a shift ending after 22:00 has a shorter window than 2 hours.
 - Nobody writes, edits, deletes or sorts while viewing as somebody else.
+
+## HANDOVER.2: a page of its own (1 January 2027)
+
+Richard asked for Handover to have its own page on the website, with Today keeping a short version.
+
+- `/handover`, in the menu under Notifications, for everybody who works at the active studio. No new permission key.
+- It leaves, changes, deletes and sorts notes by the same rules as the phone, and looks back 30 days: who sorted a note and when, or "Not marked as sorted" when it dropped off after 7 days.
+- Today shows the newest three at the top of the page, with "View all".
+- The phone's own Handover screen is unchanged.

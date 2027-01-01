@@ -52,7 +52,7 @@ describe('ALL_NAV structure', () => {
     }
   })
 
-  it('pins exactly five section-less items: Account home, Dashboard, Approvals, Notifications, Briefs', () => {
+  it('pins exactly six section-less items: Account home, Dashboard, Approvals, Notifications, Handover, Briefs', () => {
     // REPSET-ACCOUNT.1 — the Account-home portfolio entry pins above the
     // Dashboard link (Account tier sits above Studio). Order matters.
     // Approvals pins beneath Dashboard (restored by operator request,
@@ -60,13 +60,14 @@ describe('ALL_NAV structure', () => {
     const pinned = ALL_NAV.filter((i) => !i.section)
     // MCPAGENT.2: Briefs pins beneath Approvals, on the existing `contacts`
     // key (no new permission key).
-    expect(pinned.map((i) => i.href)).toEqual(['/portfolio', '/dashboard', '/approvals', '/notifications', '/briefs'])
+    expect(pinned.map((i) => i.href)).toEqual(['/portfolio', '/dashboard', '/approvals', '/notifications', '/handover', '/briefs'])
     expect(pinned[0].orgAdminOnly).toBe(true) // C141 ORGROLE.2: organisation admins only
     expect(pinned[0].masterOrOwnerOnly).toBeUndefined()
     expect(pinned[1].dashboardGroup).toBe(true)
     expect(pinned[2].permission).toBe('approvals_inbox')
     expect(pinned[3]).toMatchObject({ label: 'Notifications', openToAll: true }) // NOTIFCENTRE.1: everybody has a list
-    expect(pinned[4]).toMatchObject({ label: 'Briefs', permission: 'contacts' })
+    expect(pinned[4]).toMatchObject({ label: 'Handover', openToAll: true })
+    expect(pinned[5]).toMatchObject({ label: 'Briefs', permission: 'contacts' })
   })
 
   it('gives every entry a label, an icon, and a visibility gate', () => {

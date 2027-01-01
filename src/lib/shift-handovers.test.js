@@ -38,6 +38,7 @@ const call = async (handler, { query = '', body, noteId, method = body ? 'POST' 
   return { status: res.status, ...(await res.json()) }
 }
 const read = (location = NORTH) => call(list.GET, { query: `?location_id=${location}` })
+const lookBack = (location = NORTH) => call(list.GET, { query: `?location_id=${location}&earlier=1` })
 const leave = (body = 'Rower 4 is down', location_id = NORTH) => call(list.POST, { body: { location_id, body } })
 const edit = (noteId, body = 'Changed') => call(one.PATCH, { noteId, body: { body }, method: 'PATCH' })
 const remove = (noteId) => call(one.DELETE, { noteId, method: 'DELETE' })
@@ -114,6 +115,31 @@ describe('reading', () => {
     const res = await read()
     expect(res.status).toBe(500)
     expect(res.data).toBeUndefined()
+  })
+})
+
+describe('looking back', () => {
+  it('gives the notes that are off the list from the last 30 days, newest first, and who sorted them', async () => {
+    notes().push(
+      note(1),
+      note(2, { sorted_at: ago(0), sorted_by: NEXT }),
+      note(3, { created_at: ago(7.1) }),
+      note(4, { created_at: ago(29), sorted_at: ago(28), sorted_by: null }),
+      note(5, { created_at: ago(30.1), sorted_at: ago(30), sorted_by: NEXT }),
+      note(6, { location_id: SOUTH, sorted_at: ago(0), sorted_by: NEXT }),
+    )
+    const { data } = await lookBack()
+    expect(data.notes.map((n) => n.body)).toEqual(['Note 1'])
+    expect(data.earlier.map((n) => [n.body, n.author, n.sorted_at, n.sorted_by])).toEqual([
+      ['Note 2', 'Casey Coach', ago(0), 'Nel Next'],
+      ['Note 3', 'Casey Coach', null, null],
+      ['Note 4', 'Casey Coach', ago(28), 'A colleague'],
+    ])
+  })
+  it('is sent only when asked for, and never to an outsider', async () => {
+    expect((await read()).data).not.toHaveProperty('earlier')
+    h.user = outsider()
+    expect((await lookBack()).status).toBe(404)
   })
 })
 
