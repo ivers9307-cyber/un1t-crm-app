@@ -811,7 +811,7 @@ export const MOBILE_PERMISSIONS = Object.freeze([
   // the studio's key stopped working, a device offline 15 minutes, or a
   // device reporting a power fault. Registered for the same fails-closed
   // reason as the two above.
-  { key: 'notify_shelly_alert', label: '… Smart plug alerts', hint: 'Shelly key rejected, a device offline for 15 minutes, or a power fault', mobileOnly: true, isNotify: true },
+  { key: 'notify_shelly_alert', label: '… Lighting control alerts', hint: 'Shelly key rejected, a device offline for 15 minutes, or a power fault', mobileOnly: true, isNotify: true },
 ])
 
 export const DEFAULT_MOBILE_PERMISSIONS_BY_ROLE = Object.freeze({

@@ -3,7 +3,7 @@
 // CONTROL ONLY, deliberately. Schedules (fixed windows, class-linked rules),
 // adopt/remove, the energy history and the Shelly account connection are the
 // AUTHORING half of the surface and stay on the web CRM under Marketing →
-// Automations → Smart plugs — they want a screen. Richard's scope for mobile
+// Automations → Lighting control — they want a screen. Richard's scope for mobile
 // was the toggle and nothing else.
 //
 // Gates on `device_control`, the same top-level cross-platform key the
@@ -427,7 +427,7 @@ export default function ShellyScreen() {
         // dropped fetch, and blanking a live studio's plug list for either is
         // the same wrong answer.
         if (painted()) setRetrying(true)
-        else setError(r.error || 'Could not load the smart plugs')
+        else setError(r.error || 'Could not load lighting control')
         return
       }
       setError(null)
@@ -453,7 +453,7 @@ export default function ShellyScreen() {
       // on a parser's wording (the Hatch Street "JSON Parse error" came from
       // exactly here).
       if (painted()) setRetrying(true)
-      else setError('Could not load the smart plugs')
+      else setError('Could not load lighting control')
     }
   }, [locationId])
 
@@ -702,13 +702,13 @@ export default function ShellyScreen() {
       {notConnected && (
         <Notice tone="apricot" className="mb-3">
           Not connected. Set it up on the web CRM under{' '}
-          <Text className="font-semibold">Automations → Smart plugs</Text>.
+          <Text className="font-semibold">Automations → Lighting control</Text>.
         </Notice>
       )}
       {connectionNeedsAttention && (
         <Notice tone="apricot" className="mb-3">
           Shelly needs attention. Check the connection on the web CRM under{' '}
-          <Text className="font-semibold">Automations → Smart plugs</Text>.
+          <Text className="font-semibold">Automations → Lighting control</Text>.
         </Notice>
       )}
       {unknownConnection && (
@@ -721,7 +721,7 @@ export default function ShellyScreen() {
         !notConnected && (
           <Notice>
             No plugs are adopted at this location yet. Someone with Device control adopts them on the web CRM under{' '}
-            <Text className="font-semibold">Automations → Smart plugs</Text>.
+            <Text className="font-semibold">Automations → Lighting control</Text>.
           </Notice>
         )
       ) : (

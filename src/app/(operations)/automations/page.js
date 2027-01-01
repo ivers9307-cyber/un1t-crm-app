@@ -258,7 +258,7 @@ export default async function AutomationsPage() {
             <DeviceLink href="/automations/sonos" icon={Music2} title="Studio music">
               Scheduled Sonos playback: when the music starts, what plays, and how loud.
             </DeviceLink>
-            <DeviceLink href="/automations/shelly" icon={Plug} title="Smart plugs">
+            <DeviceLink href="/automations/shelly" icon={Plug} title="Lighting control">
               Shelly plugs and relays: power schedules, live switching, energy use.
             </DeviceLink>
           </ul>

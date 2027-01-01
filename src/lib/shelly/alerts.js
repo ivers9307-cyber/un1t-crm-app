@@ -184,8 +184,8 @@ export function planShellyAlerts({
       kind: 'key_rejected',
       eventKey: `shelly_key:${conn.id}:${conn.last_ok_at || 'never'}`,
       payload: {
-        title: `Smart plugs need attention${at}`,
-        body: "Shelly stopped accepting the studio's key. Re-paste it on the web Smart plugs page.",
+        title: `Lighting control needs attention${at}`,
+        body: "Shelly stopped accepting the studio's key. Re-paste it on the web Lighting control page.",
         data: data('key_rejected'),
         category: 'shelly_alert',
       },
