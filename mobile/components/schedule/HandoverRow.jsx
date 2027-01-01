@@ -8,7 +8,9 @@ export default function HandoverRow({ onPress }) {
   return (
     <ListRow
       title="Handover notes"
-      detail="Tell the next people on what they need to know"
+      detail="Notes for the next people on"
+      accessibilityLabel="Handover notes"
+      accessibilityHint="Notes for the next people on"
       left={<Ionicons name="chatbox-ellipses-outline" size={22} color={colors.accent} />}
       onPress={onPress}
     />

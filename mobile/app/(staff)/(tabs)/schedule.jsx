@@ -773,14 +773,14 @@ export default function Schedule() {
           <Text className="text-[13px] text-un1t-subtle mt-2">{ARRIVAL_WORDS.help}</Text>
         ) : null}
 
-        {/* HANDOVER.1 — notes for the next people on at the open studio. */}
-        {view === 'me' && activeLocation?.id ? (
-          <HandoverRow onPress={() => router.push({ pathname: '/schedule/handover', params: { loc: activeLocation.id } })} />
-        ) : null}
         {/* ICSFEED.1 — own published shifts in the coach's calendar app. Me view only, phone and iPad. */}
         {view === 'me' && <CalendarSubscribeRow />}
         {/* AVAIL.2 — when the coach can't work. Me view, phone and iPad, every role. */}
         {view === 'me' && <MyAvailabilityRow onPress={() => router.push('/schedule/availability')} />}
+        {/* HANDOVER.1 — notes for the next people on at the open studio. */}
+        {view === 'me' && activeLocation?.id ? (
+          <HandoverRow onPress={() => router.push({ pathname: '/schedule/handover', params: { loc: activeLocation.id } })} />
+        ) : null}
       </ScrollView>
 
       {/* The leave buttons, in a bar under the list — MOBILE-PERMS: gated on the
