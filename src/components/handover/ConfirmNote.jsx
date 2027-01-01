@@ -7,7 +7,7 @@ import { writeHandover } from './use-handovers'
 
 const ASK = {
   sort: { title: 'Mark as sorted?', label: 'Mark as sorted', words: 'It comes off the list for everyone at this studio.', write: (id) => writeHandover(`/${id}/sorted`, 'POST') },
-  delete: { title: 'Delete this note?', label: 'Delete note', words: 'It is removed for everyone. This cannot be undone.', write: (id) => writeHandover(`/${id}`, 'DELETE') },
+  delete: { title: 'Delete this note?', label: 'Delete note', danger: true, words: 'It is removed for everyone. This cannot be undone.', write: (id) => writeHandover(`/${id}`, 'DELETE') },
 }
 
 export default function ConfirmNote({ asking, onClose, onDone }) {
@@ -30,7 +30,7 @@ export default function ConfirmNote({ asking, onClose, onDone }) {
   }
 
   return (
-    <ConfirmDialog open={!!asking} title={ask.title} confirmLabel={ask.label} busy={busy} error={error} onConfirm={confirm} onClose={close}>
+    <ConfirmDialog open={!!asking} title={ask.title} confirmLabel={ask.label} danger={ask.danger} busy={busy} error={error} onConfirm={confirm} onClose={close}>
       {ask.words}
     </ConfirmDialog>
   )
