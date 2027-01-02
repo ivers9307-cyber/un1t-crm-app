@@ -69,3 +69,23 @@ describe('the default, where a campaign is written', () => {
     expect(resendSummary(parent({ postmark_stream: 'outbound' }))).toBeNull()
   })
 })
+
+// TPLLOCK.1 — whatever the row's own switch says.
+describe('a template email that must not go twice', () => {
+  beforeEach(() => resetLocationZoneCache())
+  const resent = async (brand_template, over = {}) => {
+    const db = make({ brand_template, ...over })
+    const s = await spawn(db, '2027-07-02T10:00:00Z')
+    return { s, flag: db.tables.campaigns[0].resend_enabled, n: db.tables.campaigns.length }
+  }
+  it('a last call, a service message and an event that is now on are not resent', async () => {
+    for (const mark of [{ id: 'last-call' }, { id: 'need-to-know' }, { id: 'event', event_on: '2027-07-02' }]) {
+      expect(await resent(mark)).toMatchObject({ s: { spawned: 0, errors: [] }, flag: false, n: 1 })
+      expect(await resent(mark, { resend_wait_hours: 1 })).toMatchObject({ s: { spawned: 0 }, flag: false, n: 1 })
+    }
+  })
+  it('an event still to come, and any other template, are', async () => {
+    expect((await resent({ id: 'event', event_on: '2027-07-04' })).s.spawned).toBe(1)
+    expect((await resent({ id: 'big-offer' })).s.spawned).toBe(1)
+  })
+})

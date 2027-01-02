@@ -10,7 +10,8 @@ import { withAuth } from '@/lib/with-auth'
 import { assertLocationAccessOr404 } from '@/lib/auth'
 import { hasPermissionForLocation } from '@/lib/permissions'
 import { releasePreflight, releaseCampaign } from '@/lib/campaign-release'
-import { conflict } from '@/lib/campaign-session-access'
+import { conflict, templateDateConflict } from '@/lib/campaign-session-access'
+import { templateDateProblem } from '@/lib/brand-emails/release'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,10 +20,10 @@ const PREFLIGHT_422 = ['email_hard_cap', 'wallet_empty']
 // A send: withAuth only signs the caller in. The campaign read (404), its
 // studio (404), email there (403), the preflight and the release run here in
 // their old order, with their old words.
-export const POST = withAuth({ permission: null, location: false }, async ({ user, db, params }) => {
+export const POST = withAuth({ permission: null, location: false }, async ({ request, user, db, params }) => {
   const { data: campaign, error } = await db
     .from('campaigns')
-    .select('id, location_id, status, name, subject, html_content')
+    .select('id, location_id, status, name, subject, html_content, brand_template')
     .eq('id', params?.id)
     .single()
   if (error || !campaign) {
@@ -53,6 +54,13 @@ export const POST = withAuth({ permission: null, location: false }, async ({ use
       return NextResponse.json({ success: false, error: preflight.message, code: preflight.code }, { status: 422 })
     }
     return NextResponse.json({ success: false, error: preflight.message }, { status: 400 })
+  }
+
+  // TPLLOCK.1 — the email says a date that has passed: ask before it goes.
+  const body = await request?.json?.().catch(() => null)
+  if (body?.confirm_template_date !== true) {
+    const late = await templateDateProblem(db, campaign, Date.now())
+    if (late) return templateDateConflict(late)
   }
 
   // Flip to 'queued', compare-and-set on the releasable statuses: a campaign

@@ -11,6 +11,7 @@ import {
 import { Button, EmptyState, Tag, buttonClasses } from '@/components/ui'
 import NoteStrip from '@/components/NoteStrip'
 import { useAsk } from './use-ask'
+import { askPastDate } from './template-date-ask'
 import { useOnce } from './communications/use-once'
 import { neverAnswered, notKnown, readAnswer } from '@/lib/send-answer'
 import SendDetailHeader from './communications/SendDetailHeader'
@@ -184,8 +185,14 @@ export default function CampaignDetail({ campaign, recipients = [], stats = null
     setStopBusy(true)
     setActionError(null)
     try {
-      const { res, body: data } = await readAnswer(fetch(`/api/campaigns/${campaign.id}/send`, { method: 'POST' }), notKnown('the campaign was sent'))
-      if (!res.ok || data?.success === false) throw new Error(data?.error || `Request failed (${res.status})`)
+      const answer = await askPastDate(ask, 'Send it anyway', async (more) => {
+        const { res, body } = await readAnswer(fetch(`/api/campaigns/${campaign.id}/send`, {
+          method: 'POST', ...(more ? { body: JSON.stringify(more) } : {}),
+        }), notKnown('the campaign was sent'))
+        return { ok: res.ok && body?.success !== false, error: body?.error || `Request failed (${res.status})`, code: body?.code }
+      })
+      if (!answer) return
+      if (!answer.ok) throw new Error(answer.error)
       setStatus('queued')
       router.refresh()
     } catch (err) {

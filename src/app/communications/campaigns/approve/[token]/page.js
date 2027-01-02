@@ -165,7 +165,7 @@ export default async function CampaignApprovePage({ params }) {
       {releasable && !preview ? (
         <p className="text-un1t-text">The email could not be shown, so it cannot be approved from here. Reload the page to try again.</p>
       ) : releasable ? (
-        <CampaignApproveForm token={token} label={label} whenLabel={whenLabel} notice={notice} />
+        <CampaignApproveForm token={token} label={label} whenLabel={whenLabel} notice={notice} memberStory={campaign.brand_template?.id === 'member-story' || undefined} />
       ) : (
         <p className="text-un1t-text">This campaign is {campaign.status}, so it can no longer be released from an approval.</p>
       )}

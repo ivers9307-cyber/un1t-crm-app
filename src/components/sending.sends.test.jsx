@@ -218,6 +218,46 @@ const WA_SAVE = {
 }
 const broadcast = (over = {}, props = {}) => show(<WABroadcastEditor broadcast={{ ...BROADCAST, ...over }} templates={TEMPLATES} locationId="loc-1" locationTimeZone="Europe/Dublin" userId="u1" {...props} />, 500)
 
+// TPLLOCK.1 — an approved template's own date: a second question, never a block.
+describe('a template email past its date', () => {
+  const LATE = json(409, { success: false, code: 'template_date', error: 'This email says the offer ends at 18:00.' })
+  const answerNext = async (i) => { const bs = within(screen.getByRole('dialog')).getAllByRole('button'); fireEvent.click(bs.at(i)); await settle() }
+  const posts = (path) => writes().filter((c) => c.url.endsWith(path)).map((c) => c.body)
+
+  it('Send shows the sentence, and sends again only on a yes', async () => {
+    answers['POST /api/campaigns/c1/send'] = [LATE, json(200, { success: true })]
+    await editor()
+    await press('Send Campaign')
+    expect(screen.getByRole('dialog').textContent).toContain('the offer ends at 18:00')
+    expect(posts('/send')).toEqual([undefined])
+    await answerNext(-1)
+    expect(posts('/send')).toEqual([undefined, { confirm_template_date: true }])
+  })
+  it('No leaves it unsent, with the button ready', async () => {
+    answers['POST /api/campaigns/c1/send'] = LATE
+    await editor()
+    await press('Send Campaign')
+    await answerNext(0)
+    expect(posts('/send')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Send Campaign' }).disabled).toBe(false)
+  })
+  it('Schedule asks too', async () => {
+    answers['POST /api/communications/campaigns/c1/schedule'] = [LATE, json(200, { success: true, data: {} })]
+    await editor()
+    await openSchedule()
+    await press('Schedule')
+    await answerNext(-1)
+    expect(posts('/schedule').map((b) => b.confirm_template_date)).toEqual([undefined, true])
+  })
+  it('so does Try again on a failed one', async () => {
+    answers['POST /api/campaigns/c1/send'] = [LATE, json(200, { success: true })]
+    await detail({ status: 'failed' })
+    await press('Try again')
+    await answerNext(-1)
+    expect(posts('/send')).toEqual([undefined, { confirm_template_date: true }])
+  })
+})
+
 describe('WhatsApp broadcast page', () => {
   it('opening it writes nothing; Save sends the whole draft', async () => {
     await broadcast()

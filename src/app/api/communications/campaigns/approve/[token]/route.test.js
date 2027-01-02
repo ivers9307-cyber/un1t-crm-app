@@ -411,3 +411,28 @@ describe('POST /api/communications/campaigns/approve/[token]', () => {
     expect(db.calls.some((c) => c.table === 'campaign_release_approvals' && c.op === 'update' && 'voided_at' in c.patch)).toBe(true)
   })
 })
+
+// TPLLOCK.1 — "Tonight", tested at 23:50 and pressed at 00:05.
+describe('a template email whose date passes between the test and the press', () => {
+  const brand_template = { v: 1, id: 'last-call', ends_at: '2026-11-13T22:00:00.000Z', fields: { big_word: 'tonight' } }
+  it('is refused, and the approval is not spent', async () => {
+    vi.setSystemTime(new Date('2026-11-14T00:05:00.000Z'))
+    db = world({ campaign: { brand_template }, approval: { expires_at: '2026-11-14T23:50:00.000Z' } })
+    const res = await press()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toMatch(/22:00 on 13 November.*new test/)
+    expect(campaignWrites()).toEqual([])
+    expect(approval().used_at).toBeNull()
+  })
+  it('goes out in time', async () => {
+    vi.setSystemTime(new Date('2026-11-13T10:00:00.000Z'))
+    db = world({ campaign: { brand_template }, approval: { expires_at: '2026-11-14T09:00:00.000Z' } })
+    expect((await press()).status).toBe(200)
+  })
+  it('is judged at the time it is scheduled for', async () => {
+    db = world({ campaign: { brand_template }, approval: { send_at: '2026-11-13T09:00:00.000Z', expires_at: '2026-11-14T09:00:00.000Z' } })
+    expect((await press()).status).toBe(200)
+    db = world({ campaign: { brand_template }, approval: { send_at: '2026-11-15T09:00:00.000Z', expires_at: '2026-11-14T09:00:00.000Z' } })
+    expect((await press()).status).toBe(409)
+  })
+})

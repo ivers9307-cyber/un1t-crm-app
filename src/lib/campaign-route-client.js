@@ -38,5 +38,5 @@ export async function campaignRequest(path, { method = 'GET', body } = {}) {
   const error = json?.error
     ? (detail ? `${json.error} (${detail})` : json.error)
     : `Request failed (${res.status})`
-  return { ok: false, status: res.status, data: json?.data ?? null, error }
+  return { ok: false, status: res.status, data: json?.data ?? null, error, ...(json?.code ? { code: json.code } : {}) }
 }

@@ -142,3 +142,16 @@ describe('POST /api/communications/campaigns/[id]/schedule', () => {
     expect(writesOf(db)).toEqual([])
   })
 })
+
+// TPLLOCK.1 — judged at the time it is scheduled for, not at the press.
+describe('scheduling a template email past its date', () => {
+  it('asks first, and schedules on a yes', async () => {
+    db = campaignDb(row({ timezone: 'Europe/Dublin', brand_template: { v: 1, id: 'event', event_on: '2026-10-01', fields: {} } }))
+    const res = await schedule({ scheduled_at: LATER })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'template_date', error: expect.stringMatching(/1 October/) })
+    expect(writesOf(db)).toEqual([])
+    expect((await schedule({ scheduled_at: LATER, confirm_template_date: true })).status).toBe(200)
+    expect((await schedule({ scheduled_at: '2026-10-01T18:00:00.000Z' })).status).toBe(200)
+  })
+})

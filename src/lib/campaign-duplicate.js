@@ -1,6 +1,10 @@
 // CAMPHIST.1 — the clone row for a duplicated campaign. Moved out of the
 // duplicate route (MCPEMAIL.2) so the route and the MCP tool share one allowlist.
 
+import { createHash } from 'node:crypto'
+
+const htmlSha256 = (html) => createHash('sha256').update(html, 'utf8').digest('hex')
+
 /**
  * The clone row. An allowlist, deliberately: a denylist would silently start
  * copying any history column a future migration adds, which is the exact class
@@ -15,6 +19,9 @@
  * @param {string} userId  Whoever pressed Duplicate.
  */
 export function buildCampaignDuplicate(source, userId) {
+  // TPLLOCK.1 — still exactly as the approved template gave it: the copy is one
+  // too, and keeps its end date. Edited since, it is an ordinary email.
+  const mark = source.brand_template && htmlSha256(source.html_content || '') === source.brand_template.html_sha256 ? source.brand_template : null
   return {
     location_id: source.location_id,
     name: `Copy of ${source.name || 'Untitled Campaign'}`,
@@ -35,7 +42,8 @@ export function buildCampaignDuplicate(source, userId) {
     ab_test_pct: source.ab_test_pct,
     ab_wait_hours: source.ab_wait_hours,
     // RESENDDAY.1 — a copy is a new email: marketing resends by default, utility never.
-    resend_enabled: source.postmark_stream !== 'outbound',
+    resend_enabled: source.postmark_stream !== 'outbound' && !['last-call', 'need-to-know'].includes(mark?.id),
+    brand_template: mark,
     status: 'draft',
     // The copy is the duplicating operator's, not the original author's.
     created_by: userId,

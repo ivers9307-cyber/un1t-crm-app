@@ -13,7 +13,7 @@ import { throwWriteError } from './_email-draft.js'
 // What buildCampaignDuplicate reads, plus agent_blocks (a CRM duplicate has no
 // use for it). Named columns only.
 const SOURCE_COLS = 'id, location_id, name, subject, preview_text, from_name, from_email, reply_to, design_json, '
-  + 'html_content, audience_filter, template_id, postmark_stream, ab_subject_b, ab_test_pct, ab_wait_hours, agent_blocks, parent_campaign_id'
+  + 'html_content, audience_filter, template_id, postmark_stream, ab_subject_b, ab_test_pct, ab_wait_hours, agent_blocks, brand_template, parent_campaign_id'
 
 export default defineTool({
   name: 'duplicate_email_campaign',
@@ -67,7 +67,7 @@ export default defineTool({
     // What the sender will really use: a stored from_email only counts on the studio's verified domain.
     const { sends_as: sendsAs } = await describeFromAddress(db, studio.id, source.from_email ?? null)
     const ab = source.agent_blocks
-    const editable = ab != null && htmlSha256(source.html_content) === ab.html_sha256
+    const editable = copy.brand_template != null || (ab != null && htmlSha256(source.html_content) === ab.html_sha256)
     return {
       campaign: { id: data.id, name: data.name, status: data.status },
       body_editable_from_claude: editable,

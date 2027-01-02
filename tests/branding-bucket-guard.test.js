@@ -126,6 +126,9 @@ const LIB_WRITERS = {
 // address is for the PRIVATE photo bucket, never this one.
 const LIB_UPLOADERS = {
   'src/lib/email-photo-upload.js': { folder: 'landing-page/${studioId}/' },
+  // TPLLOCK.1 — a library photo cropped for an email template. It also reads,
+  // and only a photo its caller found in the studio's own library (`allowed`).
+  'src/lib/brand-emails/photo.js': { folder: 'email-photos/${studioId}/', reads: true },
 }
 // Server files that only READ the bucket (list + public URL), with the scope
 // helper each must call: the media library lists `pages/<id>/` and the legacy
@@ -517,8 +520,9 @@ describe('every server writer is known, service-role, gated and inside the bucke
     for (const [f, rule] of Object.entries(LIB_UPLOADERS)) {
       const code = codeOfFile(path.join(ROOT, f))
       const froms = [...code.matchAll(FROM_BUCKET)]
-      expect(bucketCallsIn(code).sort(), `${f}: one upload, one public URL`).toEqual(['getPublicUrl', 'upload'])
-      expect(froms.length, `${f}: every .from('branding') must be followed by a call`).toBe(2)
+      expect(bucketCallsIn(code).sort(), `${f}: one upload, one public URL`).toEqual([...(rule.reads ? ['download'] : []), 'getPublicUrl', 'upload'])
+      if (rule.reads) expect(code, `${f} reads only an allowed photo`).toMatch(/!allowed\.has\(url\)[\s\S]*\.download\(/)
+      expect(froms.length, `${f}: every .from('branding') must be followed by a call`).toBe(rule.reads ? 3 : 2)
       expect(code, `${f} takes the client from its caller`).not.toMatch(/\bcreateServerClient\(/)
       expect(code, `${f} writes outside its folder`).toMatch(new RegExp(String.raw`const path = \`${reEscape(rule.folder)}`))
       expect(code).toMatch(/\.upload\(path, drawn\.bytes, \{[^}]*upsert: false/)

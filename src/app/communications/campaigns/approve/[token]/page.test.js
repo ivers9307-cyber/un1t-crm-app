@@ -217,4 +217,10 @@ describe('/communications/campaigns/approve/[token]', () => {
     }
     expect(loadApprovalView).not.toHaveBeenCalled()
   })
+
+  it('TPLLOCK.1: asks about the member only for a member story', async () => {
+    loadApprovalView.mockResolvedValue(view({ campaign: { brand_template: { id: 'member-story' } } }))
+    await renderPage()
+    expect(JSON.parse(screen.getByTestId('form-props').textContent).memberStory).toBe(true)
+  })
 })
