@@ -53,7 +53,7 @@ export default function ResendSettings({ value, onChange, originalSubject = '' }
               onChange={(e) => set({ subject: e.target.value })} placeholder={originalSubject || 'Reuses the original subject if left blank'} />
             <span className="block text-sm text-un1t-subtle mt-1">The subject the resend goes out with. Leave blank to reuse the original.</span>
           </label>
-          <p className="text-sm text-un1t-subtle">Open counts undercount slightly — some inboxes preload images, so a few real openers still look unopened and the odd non-opener looks opened.</p>
+          <p className="text-sm text-un1t-subtle">People whose mail app opens every email for them (mostly Apple Mail) are left out, because we can&apos;t tell whether they read it.</p>
         </div>
       )}
     </div>

@@ -173,7 +173,7 @@ describe('loadNonOpenerContactIds', () => {
 
     const q = statements.find(s => s.table === 'campaign_recipients')
     expect(hasEq(q, 'campaign_id', 'parent-1')).toBe(true)
-    expect(op(q, 'is').args).toEqual(['opened_at', null])
+    expect(ops(q, 'is').map((o) => o.args)).toEqual([['opened_at', null], ['auto_opened_at', null]])
     expect(op(q, 'in').args).toEqual(['status', NON_OPENER_STATUSES])
   })
 
