@@ -22,8 +22,8 @@ const OLD = '0b6d5d8e-6f0c-4a49-9a8e-2b8f0c6d1c02'
 const NOW = Date.parse('2027-01-10T12:00:00Z')
 const LIBRARY = SAMPLES['big-offer'].photo.url
 
-const auth = () => {
-  const studio = { id: DUB, name: 'North & South', timezone: 'Europe/Dublin', organization_id: 'org-1' }
+const auth = (timezone = 'Europe/Dublin') => {
+  const studio = { id: DUB, name: 'North & South', timezone, organization_id: 'org-1' }
   return {
     token: 't', clientId: 'client-1', scopes: [],
     extra: {
@@ -94,6 +94,11 @@ describe('create_email_draft_from_template with an approved template', () => {
     expect(row.brand_template).toMatchObject({ v: 1, id, html_sha256: htmlSha256(row.html_content) })
     expect(row.html_content).toContain('North &amp; South')
     expect(r.data).toMatchObject({ body_editable_from_claude: true, campaign: { status: 'draft' } })
+  })
+  it('works at a studio with no clock set', async () => {
+    const r = await runTool(TOOLS.find((t) => t.name === 'create_email_draft_from_template'),
+      { template: 'event', name: 'N', subject: 'S', fields: SAMPLES.event }, auth(null), { db: makeDb(), nowMs: NOW })
+    expect(r.ok, JSON.stringify(r)).toBe(true)
   })
   it('is refused while the setting is off', async () => {
     const db = makeDb({ mode: null })

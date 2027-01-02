@@ -75,7 +75,7 @@ export function refuseSecondSends(templateId, { resend, ab_test: abTest } = {}) 
  * @returns {Promise<{ row: object, notes: string[] }>}
  */
 export async function fillForStudio(ctx, { templateId, fields, memberAgreed = false, isNew }) {
-  const { db, user, studio, nowMs } = ctx
+  const { db, user, studio, zone, nowMs } = ctx
   const template = brandTemplate(templateId)
   if (!template) throw new ToolRefusal('not_found', 'No such approved template. Check list_email_templates.')
   let starter = {}
@@ -99,11 +99,11 @@ export async function fillForStudio(ctx, { templateId, fields, memberAgreed = fa
   }
   const { html, mark } = fillBrandEmail({
     template, values, photoUrl,
-    studio: { name: studio.name, zone: studio.timezone },
+    studio: { name: studio.name, zone },
     logoUrl: await getEmailLogoUrl(db, studio.id),
   })
   // Over already, whatever day it is sent. ("Tonight" is judged by the send time, later.)
-  const late = dateProblem({ ...mark, fields: {} }, { atMs: nowMs, zone: studio.timezone })
+  const late = dateProblem({ ...mark, fields: {} }, { atMs: nowMs, zone })
   if (late) throw new ToolRefusal('invalid_input', late)
 
   const notes = []

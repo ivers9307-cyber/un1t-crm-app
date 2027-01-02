@@ -37,11 +37,15 @@ function checkWords(raw, field) {
     ? raw.replace(/\s+/g, ' ').trim()
     : raw.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   if (EXAMPLE_LEFT_RE.test(text)) return bad('still has example text in it. Put in the real detail.')
-  if (/\]\(|https?:\/\/|\bwww\./i.test(text)) return bad('cannot hold a link. A link goes on the button.')
+  // Mail apps turn a bare address into a link, so that counts as one too.
+  if (/\]\(|https?:\/\/|\bwww\.|[a-z0-9-]+\.[a-z]{2,}\//i.test(text)) return bad('cannot hold a link. A link goes on the button.')
   if (/\{\{\s*(?:[#/^]|else\b)/.test(text)) return bad('cannot hold a condition.')
   if (/\{\{\s*(?:unsubscribe_url|preference_url|booking_token)\b/.test(text)) return bad('cannot hold a link tag.')
   const tag = mergeTagProblem(text)
   if (tag) return bad(`has a problem. ${tag}`)
+  // Half a tag would pair up with the other half in the next blank, and the send
+  // would swallow the layout between them.
+  if (/\{\{|\}\}/.test(text.replace(/\{\{[^{}]*\}\}/g, ''))) return bad('has a merge tag that is not closed.')
   const length = [...text.replace(/\*\*/g, '')].length
   if (field.max && length > field.max) return bad(`is ${length} characters; the most is ${field.max}.`)
   return { value: text }
@@ -50,7 +54,8 @@ function checkWords(raw, field) {
 function checkLink(raw, field) {
   const link = raw.trim()
   const wrong = bad('must be a full web address starting https://.')
-  if (link.length > LINK_MAX || /\s/.test(link)) return wrong
+  // A browser reads a backslash as a slash, a mail app may not: two different sites.
+  if (link.length > LINK_MAX || /[\s\\\p{Cc}]/u.test(link)) return wrong
   if (/\{\{(?!booking_token\}\})/.test(link)) return bad('can hold no merge tag but {{booking_token}}.')
   let url
   try { url = new URL(link.replaceAll('{{booking_token}}', 'x')) } catch { return wrong }
