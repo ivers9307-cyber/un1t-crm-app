@@ -18,6 +18,8 @@ const FOCUS = ['top', 'centre', 'bottom']
 const LINK_MAX = 1000
 const ALT_MAX = 125
 const MIDNIGHT = 'Write midnight as 23:59 on the day before.'
+/** A site or email address typed without https://: any ending before a slash, else the common ones. */
+const ADDRESS_RE = /[a-z0-9-]\.(?:[a-z]{2,}\/|(?:com|net|org|ie|uk|eu|io|co|app|online|info|biz|dev|shop|xyz|site|link|club|fit|live|ly|gl|gg|top|click)(?![a-z0-9-]))/i
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
 /** Whether the template or the organisation may offer starter wording for it. */
@@ -38,7 +40,7 @@ function checkWords(raw, field) {
     : raw.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   if (EXAMPLE_LEFT_RE.test(text)) return bad('still has example text in it. Put in the real detail.')
   // Mail apps turn a bare address into a link, so that counts as one too.
-  if (/\]\(|https?:\/\/|\bwww\.|[a-z0-9-]+\.[a-z]{2,}\//i.test(text)) return bad('cannot hold a link. A link goes on the button.')
+  if (/\]\(|https?:\/\/|\bwww\./i.test(text) || ADDRESS_RE.test(text)) return bad('cannot hold a link. A link goes on the button.')
   if (/\{\{\s*(?:[#/^]|else\b)/.test(text)) return bad('cannot hold a condition.')
   if (/\{\{\s*(?:unsubscribe_url|preference_url|booking_token)\b/.test(text)) return bad('cannot hold a link tag.')
   const tag = mergeTagProblem(text)

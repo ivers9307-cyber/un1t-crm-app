@@ -129,8 +129,8 @@ describe('what the final review found', () => {
     expect(check({ m: 'Hi {{first_name|there}}, {{first_name}}' }).ok).toBe(true)
   })
   it('an address typed without https is still an address', () => {
-    for (const m of ['Go to un1tdublin.com/x', 'evil.test/path']) expect(check({ m }).message, m).toMatch(/link/)
-    for (const m of ['7 a.m./p.m. and 24/7', 'Strength. Cardio/both.', 'Free/€39.50']) expect(check({ m }).ok, m).toBe(true)
+    for (const m of ['Go to un1tdublin.com/x', 'evil.com', 'See evil.com.', 'evil.com?x', 'evil.com:443/x', 'EVIL.CO.UK now', 'a@evil.com', 'zz.qq/path']) expect(check({ m }).message, m).toMatch(/link/)
+    for (const m of ['7 a.m./p.m. and 24/7', 'Strength. Cardio/both.', 'Strength.Cardio', 'Done.Me too', 'Mr.Common', '€39.50', 'Free/€39.50']) expect(check({ m }).ok, m).toBe(true)
   })
   it('a link holds no backslash', () => {
     for (const u of ['https://un1tdublin.com\\@evil.test/?t={{booking_token}}', 'https://un1tdublin.com/a\\b', 'https://un1tdublin.com/\u0001a']) expect(check({ u }).ok, u).toBe(false)
