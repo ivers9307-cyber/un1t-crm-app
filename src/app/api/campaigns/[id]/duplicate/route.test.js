@@ -144,12 +144,14 @@ describe('the clone carries NONE of the parent history', () => {
       'total_recipients', 'total_sent', 'total_delivered', 'total_opened',
       'total_clicked', 'total_bounced', 'total_complained', 'total_unsubscribed',
       'ab_winner', 'ab_test_started_at', 'ab_decided_at',
-      'resend_enabled', 'resend_wait_hours', 'resend_subject',
+      'resend_wait_hours', 'resend_subject',
       'cancel_requested_at', 'last_error', 'created_at', 'id',
     ]
     for (const key of forbidden) {
       expect(inserts[0]).not.toHaveProperty(key)
     }
+    // RESENDDAY.1 — the copy gets the default (11:00 the next day), not the source's wait.
+    expect(inserts[0].resend_enabled).toBe(true)
   })
 
   it('never sets parent_campaign_id', async () => {

@@ -1310,8 +1310,8 @@ describe('EMAIL-NOTRACK.1 — campaign-sender output is unchanged', () => {
 // child. Its populate step ignores the audience DSL and instead reads
 // the PARENT's unopened sent/delivered recipients, re-intersected with
 // contact_location_audience so consent / suppression / bounces since
-// the original send are honoured. Resends also bypass the marketing
-// frequency cap (deliberate operator action) but still stamp
+// the original send are honoured. A resend keeps at least 24 hours since
+// the person's last marketing message (RESENDDAY.1) and stamps
 // last_marketing_touch_at.
 describe('tickCampaignSend — resend children (CAMPAIGN-RESEND)', () => {
   const childCampaign = (over = {}) => ({
@@ -1406,26 +1406,49 @@ describe('tickCampaignSend — resend children (CAMPAIGN-RESEND)', () => {
     expect(result.error).toMatch(/boom/)
   })
 
-  it('bypasses the frequency cap for a resend child but still stamps the touch', async () => {
-    const { db, statements } = makeDb(routeFor({ candidates: [makeRecipient('r1', 0)] }))
+  const queuedRead = (statements) => statements.find(s =>
+    s.table === 'campaign_recipients' && s.ops[0]?.method === 'select' &&
+    !s.ops[0].args[1]?.head && hasEq(s, 'status', 'queued'))
+  // The parent's rows answer the "still not opened" re-check; the rest is the normal send.
+  const resendRoute = (candidates, stillUnopened) => {
+    const base = routeFor({ candidates })
+    return (state) => (state.table === 'campaign_recipients' && hasEq(state, 'campaign_id', 'parent-1') ? stillUnopened : base(state))
+  }
+
+  it.each([
+    ['the studio limit is off', {}, 24],
+    ['the studio limit is shorter', { comms_frequency_cap: { enabled: true, min_hours_between: 6 } }, 24],
+    ['the studio limit is longer', { comms_frequency_cap: { enabled: true, min_hours_between: 48 } }, 48],
+  ])('holds a resend for the marketing gap when %s, and stamps the touch', async (_, settings, hours) => {
+    const { db, statements } = makeDb(resendRoute([makeRecipient('r1', 0)], { data: [{ contact_id: 'contact-r1' }] }))
     sendBatch.mockResolvedValue([{ ErrorCode: 0, MessageID: 'pm-1' }])
+    const before = Date.now()
+    await tickCampaignSend(db, childCampaign({ locations: { name: 'Stillorgan', settings } }))
 
-    await tickCampaignSend(db, childCampaign({
-      locations: { name: 'Stillorgan', settings: { comms_frequency_cap: { enabled: true, min_hours_between: 24 } } },
-    }))
-
-    // No cap filter on the queued fetch even though the cap is enabled…
-    const chunk = statements.find(s =>
-      s.table === 'campaign_recipients' &&
-      s.ops[0]?.method === 'select' &&
-      !s.ops[0].args[1]?.head &&
-      hasEq(s, 'status', 'queued'))
-    expect(chunk.ops.some(o => o.method === 'or' && String(o.args[0]).includes('last_marketing_touch_at'))).toBe(false)
-
-    // …and the successful send still consumes the contact's window.
+    const filter = queuedRead(statements).ops.find(o => o.method === 'or' && String(o.args[0]).includes('last_marketing_touch_at'))
+    const cutoff = Date.parse(String(filter.args[0]).split('last_marketing_touch_at.lt.')[1])
+    expect(Math.abs(cutoff - (before - hours * 3_600_000))).toBeLessThan(5_000)
     const stamps = touchStamps(statements)
     expect(stamps).toHaveLength(1)
     expect(stamps[0].ops.find(o => o.method === 'in').args[1]).toEqual(['contact-r1'])
+  })
+
+  it('does not send to somebody who opened the first email while the resend waited', async () => {
+    sendBatch.mockClear()
+    const { db, statements } = makeDb(resendRoute([makeRecipient('r1', 0)], { data: [] }))
+    const result = await tickCampaignSend(db, childCampaign())
+    expect(result).toMatchObject({ sent: 0, suppressed: 1 })
+    expect(sendBatch).not.toHaveBeenCalled()
+    expect(statements.some(s => s.table === 'campaign_recipients' && s.ops[0].method === 'update' && s.ops[0].args[0].status === 'cancelled')).toBe(true)
+  })
+
+  it('puts the rows back and sends nothing when that re-check cannot be read', async () => {
+    sendBatch.mockClear()
+    const { db, statements } = makeDb(resendRoute([makeRecipient('r1', 0)], { data: null, error: { message: 'down' } }))
+    const result = await tickCampaignSend(db, childCampaign())
+    expect(result.error).toMatch(/down/)
+    expect(sendBatch).not.toHaveBeenCalled()
+    expect(statements.some(s => s.table === 'campaign_recipients' && s.ops[0].method === 'update' && s.ops[0].args[0].status === 'queued')).toBe(true)
   })
 })
 

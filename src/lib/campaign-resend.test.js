@@ -107,9 +107,11 @@ describe('isResendDue', () => {
     expect(isResendDue(parent({ postmark_stream: 'outbound' }), now)).toBe(false)
   })
 
-  it('false without sent_at or without a wait', () => {
+  it('false without sent_at, and without a wait until 11:00 the next day', () => {
     expect(isResendDue(parent({ sent_at: null }), now)).toBe(false)
-    expect(isResendDue(parent({ resend_wait_hours: null }), now)).toBe(false)
+    const p = parent({ resend_wait_hours: null, send_started_at: '2027-01-02T09:00:00Z', sent_at: '2027-01-02T09:05:00Z' })
+    expect(isResendDue(p, new Date('2027-01-03T10:59:00Z'), 'Europe/Dublin')).toBe(false)
+    expect(isResendDue(p, new Date('2027-01-03T11:00:00Z'), 'Europe/Dublin')).toBe(true)
   })
 })
 
@@ -148,7 +150,7 @@ describe('buildResendChildRow', () => {
       created_by: 'user-1',
     })
     expect(row.ab_subject_b).toBeUndefined()
-    expect(row.resend_enabled).toBeUndefined()
+    expect(row.resend_enabled).toBe(false)
     expect(row.id).toBeUndefined()
   })
 })

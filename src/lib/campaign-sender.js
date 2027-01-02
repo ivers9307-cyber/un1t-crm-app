@@ -81,7 +81,8 @@ import { withRequestedFrom } from './from-address.js'
 import { renderCampaignEmail } from './campaign-render.js'
 import { resolveAbPhase, assignAbVariants, clampAbTestPct, decideAbOutcome, subjectForVariant, AB_FALLBACK_VARIANT } from './campaign-ab.js'
 import { frequencyCapFromLocationSettings, capCutoffIso, stampMarketingTouch, CAMPAIGN_CAP_SKIP_AFTER_MS } from './frequency-cap.js'
-import { loadNonOpenerContactIds } from './campaign-resend.js'
+import { loadNonOpenerContactIds, stillNonOpeners } from './campaign-resend.js'
+import { resendGapSetting } from './campaign-resend-time.js'
 import { resolveCustomerBaseUrl } from './tenant-host.js'
 import { getLocationBranding } from './location-branding.js'
 import { logInfo } from './log.js'
@@ -161,14 +162,13 @@ export async function tickCampaignSend(db, campaign) {
   // disabled (fail open). Only MARKETING (broadcast-stream) campaigns are
   // gated OR stamped — utility/outbound campaigns are administrative mail
   // and must never consume a contact's marketing window.
-  const capSetting = frequencyCapFromLocationSettings(campaign.locations?.settings)
-  // CAMPAIGN-RESEND — a resend child (parent_campaign_id set) bypasses the
-  // cap: the operator deliberately chose to re-contact exactly these people,
-  // and the original send already stamped their window (which would
-  // otherwise hold the entire resend until the cap cleared, then the 7-day
-  // valve would skip everyone). Successful sends still stamp the touch below
-  // so SUBSEQUENT campaigns count the resend.
-  const capActive = stream === 'broadcast' && capSetting.enabled && !campaign.parent_campaign_id
+  const studioCap = frequencyCapFromLocationSettings(campaign.locations?.settings)
+  // RESENDDAY.1 — a resend child (parent_campaign_id set) always keeps a gap:
+  // at least 24 hours since the person's last marketing message, even where the
+  // studio's own limit is off. Owner's rule (2 Jan 2027); it used to skip the
+  // cap. Held rows stay queued and go out as each window clears.
+  const capSetting = campaign.parent_campaign_id ? resendGapSetting(studioCap) : studioCap
+  const capActive = stream === 'broadcast' && capSetting.enabled
 
   // Hard stop — cancel-while-sending.
   if (campaign.cancel_requested_at) {
@@ -689,7 +689,17 @@ export async function tickCampaignSend(db, campaign) {
   if (consentField === 'email_marketing') {
     viewQuery = viewQuery.is('email_suppressed_at', null)
   }
-  const { data: stillEligible, error: viewErr } = await viewQuery
+  let { data: stillEligible, error: viewErr } = await viewQuery
+  // RESENDDAY.1 — a resend can wait hours for the gap: drop anybody who has
+  // opened the first email since. Same failure handling as the consent read.
+  if (!viewErr && campaign.parent_campaign_id) {
+    try {
+      const still = await stillNonOpeners(db, campaign.parent_campaign_id, claimed.map(r => r.contact_id))
+      stillEligible = (stillEligible || []).filter(r => still.has(r.id))
+    } catch (err) {
+      viewErr = err
+    }
+  }
   if (viewErr) {
     // Fail the tick for this chunk rather than sending unverified. Release
     // the claim (no attempts bump — nothing reached Postmark) so a later
@@ -704,7 +714,8 @@ export async function tickCampaignSend(db, campaign) {
     return { phase: 'send', error: `consent re-check failed: ${viewErr.message}` }
   }
   const eligibleIds = new Set((stillEligible || []).map(r => r.id))
-  // Membership in the view read = consent still granted; keep the
+  // Membership in the view read = consent still granted (and, for a resend,
+  // still not opened); keep the
   // bounced/complained reputation re-check from the embedded contact.
   const consentOk = (c) =>
     eligibleIds.has(c.id) && !['bounced', 'complained'].includes(c.email_status)

@@ -190,6 +190,15 @@ describe('create_email_draft', () => {
     expect(off.kind('insert')[0].payload).not.toHaveProperty('resend_enabled')
   })
 
+  it('a resend with no after_hours goes at 11:00 the next day, and null on a create switches it off', async () => {
+    const next = makeDb()
+    await run(createEmailDraft, { ...BASE, resend: { subject: 'Again' } }, next.db)
+    expect(next.kind('insert')[0].payload).toMatchObject({ resend_enabled: true, resend_wait_hours: null, resend_subject: 'Again' })
+    const off = makeDb()
+    await run(createEmailDraft, { ...BASE, resend: null }, off.db)
+    expect(off.kind('insert')[0].payload).toMatchObject({ resend_enabled: false })
+  })
+
   it('refuses after_hours 0 and 169, and a resend subject with {{ first_name }} or {{nope}}', async () => {
     const { db, kind } = makeDb({ select: agentCampaign() })
     for (const resend of [{ after_hours: 0 }, { after_hours: 169 }, { after_hours: 1.5 },

@@ -58,8 +58,10 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
   // EDITORRESEND.1 — resend to non-openers (marketing only), as the quick
   // composer offers it; saved with the campaign.
   const [resend, setResend] = useState({
-    enabled: campaign?.resend_enabled === true,
-    waitHours: campaign?.resend_wait_hours ?? 48,
+    // RESENDDAY.1 — on by default for marketing, at 11:00 the next day (no
+    // hours). A utility email has none; switched to marketing it starts on.
+    enabled: !campaign || campaign.postmark_stream === 'outbound' || campaign.resend_enabled === true,
+    waitHours: campaign?.resend_wait_hours ?? null,
     subject: campaign?.resend_subject ?? '',
   })
   const [replyTo, setReplyTo] = useState(campaign?.reply_to || '')
@@ -315,7 +317,7 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
         ab_wait_hours: Math.min(24, Math.max(1, Math.round(Number(abWaitHours) || 4))),
         // EDITORRESEND.1 — marketing only; the route refuses it on a utility email.
         resend_enabled: emailType === 'marketing' && resend.enabled,
-        resend_wait_hours: emailType === 'marketing' && resend.enabled ? Number(resend.waitHours) : null,
+        resend_wait_hours: emailType === 'marketing' && resend.enabled && resend.waitHours !== null ? Number(resend.waitHours) : null,
         resend_subject: emailType === 'marketing' && resend.enabled && resend.subject.trim() ? resend.subject.trim() : null,
       }
 
