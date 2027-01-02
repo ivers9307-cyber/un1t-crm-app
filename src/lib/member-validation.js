@@ -23,6 +23,11 @@
 //   - OR an ACTIVE contact_studios row of kind member at one of those
 //     studios (ORGCONTACTS.2, mig 764): a membership sold outside Glofox,
 //     e.g. Hatch Street's un1t.online plans.
+//   - OR, only when the caller passes `trainingPacks` (PACKPRICE.1, Richard
+//     2 Jan 2027), a class-pack customer who is training: stage
+//     'pack_member', credits left, and a class attended in the last
+//     PACK_TRAINING_DAYS. Event PRICING passes it; a members-only gate does
+//     not, because a class pack is not a membership.
 //
 // We never leak whether an email exists in contacts when the lookup
 // fails — the route returns { is_member: false } whether the email
@@ -40,6 +45,41 @@ import { logWarn } from './log'
 import { contactsAtStudio } from './contact-studios'
 
 const MEMBER_STAGES = ['converted', 'member']
+const PACK_STAGE = 'pack_member'
+export const PACK_TRAINING_DAYS = 30
+
+// Credits left AND a class attended recently. An unread balance or date is
+// "not proven", never a yes.
+function packIsTraining(credits, lastAttendedAt) {
+  const attendedMs = lastAttendedAt ? Date.parse(lastAttendedAt) : NaN
+  return Number(credits) > 0 && attendedMs >= Date.now() - PACK_TRAINING_DAYS * 86_400_000
+}
+
+/**
+ * PACKPRICE.1 — the class-pack customer among `rows` who is training, or null.
+ * The stage is sticky (it outlives the pack), so credits and attendance decide.
+ * Glofox facts sit on the contact (`trial_credits_remaining` is the balance of
+ * every active pack, despite its name); a un1t.online studio's sit on its own
+ * un1t_clients row.
+ */
+async function trainingPackHolder(db, rows, locationIds) {
+  const packs = rows.filter((r) => r.pipeline_stage_slug === PACK_STAGE)
+  if (packs.length === 0) return null
+  const onContact = packs.find((r) => packIsTraining(r.trial_credits_remaining, r.last_attended_at))
+  if (onContact) return onContact
+  const { data: clients, error } = await db
+    .from('un1t_clients')
+    .select('contact_id, credit_balance, last_attended_at')
+    .in('contact_id', packs.map((r) => r.id))
+    .in('location_id', locationIds)
+    .limit(50)
+  if (error) {
+    logWarn('member-validation', 'un1t_clients unreadable; pack not counted', { error: error.message })
+    return null
+  }
+  const held = (clients || []).find((c) => packIsTraining(c.credit_balance, c.last_attended_at))
+  return held ? packs.find((r) => r.id === held.contact_id) || null : null
+}
 
 /**
  * The locations whose members count as members on an event owned by
@@ -86,6 +126,8 @@ export async function memberLocationIdsFor(db, locationId) {
  * @param {string} args.locationId   race_event.location_id
  * @param {string[]} [args.memberLocationIds]  precomputed
  *   memberLocationIdsFor(db, locationId) — a roster passes it once
+ * @param {boolean} [args.trainingPacks]  also count a class-pack customer who
+ *   is training (see the header). For pricing only, never a members-only gate.
  * @returns {Promise<{
  *   is_member: boolean,
  *   contact_id: string|null,
@@ -93,7 +135,7 @@ export async function memberLocationIdsFor(db, locationId) {
  *   status: 'verified' | 'failed'
  * }>}
  */
-export async function validateMemberByEmail({ db, email, locationId, memberLocationIds = null }) {
+export async function validateMemberByEmail({ db, email, locationId, memberLocationIds = null, trainingPacks = false }) {
   const fail = { is_member: false, contact_id: null, first_name: null, status: 'failed' }
   if (!email || typeof email !== 'string') return fail
   if (!locationId) return fail
@@ -118,7 +160,7 @@ export async function validateMemberByEmail({ db, email, locationId, memberLocat
   const locationIds = memberLocationIds?.length ? memberLocationIds : await memberLocationIdsFor(db, locationId)
   const { data: rows, error } = await db
     .from('contacts')
-    .select('id, first_name, name, pipeline_stage_slug')
+    .select('id, first_name, name, pipeline_stage_slug, trial_credits_remaining, last_attended_at')
     .in('location_id', locationIds)
     .ilike('email', escapeLikePattern(normalised))
     .limit(10)
@@ -144,6 +186,7 @@ export async function validateMemberByEmail({ db, email, locationId, memberLocat
     }
     data = holder ? rows.find((r) => r.id === holder) : null
   }
+  if (!data && trainingPacks) data = await trainingPackHolder(db, rows, locationIds)
   if (!data) return fail
 
   return {
@@ -163,6 +206,7 @@ export async function validateMemberByEmail({ db, email, locationId, memberLocat
  * @param {Array<{ name: string, email: string|null }>} args.members
  *   (captain + others, all in one list — caller composes it)
  * @param {string} args.locationId
+ * @param {boolean} [args.trainingPacks]  as validateMemberByEmail
  * @returns {Promise<Array<{
  *   name: string,
  *   email: string|null,
@@ -171,7 +215,7 @@ export async function validateMemberByEmail({ db, email, locationId, memberLocat
  *   status: 'verified' | 'failed' | 'not_applicable'
  * }>>}
  */
-export async function validateTeamRoster({ db, members, locationId }) {
+export async function validateTeamRoster({ db, members, locationId, trainingPacks = false }) {
   const out = []
   let memberLocationIds = null
   // One member, one head. The member rate and a members-only place belong to
@@ -193,7 +237,7 @@ export async function validateTeamRoster({ db, members, locationId }) {
       continue
     }
     if (!memberLocationIds) memberLocationIds = await memberLocationIdsFor(db, locationId)
-    const r = await validateMemberByEmail({ db, email: m.email, locationId, memberLocationIds })
+    const r = await validateMemberByEmail({ db, email: m.email, locationId, memberLocationIds, trainingPacks })
     const repeat = r.is_member && r.contact_id != null && counted.has(r.contact_id)
     if (r.is_member && r.contact_id != null) counted.add(r.contact_id)
     out.push({
