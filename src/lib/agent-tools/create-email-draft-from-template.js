@@ -28,7 +28,7 @@ export default defineTool({
   title: 'Create email draft from template',
   description: 'Creates a marketing email campaign as a draft from a saved template (see list_email_templates). '
     + 'The template\'s body is kept as is and can only be edited in the CRM; you set the name, subject (defaults to the template\'s), '
-    + 'preview text, from name, reply-to, an audience (segment_id or filter) and an optional resend. '
+    + 'preview text, from name, reply-to, and an audience (segment_id or filter). It resends to people who did not open it at 11:00 the next day unless you pass resend. '
     + 'A template with placeholders a campaign cannot fill is refused. It never sends: a person releases it from a signed-in page. '
     + 'This writes to the CRM: confirm with the user first.',
   inputSchema: z.object({
@@ -41,7 +41,7 @@ export default defineTool({
     reply_to: z.string().trim().email().max(254).optional().describe('Reply-to address on the studio\'s verified domain.'),
     segment_id: uuidLike.optional().describe('A saved segment at this studio, instead of filter.'),
     filter: audienceFilterSchema.describe('An inline audience filter, instead of segment_id.'),
-    resend: ResendSchema.describe('Optional: after_hours (1 to 168) and an optional subject. Resends to people who did not open it. A person approves it with the send.'),
+    resend: ResendSchema.describe('On by default: resends to people who did not open it at 11:00 the next day, never within 24 hours of their last marketing message. Give after_hours (1 to 168) or a subject to change it, or null for no resend. A person approves it with the send.'),
   }),
   gate: (user, studioId) => emailGate(user, studioId),
   writes: true,

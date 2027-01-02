@@ -84,6 +84,8 @@ export async function PUT(request, props) {
   if (updates.email_type !== undefined) {
     updates.postmark_stream = updates.email_type === 'utility' ? 'outbound' : 'broadcast'
     delete updates.email_type
+    // RESENDDAY.1 — a utility email never resends (the column defaults to true).
+    if (updates.postmark_stream === 'outbound') updates.resend_enabled = false
   }
   const db = createServerClient()
   const scopeErr = await assertRowInOrg({ db, orgId: auth.orgId, table: 'campaigns', id: params.id })

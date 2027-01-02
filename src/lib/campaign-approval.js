@@ -10,6 +10,7 @@
 // losing insert gets 23505 and throws (fail closed). An expired but unvoided
 // row is still live for that index, so issuing voids ALL unused rows.
 
+import { RESEND_TIME, RESEND_MIN_GAP_HOURS } from './campaign-resend-time.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { AB_MIN_AUDIENCE, clampAbTestPct, clampAbWaitHours } from './campaign-ab'
 
@@ -98,15 +99,16 @@ export function abSummary(campaign, audienceEligible) {
  * that is the subject the test picks (campaign-resend.js resolveResendSubject).
  */
 export function resendSummary(campaign) {
-  // Judged as the spawner judges it (campaign-resend.js isResendDue): enabled with no hours never fires.
-  if (!campaign?.resend_enabled || !campaign.resend_wait_hours) return null
+  // Judged as the spawner judges it (campaign-resend.js isResendDue): marketing only, and no hours means 11:00 the next day.
+  if (!campaign?.resend_enabled || campaign.postmark_stream === 'outbound') return null
   const h = campaign.resend_wait_hours
-  const wait = h === 1 ? '1 hour' : `${h} hours`
+  const wait = !h ? `at ${RESEND_TIME} the next day` : `${h === 1 ? '1 hour' : `${h} hours`} after it sends`
+  const gap = h >= RESEND_MIN_GAP_HOURS ? '' : ` Nobody gets it within ${RESEND_MIN_GAP_HOURS} hours of their last marketing message.`
   // Judged as the spawner judges it (campaign-resend.js): an empty string falls back too.
   const subject = campaign.resend_subject
     ? `the subject "${campaign.resend_subject}"`
     : campaign.ab_subject_b ? 'the subject the test picked' : `the subject "${campaign.subject}"`
-  return `Then resends to people who did not open it, ${wait} after it sends, with ${subject}.`
+  return `Then resends to people who did not open it, ${wait}, with ${subject}.${gap}`
 }
 
 /** The audience grew past what the person tested: more than 10% AND more than 25 people. */

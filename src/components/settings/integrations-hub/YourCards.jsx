@@ -369,7 +369,7 @@ export default function YourCards({ rows, data, scope, locations, nameById, scop
           icon={Plug}
           title="Shelly plugs"
           locTag={scopeTag(shelly)}
-          provider="Smart plugs — power schedules, live toggle & energy"
+          provider="Lighting control — power schedules, live toggle & energy"
           chip={<StatusChip status={worstOf(shelly.map((r) => r.status))} />}
         >
           {shelly.length === 0 ? (

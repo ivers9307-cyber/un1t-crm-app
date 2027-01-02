@@ -278,6 +278,7 @@ async function renderEmail(db, user, id, searchParams) {
       resendChild={resendChild}
       resendParent={resendParent}
       locationId={campaign.location_id}
+      timezone={zoneOfUserLocation(user, campaign.location_id)}
       userId={user.id}
       canExportRecipients={canExportContactsAt(user, campaign.location_id)}
     />

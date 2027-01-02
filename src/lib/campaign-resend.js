@@ -1,8 +1,9 @@
 // CAMPAIGN-RESEND (mig 506) — auto-resend a marketing campaign to
 // recipients who didn't open it.
 //
-// The operator opts in at compose time (resend_enabled +
-// resend_wait_hours + optional resend_subject on the parent). Once the
+// On by default for marketing (RESENDDAY.1, mig 950): resend_enabled with no
+// resend_wait_hours goes at 11:00 the next day on the studio's clock; a
+// person can switch it off or set a wait and a subject instead. Once the
 // parent reaches status='sent' and the wait elapses, spawnDueResends
 // (called from /api/cron/run-campaigns) inserts a CHILD campaigns row —
 // content cloned, parent_campaign_id set, status='queued' — and clears
@@ -21,6 +22,9 @@
 // design (GDPR call 2026-08-07), so there is no non-opener set to resolve.
 
 import { getEmailCapStatus } from './usage-caps.js'
+import { getLocationZone } from './location-time.js'
+import { resendDueMs } from './campaign-resend-time.js'
+import { MAX_UUIDS_PER_URL } from './audience-filter.js'
 
 export const RESEND_MIN_WAIT_HOURS = 1
 export const RESEND_MAX_WAIT_HOURS = 168
@@ -28,6 +32,9 @@ export const RESEND_MAX_WAIT_HOURS = 168
 // A "non-opener" got the email (or at least Postmark accepted it) and
 // never triggered an Open. bounced/complained/failed/cancelled rows are
 // not resend material; opened/clicked obviously aren't either.
+// RESENDAUTO.1 — nor is a row with `auto_opened_at`: a mail app's privacy proxy
+// (mostly Apple Mail) fetched the email, so whether the person read it cannot be
+// known, and they are not chased. Every non-opener read carries both filters.
 export const NON_OPENER_STATUSES = ['sent', 'delivered']
 
 const PARENT_PAGE_SIZE = 1000 // repo-wide 1k-row cap on PostgREST reads
@@ -46,14 +53,13 @@ export function resolveResendSubject(parent) {
 /**
  * True when a parent campaign is due to spawn its resend child.
  */
-export function isResendDue(parent, now = new Date()) {
+export function isResendDue(parent, now = new Date(), zone = undefined) {
   if (!parent.resend_enabled) return false
   if (parent.status !== 'sent') return false
   if (parent.parent_campaign_id) return false          // no resend-of-resend chains
   if (parent.postmark_stream === 'outbound') return false // utility: no open tracking
-  if (!parent.sent_at || !parent.resend_wait_hours) return false
-  const dueAt = new Date(parent.sent_at).getTime() + parent.resend_wait_hours * 3_600_000
-  return dueAt <= now.getTime()
+  const dueAt = resendDueMs(parent, zone)
+  return dueAt != null && dueAt <= now.getTime()
 }
 
 /**
@@ -78,6 +84,8 @@ export function buildResendChildRow(parent) {
     // parent's non-openers, not this filter.
     audience_filter: parent.audience_filter,
     parent_campaign_id: parent.id,
+    // Explicit: the column defaults to true (mig 950).
+    resend_enabled: false,
     status: 'queued',
     created_by: parent.created_by,
   }
@@ -95,6 +103,7 @@ export async function loadNonOpenerContactIds(db, parentCampaignId) {
       .select('contact_id')
       .eq('campaign_id', parentCampaignId)
       .is('opened_at', null)
+      .is('auto_opened_at', null)
       .in('status', NON_OPENER_STATUSES)
       .order('id', { ascending: true })
       .range(from, from + PARENT_PAGE_SIZE - 1)
@@ -104,6 +113,29 @@ export async function loadNonOpenerContactIds(db, parentCampaignId) {
     if (data.length < PARENT_PAGE_SIZE) break
   }
   return ids
+}
+
+/**
+ * RESENDDAY.1 — which of `contactIds` have still not opened the parent. A
+ * resend can wait hours for the 24-hour gap, and somebody who opens the first
+ * email meanwhile must not get it again. Throws on a failed read.
+ * @returns {Promise<Set<string>>}
+ */
+export async function stillNonOpeners(db, parentCampaignId, contactIds) {
+  const still = new Set()
+  for (let i = 0; i < contactIds.length; i += MAX_UUIDS_PER_URL) {
+    const { data, error } = await db
+      .from('campaign_recipients')
+      .select('contact_id')
+      .eq('campaign_id', parentCampaignId)
+      .is('opened_at', null)
+      .is('auto_opened_at', null)
+      .in('status', NON_OPENER_STATUSES)
+      .in('contact_id', contactIds.slice(i, i + MAX_UUIDS_PER_URL))
+    if (error) throw new Error(`non-opener re-check failed: ${error.message}`)
+    for (const r of data || []) still.add(r.contact_id)
+  }
+  return still
 }
 
 /**
@@ -151,9 +183,13 @@ export async function spawnDueResends(db, { getCapStatus = getEmailCapStatus, no
 
   for (const parent of candidates || []) {
     summary.scanned++
-    if (!isResendDue(parent, now)) continue
 
     try {
+      // The studio's clock decides 11:00. Unreadable → this parent keeps its
+      // flag and the next tick tries again (the catch below).
+      const zone = parent.resend_wait_hours ? undefined : await getLocationZone(db, parent.location_id)
+      if (!isResendDue(parent, now, zone)) continue
+
       // Org email hard cap — same deferral the scheduled-promote step
       // applies: stay flagged, retry after the cap clears. Fails open
       // inside the helper.
@@ -174,6 +210,7 @@ export async function spawnDueResends(db, { getCapStatus = getEmailCapStatus, no
         .select('id', { count: 'exact', head: true })
         .eq('campaign_id', parent.id)
         .is('opened_at', null)
+        .is('auto_opened_at', null)
         .in('status', NON_OPENER_STATUSES)
       if (countErr) {
         summary.errors.push({ parent_id: parent.id, error: `non-opener count failed: ${countErr.message}` })

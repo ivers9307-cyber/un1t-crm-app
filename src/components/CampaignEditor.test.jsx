@@ -469,6 +469,18 @@ describe('CampaignEditor — saved segments, presets and resend', () => {
     })
   })
 
+  it('starts a resend with no wait on "11:00 the next day", and can change it to hours', async () => {
+    renderEditor({ resend_enabled: true, resend_wait_hours: null })
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }))
+    const nextDay = await screen.findByRole('button', { name: '11:00 the next day' })
+    expect(nextDay.getAttribute('aria-pressed')).toBe('true')
+    const saved = () => fetch.mock.calls.filter(([u, o]) => String(u).includes('/api/communications/campaigns/camp-1') && o?.method === 'PUT').map(([, o]) => JSON.parse(o.body))
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ resend_enabled: true, resend_wait_hours: null }))
+    fireEvent.click(screen.getByRole('button', { name: '48h' }))
+    expect(nextDay.getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('hides the resend for a utility email and never saves it switched on', async () => {
     renderEditor({ postmark_stream: 'outbound', resend_enabled: true, resend_wait_hours: 72 })
     fireEvent.click(screen.getByRole('button', { name: /settings/i }))

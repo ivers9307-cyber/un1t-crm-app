@@ -216,7 +216,7 @@ export default function WidgetsScreen() {
         />
         <Text className="text-[15px] text-un1t-subtle text-center">
           Widgets aren&apos;t available for your role at this location. They mirror the doors, AC, music and
-          smart-plug controls, so this needs Studio Management or Device Control there.
+          lighting controls, so this needs Studio Management or Device Control there.
         </Text>
         <Button label="Back" variant="secondary" onPress={() => router.back()} className="mt-4" />
       </View>

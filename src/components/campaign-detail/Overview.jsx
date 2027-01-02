@@ -1,5 +1,6 @@
 // One sent email's overview: the resend, the figures, the subject test, and
 // what it was sent with.
+import { RESEND_TIME } from '@/lib/campaign-resend-time'
 import Link from 'next/link'
 import { RotateCcw } from 'lucide-react'
 import { Button, Stat } from '@/components/ui'
@@ -36,8 +37,9 @@ export default function Overview({ campaign, figures, fromLine, abStats, resendP
               <p className="font-semibold">Resend to non-openers scheduled</p>
               <p className="mt-0.5 break-words">
                 {resendDueAt
-                  ? <>Goes out around {resendDueAt.toLocaleString('en-IE', { dateStyle: 'medium', timeStyle: 'short' })} to everyone who hasn&apos;t opened by then</>
-                  : <>Goes out {campaign.resend_wait_hours || '—'}h after this campaign finishes sending</>}
+                  ? <>Goes out around {resendDueAt} to everyone who hasn&apos;t opened by then, leaving out people whose mail app opens every email for them. Anyone who had a marketing message in the 24 hours before gets it once those are up</>
+                  : campaign.resend_wait_hours ? <>Goes out {campaign.resend_wait_hours}h after this campaign finishes sending</>
+                    : <>Goes out at {RESEND_TIME} the day after this campaign starts sending</>}
                 {campaign.resend_subject ? <> · subject: “{campaign.resend_subject}”</> : ' · same subject'}
               </p>
             </div>

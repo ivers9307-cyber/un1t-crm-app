@@ -225,6 +225,41 @@ export function isMachineOpen(body) {
   return ua === 'Mozilla/5.0' && !client
 }
 
+/**
+ * RESENDAUTO.1 — remember an automatic open on its recipient row, without
+ * counting it. Only the resend to non-openers reads `auto_opened_at`, to leave
+ * out people it cannot judge. The first fetch's time is kept.
+ *
+ * The proxy fetches as the email arrives, so this event can beat the message id
+ * onto the recipient row, or beat the send row itself: the first is resolved
+ * through the send's (campaign, contact), the second goes back to the queue.
+ *
+ * @returns {Promise<{ ok: boolean, error?: string }>}
+ */
+async function stampAutoOpen(db, body, messageId, now) {
+  const patch = { auto_opened_at: body.ReceivedAt || now }
+  const failed = (error) => ({ ok: false, error: `auto_open_stamp_failed: ${error.message}` })
+
+  const { data: stamped, error } = await db.from('campaign_recipients')
+    .update(patch)
+    .eq('postmark_message_id', messageId)
+    .is('auto_opened_at', null)
+    .select('id')
+  if (error) return failed(error)
+  if (stamped?.length) return { ok: true }
+
+  const send = await findSendByMessageId(db, messageId, 'campaign_id, contact_id')
+  if (!send) return classifyMissingSendRow(body, messageId, 'Open').retry || { ok: true }
+  if (!send.campaign_id || !send.contact_id) return { ok: true }
+
+  const { error: viaSendError } = await db.from('campaign_recipients')
+    .update(patch)
+    .eq('campaign_id', send.campaign_id)
+    .eq('contact_id', send.contact_id)
+    .is('auto_opened_at', null)
+  return viaSendError ? failed(viaSendError) : { ok: true }
+}
+
 export async function processPostmarkEvent(db, body) {
   const messageId = body?.MessageID
   const recordType = body?.RecordType
@@ -412,12 +447,15 @@ export async function processPostmarkEvent(db, body) {
         // US/Swedish data centres. Owner's decision (26 Nov): leave them out
         // of open rates and of the contact's "last opened". The fetch still
         // proves the email was delivered, so a row still at 'sent' moves to
-        // 'delivered'; nothing is stamped as opened. Earlier opens are not
+        // 'delivered'; nothing is stamped as opened (`auto_opened_at` only keeps
+        // the person out of a resend, RESENDAUTO.1). Earlier opens are not
         // rewritten. Gmail's and Yahoo's proxies fetch on a real open, carry
         // their own user agents, and still count.
         if (isMachineOpen(body)) {
           await db.from('email_sends').update({ status: 'delivered' }).eq('postmark_message_id', messageId).eq('status', 'sent')
           await db.from('campaign_recipients').update({ status: 'delivered' }).eq('postmark_message_id', messageId).eq('status', 'sent')
+          const stamp = await stampAutoOpen(db, body, messageId, now)
+          if (!stamp.ok) return stamp
           break
         }
 

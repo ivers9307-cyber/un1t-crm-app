@@ -40,6 +40,8 @@ import MonthRoster from '@/components/dashboard/MonthRoster'
 import MyRequests from '@/components/dashboard/MyRequests'
 import SwapActions from '@/components/dashboard/SwapActions'
 import OfferedShifts from '@/components/dashboard/OfferedShifts'
+import HandoverNotes from '@/components/dashboard/HandoverNotes'
+import { listHandovers } from '@/lib/shift-handovers'
 import OnWithYouToday from '@/components/dashboard/OnWithYouToday'
 
 // HOME.3's assembleHomeQueue (src/lib/home-queue.js) covers approvals
@@ -131,12 +133,17 @@ export default async function PersonalDashboardPage() {
   // fetchTodayFeed doesn't bother COMPUTING them either (previously
   // getPendingApprovalsCount fired once here and once more inside
   // assembleHomeQueue, every page load).
-  const [res, feedRows, queue] = await Promise.all([
+  const [res, feedRows, queue, handover] = await Promise.all([
     // A4 REVENUEMTD.1 — the same studio today as the month grid, so "This
     // week" never lags a day behind it between 00:00 and 01:00 local.
     fetchPersonalDashboardData(db, user.id, user.activeLocation?.id, { todayIso }),
     fetchTodayFeed(db, user, user.activeLocation?.id, { skip: QUEUE_MIGRATED_IDS, zone }),
     assembleHomeQueue(db, user),
+    // HANDOVER.1 — sent with the page. A failed read is null: HandoverNotes
+    // reads again in the browser and says so if that fails too.
+    user.activeLocation?.id
+      ? listHandovers(db, user, user.activeLocation.id).then((r) => r.data || null).catch(() => null)
+      : null,
   ])
   if (!res.success) {
     return (
@@ -325,6 +332,10 @@ export default async function PersonalDashboardPage() {
             : 'no unread messages'}
         </p>
       </div>
+
+      {/* HANDOVER.1: what the last people on left, above everything else on
+          every screen size. Draws nothing when there is none. */}
+      <HandoverNotes key={user.activeLocation?.id} locationId={user.activeLocation?.id} initial={handover} className="mb-8" />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr] lg:gap-x-9">
         {/* Most urgent first: a roster waiting for approval keeps staff from

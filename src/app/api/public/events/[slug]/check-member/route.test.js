@@ -38,8 +38,12 @@ beforeEach(() => {
         race({ id: 'd0000000-0000-4000-8000-000000000002', slug: 'summer-race' }),
         race({ id: 'd0000000-0000-4000-8000-000000000003', slug: 'elsewhere-race', location_id: OTHER_LOC }),
         race({ id: 'd0000000-0000-4000-8000-000000000004', slug: 'open-race', member_pricing_enabled: false }),
+        race({ id: 'd0000000-0000-4000-8000-000000000005', slug: 'members-race', members_only: true }),
       ],
-      contacts: [{ id: MEMBER, email: 'm@example.test', first_name: 'Testfirst', name: 'Testfirst Person', pipeline_stage_slug: 'member', location_id: LOC }],
+      contacts: [{ id: MEMBER, email: 'm@example.test', first_name: 'Testfirst', name: 'Testfirst Person', pipeline_stage_slug: 'member', location_id: LOC }, {
+        id: 'c0000000-0000-4000-8000-000000000002', email: 'pack@example.test', first_name: 'Pack', name: 'Pack Person', pipeline_stage_slug: 'pack_member',
+        trial_credits_remaining: 7, last_attended_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), location_id: LOC,
+      }],
       contact_events: [
         { id: 'f0000000-0000-4000-8000-000000000001', contact_id: MEMBER, event_type: 'race.finished', location_id: LOC },
         { id: 'f0000000-0000-4000-8000-000000000002', contact_id: MEMBER, event_type: 'race.finished', location_id: LOC },
@@ -70,6 +74,11 @@ describe('POST /api/public/events/[slug]/check-member: what it says about a pers
   it('an unknown email gets the same shape with a no', async () => {
     const json = await (await post('spring-race', 'nobody@example.test')).json()
     expect(json).toEqual({ success: true, data: { is_member: false, applicable: true } })
+  })
+
+  it('a training class-pack customer gets the member price, but not a members-only place', async () => {
+    expect((await (await post('spring-race', 'pack@example.test')).json()).data.is_member).toBe(true)
+    expect((await (await post('members-race', 'pack@example.test')).json()).data.is_member).toBe(false)
   })
 
   it('an event without member pricing does no lookup', async () => {

@@ -19,7 +19,7 @@ export default defineTool({
   name: 'duplicate_email_campaign',
   title: 'Duplicate email campaign',
   description: 'Copies a past marketing email campaign at the studio as a new draft (same subject, body, sender and '
-    + 'audience; no recipients, results, schedule, A/B test or resend). It never sends: a person releases it from a signed-in page. '
+    + 'audience; no recipients, results, schedule or A/B test; it resends to people who did not open it at 11:00 the next day, the default). It never sends: a person releases it from a signed-in page. '
     + 'Says whether the body can be edited from Claude. This writes to the CRM: confirm with the user first.',
   inputSchema: z.object({
     studio_id: uuidLike.optional().describe('A studio id; omit for the default studio.'),
@@ -52,11 +52,10 @@ export default defineTool({
       name: input.name ?? copy.name,
       created_via: 'mcp',
       agent_blocks: source.agent_blocks ?? null,
-      // A copy starts clean: no A/B test, no resend, no schedule, no parent.
+      // A copy starts clean: no A/B test, the default resend (11:00 the next day), no schedule, no parent.
       ab_subject_b: null,
       ab_test_pct: null,
       ab_wait_hours: null,
-      resend_enabled: false,
       resend_wait_hours: null,
       resend_subject: null,
       parent_campaign_id: null,

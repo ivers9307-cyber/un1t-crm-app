@@ -45,6 +45,9 @@ function registerDb() {
     if (q.table === 'race_events') return { data: race, error: null }
     if (q.table === 'contacts' && q.action === 'select') {
       const email = q.ops.find((o) => o[0] === 'ilike')?.[2]
+      if (email === 'pack@example.test') {
+        return { data: [{ id: 'p1', first_name: 'P', name: 'P', pipeline_stage_slug: 'pack_member', trial_credits_remaining: 7, last_attended_at: new Date(Date.now() - 2 * 86_400_000).toISOString() }], error: null }
+      }
       return { data: MEMBERS[email] ? [{ id: MEMBERS[email], first_name: 'T', name: 'T', pipeline_stage_slug: 'member' }] : [], error: null }
     }
     if (q.table === 'teams') {
@@ -97,6 +100,14 @@ describe('register route: a member is priced once', () => {
     const res = await post(body('m@example.test', 'n@example.test', 'o@example.test'))
     expect(res.status).toBe(200)
     expect(createRacePayment.mock.calls[0][0].pricing).toMatchObject({ total_cents: 3000, member_count: 3, non_member_count: 0 })
+  })
+
+  it('PACKPRICE.1: a training class-pack customer is charged the member fee, and is refused on a members-only event', async () => {
+    const roster = body('pack@example.test', 'n@example.test', 'o@example.test')
+    expect((await post(roster)).status).toBe(200)
+    expect(createRacePayment.mock.calls[0][0].pricing).toMatchObject({ total_cents: 3000, member_count: 3 })
+    race = { ...RACE, members_only: true }
+    expect((await post(roster)).status).toBe(403)
   })
 
   it('a members-only event refuses a roster that repeats one member\'s email', async () => {

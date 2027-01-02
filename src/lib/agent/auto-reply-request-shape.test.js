@@ -140,12 +140,19 @@ const sentBodies = () => global.fetch.mock.calls.map(([, init]) => JSON.parse(in
 
 let errSpy, warnSpy
 beforeEach(() => {
+  // The fixtures are dated 25 Sep 2026 and a stamp from another year carries
+  // its year, so the clock is held in 2026. Only Date: timers stay real.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-26T09:00:00Z') })
   vi.clearAllMocks()
+  // The rows are dated 25 Sep 2026 and a stamp from another year carries the
+  // year, so the clock is held in the same year. Date only: real timers run.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-26T09:00:00Z') })
   process.env.ANTHROPIC_API_KEY = 'test-key'
   errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
+  vi.useRealTimers()
   errSpy.mockRestore()
   warnSpy.mockRestore()
   vi.unstubAllGlobals()

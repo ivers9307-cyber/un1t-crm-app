@@ -84,6 +84,30 @@ function prependInsideBody(html, chunk) {
 }
 
 /**
+ * One campaign as `person` would get it: the real send's own render, with
+ * placeholder unsubscribe, preferences and view-in-browser links. The test
+ * email and the approve page (campaign-approval-preview.js) both show this.
+ * @returns {{ subject: string, html: string }}
+ */
+export function campaignAsPersonSees({ campaign, studio, person, branding, appUrl, emailCopy = null }) {
+  const contact = personAsContact(person ?? {})
+  const extras = {
+    location_name: studio?.name || '',
+    company_name: branding?.companyName || '',
+    unsubscribe_url: `${appUrl}/unsubscribe/test-token`,
+    preference_url: `${appUrl}/preferences/test-token`,
+    zone: zoneOfLocation(studio),
+  }
+  // CAMPAIGNRENDER.1 — the real send's own render, so what is tested is what is sent.
+  return renderCampaignEmail({
+    campaign, subject: campaign.subject, contact, extras, broadcast: true,
+    // Not a signed token, so the hosted-copy route resolves nothing for it.
+    viewUrl: `${appUrl}/view-email/test-token`,
+    emailCopy,
+  })
+}
+
+/**
  * The test email for one campaign. `emailCopy` is the studio's
  * company_settings email copy (the view-in-browser label); omitted means the
  * defaults, as for the real send. `resendLabel` is resendSummary()'s sentence
@@ -96,24 +120,7 @@ export function buildCampaignTestEmail({
   campaign, studio, person, branding, approveUrl, audienceEligible, sendsAs, sendAtLabel, appUrl, emailCopy = null,
   resendLabel = null, abLabel = null,
 }) {
-  const contact = personAsContact(person ?? {})
-  const unsubscribeUrl = `${appUrl}/unsubscribe/test-token`
-  const preferenceUrl = `${appUrl}/preferences/test-token`
-  // Not a signed token, so the hosted-copy route resolves nothing for it.
-  const viewUrl = `${appUrl}/view-email/test-token`
-  const extras = {
-    location_name: studio?.name || '',
-    company_name: branding?.companyName || '',
-    unsubscribe_url: unsubscribeUrl,
-    preference_url: preferenceUrl,
-    zone: zoneOfLocation(studio),
-  }
-
-  // CAMPAIGNRENDER.1 — the real send's own render, so what is tested is what is sent.
-  const rendered = renderCampaignEmail({
-    campaign, subject: campaign.subject, contact, extras, broadcast: true, viewUrl, emailCopy,
-  })
-
+  const rendered = campaignAsPersonSees({ campaign, studio, person, branding, appUrl, emailCopy })
   const html = prependInsideBody(rendered.html, banner({ studio, campaign, audienceEligible, sendsAs, sendAtLabel, resendLabel, abLabel, approveUrl }))
   const subject = '[TEST] ' + rendered.subject
   return { subject, html }

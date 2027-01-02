@@ -28,7 +28,7 @@ const ROUTE_SEGMENTS = [
   'bca', 'book', 'bookings', 'briefs', 'buy', 'cancel', 'card-receipts', 'cars', 'challenges',
   'checklists', 'class-fees', 'class-pay', 'communications', 'contacts',
   'contracts', 'dashboard', 'deposit', 'embed', 'event', 'event-pay',
-  'events', 'fee-appeal', 'givers', 'h', 'host', 'host-connect',
+  'events', 'fee-appeal', 'givers', 'h', 'handover', 'host', 'host-connect',
   'hyrox', 'invoices', 'issues', 'legal', 'live', 'login', 'maintenance',
   'marketing', 'members', 'money', 'notifications', 'oauth', 'offer-sales', 'offers', 'operations',
   'orders', 'pay-done', 'pay-link', 'pipeline', 'policies', 'portfolio',

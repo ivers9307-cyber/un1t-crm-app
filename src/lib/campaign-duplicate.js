@@ -34,6 +34,8 @@ export function buildCampaignDuplicate(source, userId) {
     ab_subject_b: source.ab_subject_b,
     ab_test_pct: source.ab_test_pct,
     ab_wait_hours: source.ab_wait_hours,
+    // RESENDDAY.1 — a copy is a new email: marketing resends by default, utility never.
+    resend_enabled: source.postmark_stream !== 'outbound',
     status: 'draft',
     // The copy is the duplicating operator's, not the original author's.
     created_by: userId,

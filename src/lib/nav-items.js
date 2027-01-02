@@ -58,7 +58,7 @@ import {
   Settings, Car,
   Megaphone, Building2,
   Wrench, Handshake, HeartPulse, Wallet, UsersRound,
-  ClipboardCheck, Newspaper, Bell,
+  ClipboardCheck, Newspaper, Bell, NotebookPen,
 } from 'lucide-react'
 
 // The sidebar Dashboard link is visible if ANY of these are true. The
@@ -106,6 +106,10 @@ export const ALL_NAV = [
   // NOTIFCENTRE.1 — the person's own notifications, on the website for people
   // with no phone app and to look back at. Everybody has a list, so no key.
   { href: '/notifications', label: 'Notifications', icon: Bell,       openToAll: true },
+
+  // HANDOVER.2 — what the last people on at the active studio left. Anybody who
+  // works there reads it, so no key; the notes are scoped in code.
+  { href: '/handover',   label: 'Handover',    icon: NotebookPen,     openToAll: true },
 
   // MCPAGENT.2 — the briefs a studio's agents prepared (/briefs, spec 2.5).
   // Pinned beneath Notifications: a brief is read first thing, like the queue

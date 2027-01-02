@@ -27,6 +27,9 @@ import CampaignOutcomeReport from './CampaignOutcomeReport.jsx'
 // what an operator reads. See campaign-display-stats.js for the measurements.
 import { campaignDisplayStats, NO_RECIPIENT_STATS } from '@/lib/campaign-display-stats'
 import { useLocationBrand } from './use-location-brand'
+import { resendDueMs } from '@/lib/campaign-resend-time'
+import { formatRecordTime } from '@/lib/record-time'
+import { useViewerZone } from '@/lib/use-viewer-zone'
 
 // COMMSFIX.D.1a — the header chip used to be a hardcoded green "Sent" for
 // every campaign, including scheduled/queued/sending/cancelled ones — i.e. it
@@ -56,7 +59,7 @@ const recipientStatusConfig = {
 
 const PHONE = 'max-md:min-h-[44px]'
 
-export default function CampaignDetail({ campaign, recipients = [], stats = null, abStats = null, resendChild = null, resendParent = null, locationId, userId: _userId, canExportRecipients = false }) {
+export default function CampaignDetail({ campaign, recipients = [], stats = null, abStats = null, resendChild = null, resendParent = null, locationId, timezone = undefined, userId: _userId, canExportRecipients = false }) {
   // W1.S2 — the From NAME is the operator's or the studio's brand. The From
   // ADDRESS (campaign.from_email) applies only when it is on the org's
   // verified sending domain; otherwise the platform address sends with the
@@ -81,9 +84,11 @@ export default function CampaignDetail({ campaign, recipients = [], stats = null
   const [resendCancelled, setResendCancelled] = useState(false)
 
   const resendPending = campaign.resend_enabled && !resendChild && !resendCancelled
-  const resendDueAt = campaign.sent_at && campaign.resend_wait_hours
-    ? new Date(new Date(campaign.sent_at).getTime() + campaign.resend_wait_hours * 3_600_000)
-    : null
+  // RESENDDAY.1 — 11:00 is the studio's clock, and is shown on it.
+  const viewerZone = useViewerZone()
+  const resendDue = resendDueMs(campaign, timezone)
+  const resendDueAt = resendDue == null ? null
+    : formatRecordTime(resendDue, timezone, { dateStyle: 'medium', timeStyle: 'short' }, 'en-IE', viewerZone)
 
   async function cancelResend() {
     setResendBusy(true)

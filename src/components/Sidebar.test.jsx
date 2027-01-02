@@ -199,7 +199,7 @@ describe('Sidebar — one flat list', () => {
     const nav = screen.getByRole('navigation', { name: 'Main menu' })
     expect(nav.querySelectorAll('p')).toHaveLength(0)
     expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
-      'Account home', 'Dashboard', 'Approvals', 'Notifications', 'Briefs', 'Messages', 'Sales', 'Members',
+      'Account home', 'Dashboard', 'Approvals', 'Notifications', 'Handover', 'Briefs', 'Messages', 'Sales', 'Members',
       'Money', 'Marketing', 'Team', 'Operations', 'Car Processing', 'Settings',
     ])
   })

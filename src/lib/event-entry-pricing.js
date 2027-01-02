@@ -33,7 +33,8 @@ export const PROMO_CHECK_LIMIT = Object.freeze({ max: 10, windowMs: 15 * 60_000 
  */
 export async function validateEntryRoster(db, { race, roster, chosenEntryCents = null }) {
   if ((race.member_pricing_enabled && chosenEntryCents == null) || race.members_only) {
-    return validateTeamRoster({ db, members: roster, locationId: race.location_id })
+    // PACKPRICE.1 — a training class-pack customer gets the member price, not a members-only place.
+    return validateTeamRoster({ db, members: roster, locationId: race.location_id, trainingPacks: !race.members_only })
   }
   return roster.map((m) => ({
     name: m.name,
