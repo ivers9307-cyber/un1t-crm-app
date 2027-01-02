@@ -581,21 +581,20 @@ Run strictly in this order — each step gates the next.
 
 ---
 
-## 9. Releasing 2.5.0 (IOS27.2: scenes, Xcode 27)
+## 9. Releasing 2.6.0 (EXPO58.1: Expo SDK 58)
 
-> Released 27 Dec 2026. Repset Studio is the only iPhone app since then
-> (ONEAPP.1), so the steps below name one iPhone build. Use them for the next
-> native release too.
+> First written for 2.5.0 (IOS27.2, released 27 Dec 2026). Use these steps for
+> the next native release too.
 
-A native release: version **2.5.0**, runtime lane **2.5.0**. Build it from the
+A native release: version **2.6.0**, runtime lane **2.6.0**. Build it from the
 pull request's branch, and merge that pull request only when the new version is
 out in the stores.
 
 **Why the merge waits.** `mobile/app.config.js` is a publish path, so the merge
-moves every later over-the-air update to the 2.5.0 lane. A phone still on 2.4.x
+moves every later over-the-air update to the 2.6.0 lane. A phone still on 2.5.x
 keeps working on the code it has, but gets no more updates, hotfixes included,
-until its owner installs 2.5.0. Until the merge it is the other way round: 2.4.x
-phones keep getting updates, and a phone already on 2.5.0 runs the code it was
+until its owner installs 2.6.0. Until the merge it is the other way round: 2.5.x
+phones keep getting updates, and a phone already on 2.6.0 runs the code it was
 built with.
 
 1. Update the branch with `main` just before building, so the binary carries the
@@ -624,11 +623,12 @@ built with.
    - Open the app, use other apps for a while, and return. It must be where you
      left it.
    - Sign in, Face ID lock, camera scan, add a receipt photo, attach a file.
-   - On Android: the opening screen above (it was never run before this
-     release), sign in, a push, the QR scanner.
+   - Swipe a row in Messages and in Email, both ways (gesture-handler moved from
+     2 to 3 with SDK 58).
+   - On Android: the opening screen above, sign in, a push, the QR scanner.
 5. Send the iPhone version for review, and promote Android to Production.
 6. When both stores have released it, **merge the pull request**. Check that
-   the EAS Update run it starts is green: it publishes to the 2.5.0 lane.
+   the EAS Update run it starts is green: it publishes to the 2.6.0 lane.
 7. Ask staff to update. `/settings/notifications/health` shows who is behind.
 
 If step 4 fails, do not merge. Nothing has changed for anyone yet.

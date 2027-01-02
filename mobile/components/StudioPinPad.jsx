@@ -6,7 +6,7 @@
 // route — it authenticates by device token + PIN, not a Bearer).
 import { useState, useCallback } from 'react'
 import { View, Pressable, ActivityIndicator } from 'react-native'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from './AppStatusBar'
 import { Ionicons } from '@expo/vector-icons'
 import { Text } from './ui/Text'
 import Constants from 'expo-constants'
@@ -62,7 +62,7 @@ export default function StudioPinPad({ deviceToken, onSuccess }) {
 
   return (
     <View key={fontLoaded ? 'figtree' : 'system'} className="absolute inset-0 items-center justify-center bg-un1t-menu px-6">
-      <StatusBar style="light" />
+      <AppStatusBar style="light" />
       <Text className="mb-1 text-[28px] leading-[34px] font-semibold text-white" accessibilityRole="header">Enter your PIN</Text>
       <Text className="mb-8 text-row text-un1t-menu-text">Tap in to use Repset</Text>
 

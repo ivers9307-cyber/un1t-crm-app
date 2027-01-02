@@ -19,7 +19,7 @@
 import '../global.css'
 
 import { Stack, SplashScreen, useRouter } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from '../components/AppStatusBar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -50,6 +50,7 @@ import { BiometricLockProvider } from '../lib/biometric-lock'
 import { StudioPinProvider } from '../lib/studio-pin'
 import { SetupProvider } from '../lib/setup-context'
 import { LocationProvider } from '../lib/location-context'
+import { useStatusBarStyle } from '../lib/status-bar-style'
 import { splashHideDelay } from '../lib/splash-gate'
 import RootErrorBoundary from '../components/RootErrorBoundary'
 
@@ -246,6 +247,8 @@ export default function RootLayout() {
     },
   }), [])
 
+  const statusBarStyle = useStatusBarStyle()
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <RootErrorBoundary>
@@ -256,7 +259,7 @@ export default function RootLayout() {
           <BiometricLockProvider>
           <SetupProvider>
           <LocationProvider>
-            <StatusBar style="dark" />
+            <AppStatusBar style="dark" />
             <SplashGate fontsReady={fontsReady} firstScreenUp={firstScreenUp} />
             <NotificationRouter />
             <WidgetReloadOnPush />
@@ -269,7 +272,7 @@ export default function RootLayout() {
                 (member) carries the ported Graft member tree. Stage C: the
                 resolver (app/index.jsx + IdentityProvider) owns entry. */}
             <Stack
-              screenOptions={{ headerShown: false, animation: firstScreenUp ? 'default' : 'none' }}
+              screenOptions={{ headerShown: false, animation: firstScreenUp ? 'default' : 'none', statusBarStyle }}
               screenListeners={screenListeners}
             >
               <Stack.Screen name="(staff)" options={{ headerShown: false }} />

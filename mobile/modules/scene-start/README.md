@@ -17,11 +17,10 @@ wake, or iOS dropped the scene to save memory. Expo would start a second copy
 `RepsetSceneDelegate` is Expo's own scene delegate, except that it moves the
 running window onto the new scene.
 
-`withRepsetSceneDelegate` in `mobile/app.config.js` names the delegate in the
-scene manifest. It must stay above `expo-build-properties` in the plugin list.
-Always prebuild with `--clean` (`npm run prebuild`): the build-properties plugin
-refuses a manifest that already names our class.
+`ios.infoPlist.UIApplicationSceneManifest` in `mobile/app.config.js` names the
+delegate. It replaces the manifest in Expo's project template, so the
+`SceneDelegate.swift` that Expo generates is not used.
 
 **When to delete it:** once both Expo issues are fixed in the version we use.
-Remove this folder, the plugin and its line in the list, then test a gym arrival
+Remove this folder and that manifest, then test a gym arrival
 with the app fully closed on a real iPhone. The simulator has no geofencing.

@@ -7,7 +7,7 @@
 
 import { Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from '../components/AppStatusBar'
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 import { useAuth } from '../lib/auth-context'
@@ -23,7 +23,7 @@ export default function AccountNotSetUp() {
 
   return (
     <SafeAreaView className="flex-1 bg-iron-bg">
-      <StatusBar style="light" />
+      <AppStatusBar style="light" />
       <View className="flex-1 items-center justify-center px-8">
         <View className="w-16 h-16 rounded-full bg-iron-surface border border-iron-hairline items-center justify-center mb-6">
           <Ionicons name="person-outline" size={28} color="#B3B2AC" />

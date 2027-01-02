@@ -15,7 +15,7 @@
 // NOT here: the merged root handler owns both (app/_layout.jsx).
 
 import { Stack } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from '../../components/AppStatusBar'
 import { Platform } from 'react-native'
 import { AuthProvider as MemberContactProvider } from '../../lib/member/contact-context'
 import { AppleHealthBackgroundSync } from '../../lib/member/apple-health-background'
@@ -34,7 +34,7 @@ export default function MemberLayout() {
     <MemberContactProvider>
       {/* Member chrome is light-on-dark; mounts only while a member route is
           active, so the staff tree keeps its dark-on-light status bar. */}
-      <StatusBar style="light" />
+      <AppStatusBar style="light" />
       <ProfileSetupGate />
       <MonthWrappedGate />
       {Platform.OS === 'ios' && !paired && <AppleHealthBackgroundSync />}
@@ -43,6 +43,8 @@ export default function MemberLayout() {
           headerShown: false,
           orientation: 'portrait',
           contentStyle: { backgroundColor: IRON_BG },
+          // A full-screen page answers for itself, so it needs its own (EXPO58.1).
+          statusBarStyle: 'light',
         }}
       >
         <Stack.Screen name="(tabs)" />

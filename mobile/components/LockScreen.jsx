@@ -12,7 +12,7 @@
 // covers the member side. The words and the button are the staff app's.
 import { Fragment } from 'react'
 import { View, Pressable, StyleSheet } from 'react-native'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from './AppStatusBar'
 import { Text } from './ui/Text'
 import Button from './ui/Button'
 import { Ionicons } from '@expo/vector-icons'
@@ -29,7 +29,7 @@ export default function LockScreen({ typeLabel, checking, onUnlock }) {
       style={[StyleSheet.absoluteFill, { backgroundColor: REPSET_INK }]}
       className="items-center justify-center px-6"
     >
-      <StatusBar style="light" />
+      <AppStatusBar style="light" />
       {checking ? (
         <RepsetLoader size={104} />
       ) : (

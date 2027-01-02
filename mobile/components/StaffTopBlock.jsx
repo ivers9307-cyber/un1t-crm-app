@@ -4,7 +4,7 @@
 // and no banner is above it: a banner is pale, so its text stays dark.
 import { View } from 'react-native'
 import { useIsFocused } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
+import AppStatusBar from './AppStatusBar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text } from './ui/Text'
 import IdentitySwitcher from './IdentitySwitcher'
@@ -27,7 +27,7 @@ export default function StaffTopBlock({ title, detail = null, right = null, chil
       className="rounded-b-[22px] bg-un1t-menu pb-5"
       style={{ paddingTop: top + 12, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }}
     >
-      {focused && !bannerAbove ? <StatusBar style="light" /> : null}
+      {focused && !bannerAbove ? <AppStatusBar style="light" /> : null}
       <View className="min-h-[44px] flex-row items-center gap-3">
         <View className="flex-1">
           <Text className="text-[28px] leading-[34px] font-semibold text-white" numberOfLines={2} accessibilityRole="header">{title}</Text>
