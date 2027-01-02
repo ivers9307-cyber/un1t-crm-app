@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('@/lib/log', () => ({ logError: vi.fn(), logWarn: vi.fn(), logInfo: vi.fn() }))
 vi.mock('@/lib/email-audience-counts', () => ({ emailAudienceCounts: vi.fn() }))
 vi.mock('@/lib/from-address', () => ({ describeFromAddress: vi.fn() }))
+vi.mock('@/lib/brand-emails/mode.js', () => ({ studioEmailMode: vi.fn(async () => 'off'), templateSettings: vi.fn() }))
 vi.mock('@/lib/email-templates-for-agents', async (orig) => ({
   ...(await orig()),
   listMarketingTemplates: vi.fn(),

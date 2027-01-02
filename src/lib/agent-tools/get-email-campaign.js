@@ -14,12 +14,13 @@ import { emailBodyText } from '@/lib/email-body-text'
 import { describeFromAddress } from '@/lib/from-address'
 import { campaignDisplayStats, loadCampaignRecipientStats } from '@/lib/campaign-display-stats'
 import { emailGate, loadCampaignAtStudio, hasFilterRows, htmlSha256, RESULT_STATUSES } from './_email-campaign.js'
+import { isAsFilled } from './_brand-email.js'
 
 export default defineTool({
   name: 'get_email_campaign',
   title: 'Email campaign',
   description: 'Returns one email campaign: its settings, the body blocks (when an agent wrote it) and whether the body '
-    + 'was edited in the CRM since (then, or for a body built in the CRM, body_text gives the current wording as plain text), the subject A/B test and how it came out, the audience head-count and any waiting send approval for a campaign not yet sent, '
+    + 'was edited in the CRM since (then, or for a body built in the CRM, body_text gives the current wording as plain text), the approved template it was made from with its filled blanks, the subject A/B test and how it came out, the audience head-count and any waiting send approval for a campaign not yet sent, '
     + 'release_blocker (a sentence, when the campaign can only be sent from the CRM: tell the person before testing), '
     + 'the resend to non-openers (and its child once it has started), and the results once it has gone out. Use it to review a campaign before changing or releasing it.',
   inputSchema: z.object({
@@ -102,6 +103,7 @@ export default defineTool({
     }
 
     const bodyIsOurs = agent != null && htmlSha256(campaign.html_content ?? '') === agent.html_sha256
+    const mark = campaign.brand_template ?? null
     const bodyText = bodyIsOurs || !campaign.html_content ? null : emailBodyText(campaign.html_content)
 
     return {
@@ -119,7 +121,10 @@ export default defineTool({
         sends_as,
       },
       blocks: agent?.blocks ?? null,
-      body_edited_in_crm: agent != null && !bodyIsOurs,
+      // TPLLOCK.1 — made from an approved template: its blanks, and whether
+      // update_email_draft can still change them (not once a person edited it).
+      ...(mark ? { brand_template: { template: mark.id, fields: mark.fields, fields_editable: isAsFilled(campaign) } } : {}),
+      body_edited_in_crm: mark ? !isAsFilled(campaign) : agent != null && !bodyIsOurs,
       // Whether update_email_draft can change the body block by block. When
       // false, blocks need replace_body: true and the CRM layout is dropped.
       body_editable: bodyIsOurs,
