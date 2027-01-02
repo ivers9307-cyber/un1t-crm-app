@@ -83,6 +83,8 @@ export async function POST(request, props) {
     db,
     email,
     locationId: race.location_id,
+    // PACKPRICE.1 — a training class-pack customer gets the member price, not a members-only place.
+    trainingPacks: !race.members_only,
   })
 
   return NextResponse.json({

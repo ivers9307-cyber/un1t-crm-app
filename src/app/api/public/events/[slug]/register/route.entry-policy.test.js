@@ -46,7 +46,7 @@ const { POST } = await import('./route.js')
 const { refreshRacePaymentFromProvider } = await import('@/lib/race-payments')
 
 const NOW = '2026-10-24T12:00:00Z'
-const RACE = { id: 'e1', location_id: 'L1', name: 'Hatch Relay', slug: 'hatch-nov07-0900', race_date: '2026-11-07', kind: 'race', capacity_mode: 'people',
+const RACE = { id: 'e1', location_id: 'L1', name: 'Hatch Relay', slug: 'hatch-nov07-0900', race_date: '2099-12-05', kind: 'race', capacity_mode: 'people',
   allowed_team_sizes: [1, 2, 4], find_team: { enabled: true }, entry_policy: null, registration_opens_at: null, registration_closes_at: null, active: true, status: 'published',
   member_pricing_enabled: false, member_fee_cents: null, non_member_fee_cents: 2000, members_only: false, payment_currency: 'EUR',
   create_in_glofox: false, host_id: null, waves: [{ id: W1, start_time: '09:00:00', capacity: 4, label: null }] }

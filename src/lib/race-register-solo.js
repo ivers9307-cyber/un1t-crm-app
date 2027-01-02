@@ -85,7 +85,8 @@ export async function registerSoloEventEntry(db, { race, waveId, contact, member
   const roster = [{ name: fullName, email }]
   let validatedRoster
   if (race.member_pricing_enabled || race.members_only) {
-    validatedRoster = await validateTeamRoster({ db, members: roster, locationId: race.location_id })
+    // PACKPRICE.1 — a training class-pack customer gets the member price, not a members-only place.
+    validatedRoster = await validateTeamRoster({ db, members: roster, locationId: race.location_id, trainingPacks: !race.members_only })
   } else {
     validatedRoster = roster.map((m) => ({
       name: m.name, email: m.email, is_member: false, member_contact_id: null, status: 'not_applicable',

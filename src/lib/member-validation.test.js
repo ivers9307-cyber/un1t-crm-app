@@ -137,9 +137,9 @@ const LOCATIONS = [
   { id: 'loc-other', organization_id: 'org-2', is_host_anchor: false }, // another tenant
 ]
 
-function fakeDb({ contacts = [], locations = LOCATIONS, memberships = [], errors = {} } = {}) {
+function fakeDb({ contacts = [], locations = LOCATIONS, memberships = [], un1tClients = [], errors = {} } = {}) {
   // ORGCONTACTS.2 — `memberships` are contact_studios rows ({ contact_id, location_id, kind, status })
-  const tables = { contacts, locations, contact_studios: memberships }
+  const tables = { contacts, locations, contact_studios: memberships, un1t_clients: un1tClients }
   const db = {
     from: vi.fn((table) => {
       let rows = [...(tables[table] || [])]
@@ -420,5 +420,65 @@ describe('validateMemberByEmail — contact_studios member rows (ORGCONTACTS.2)'
     const db = fakeDb({ contacts: [], memberships: [active] })
     expect((await validateMemberByEmail({ db, email: 'h@example.com', locationId: 'loc-2' })).is_member).toBe(false)
     expect(db.from.mock.calls.some(([t]) => t === 'contact_studios')).toBe(false)
+  })
+})
+
+// ─── PACKPRICE.1 — a class-pack customer who is training ──────────
+// Opt-in per caller (trainingPacks): event PRICING counts them, a
+// members-only gate does not.
+
+describe('validateMemberByEmail — training class-pack customers', () => {
+  const DAY = 86_400_000
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString()
+  const pack = (over) => contact({
+    id: 'c-p', email: 'p@example.test', first_name: 'Pat', pipeline_stage_slug: 'pack_member',
+    trial_credits_remaining: 7, last_attended_at: ago(2), ...over,
+  })
+  const check = (over, { trainingPacks = true, un1tClients = [], errors = {} } = {}) => validateMemberByEmail({
+    db: fakeDb({ contacts: [pack(over)], un1tClients, errors }), email: 'p@example.test', locationId: 'loc-1', trainingPacks,
+  })
+
+  it('credits left and a class in the last 30 days counts', async () => {
+    expect(await check()).toMatchObject({ is_member: true, contact_id: 'c-p', first_name: 'Pat', status: 'verified' })
+    expect((await check({ last_attended_at: ago(29) })).is_member).toBe(true)
+  })
+
+  it('does not count unless the caller asks (members-only events)', async () => {
+    expect((await check({}, { trainingPacks: false })).is_member).toBe(false)
+  })
+
+  it('a used-up or unread balance does not count', async () => {
+    for (const trial_credits_remaining of [0, null, undefined]) {
+      expect((await check({ trial_credits_remaining })).is_member).toBe(false)
+    }
+  })
+
+  it('no class in the last 30 days does not count', async () => {
+    for (const last_attended_at of [ago(31), null, 'not a date']) {
+      expect((await check({ last_attended_at })).is_member).toBe(false)
+    }
+  })
+
+  it('a trialist with credits who is training does not count', async () => {
+    for (const pipeline_stage_slug of ['first_class', 'paid_trial_day_7', 'dormant']) {
+      expect((await check({ pipeline_stage_slug })).is_member).toBe(false)
+    }
+  })
+
+  it('a un1t.online pack is judged on its own studio row', async () => {
+    const none = { trial_credits_remaining: null, last_attended_at: null }
+    const client = { contact_id: 'c-p', location_id: 'loc-2', credit_balance: 4, last_attended_at: ago(3) }
+    expect((await check(none, { un1tClients: [client] })).is_member).toBe(true)
+    expect((await check(none, { un1tClients: [{ ...client, credit_balance: 0 }] })).is_member).toBe(false)
+    expect((await check(none, { un1tClients: [{ ...client, last_attended_at: ago(40) }] })).is_member).toBe(false)
+    expect((await check(none, { un1tClients: [{ ...client, location_id: 'loc-other' }] })).is_member).toBe(false)
+    expect((await check(none, { un1tClients: [client], errors: { un1t_clients: { message: 'down' } } })).is_member).toBe(false)
+  })
+
+  it('a roster passes the choice through', async () => {
+    const args = { members: [{ name: 'Pat', email: 'p@example.test' }], locationId: 'loc-1' }
+    const on = await validateTeamRoster({ db: fakeDb({ contacts: [pack()] }), ...args, trainingPacks: true })
+    const off = await validateTeamRoster({ db: fakeDb({ contacts: [pack()] }), ...args })
+    expect([on[0].is_member, off[0].is_member]).toEqual([true, false])
   })
 })
