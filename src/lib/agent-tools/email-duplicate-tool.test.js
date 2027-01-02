@@ -111,14 +111,14 @@ const sentSource = (over = {}) => agentCampaign({
 })
 
 describe('duplicate_email_campaign', () => {
-  it('copies a sent campaign as a draft stamped mcp, without parent, A/B, schedule or resend', async () => {
+  it('copies a sent campaign as a draft stamped mcp, without parent, A/B or schedule, and with the default resend', async () => {
     const { db, kind, ops } = makeDb({ select: sentSource() })
     const r = await run(duplicateEmailCampaign, { campaign_id: CAMP }, db)
     expect(r.ok).toBe(true)
     const row = kind('insert')[0].payload
     expect(row).toMatchObject({ location_id: DUB, status: 'draft', created_by: ME, created_via: 'mcp', name: 'Copy of Autumn', subject: 'Hi' })
     expect(row.audience_filter).toEqual(FILTER)
-    expect(row.resend_enabled).not.toBe(true)
+    expect(row.resend_enabled).toBe(true)
     for (const k of ['parent_campaign_id', 'resend_wait_hours', 'resend_subject', 'scheduled_at', 'ab_subject_b', 'ab_test_pct', 'ab_wait_hours', 'ab_winner', 'total_sent']) {
       expect(row[k] ?? null).toBeNull()
     }

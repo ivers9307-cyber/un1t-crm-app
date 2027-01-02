@@ -23,7 +23,7 @@ export default function SettingsTab({
         </div>
         {emailType === 'utility' && (
           <p className="text-sm text-tone-apricot-ink">
-            Booking/transactional only — ignores marketing opt-out. Using this for marketing breaches consent.
+            Booking/transactional only — ignores marketing opt-out and never resends. Using this for marketing breaches consent.
           </p>
         )}
         {/* EDITORRESEND.1 — resend to non-openers, marketing only. */}

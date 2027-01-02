@@ -78,25 +78,25 @@ export async function buildBody(db, user, studio, blocks) {
 
 /**
  * MCPEMAIL.2 — a resend to people who did not open it. `null` switches it off,
- * `undefined` (omitted) leaves it as it is on an update.
+ * `undefined` (omitted) leaves it as it is on an update, and on a create keeps
+ * the default: 11:00 the next day (RESENDDAY.1, the column default, mig 950).
  */
 export const ResendSchema = z.object({
-  after_hours: z.number().int().min(RESEND_MIN_WAIT_HOURS).max(RESEND_MAX_WAIT_HOURS)
-    .describe(`Hours after the send to resend to people who did not open it, ${RESEND_MIN_WAIT_HOURS} to ${RESEND_MAX_WAIT_HOURS}.`),
+  after_hours: z.number().int().min(RESEND_MIN_WAIT_HOURS).max(RESEND_MAX_WAIT_HOURS).optional()
+    .describe(`Hours after the send to resend, ${RESEND_MIN_WAIT_HOURS} to ${RESEND_MAX_WAIT_HOURS}; omit for 11:00 the next day, the default.`),
   subject: z.string().trim().min(1).max(200).optional()
     .describe(`Subject for the resend; omit to reuse the campaign subject. ${MERGE_TAG_HELP}`),
 }).nullable().optional()
 
 /**
- * The campaigns columns for a `resend` input. Enabled always carries its hours
- * (the spawner needs them). Refuses a subject with an unknown or spaced tag
+ * The campaigns columns for a `resend` input. No hours = 11:00 the next day. Refuses a subject with an unknown or spaced tag
  * or a badly formed conditional block.
  */
 export function resendColumns(resend) {
   if (resend === undefined) return {}
   if (resend === null) return { resend_enabled: false, resend_wait_hours: null, resend_subject: null }
   checkSubject(resend.subject, 'The resend subject')
-  return { resend_enabled: true, resend_wait_hours: resend.after_hours, resend_subject: resend.subject ?? null }
+  return { resend_enabled: true, resend_wait_hours: resend.after_hours ?? null, resend_subject: resend.subject ?? null }
 }
 
 /**

@@ -37,7 +37,7 @@ export default defineTool({
     blocks: EmailBlocksSchema.optional().describe(`The whole new body, 1 to 60 blocks. ${MERGE_TAG_HELP}`),
     segment_id: uuidLike.optional().describe('A saved segment at this studio, instead of filter.'),
     filter: audienceFilterSchema.describe('An inline audience filter, instead of segment_id.'),
-    resend: ResendSchema.describe('after_hours (1 to 168) and an optional subject to resend to people who did not open it; null switches the resend off; omit to leave it.'),
+    resend: ResendSchema.describe('Resends to people who did not open it: after_hours (1 to 168; omit it for 11:00 the next day) and an optional subject. null switches the resend off; omit resend to leave it.'),
     ab_test: AbTestSchema.describe(`${AB_TEST_HELP} Omit to leave it.`),
     replace_body: z.boolean().optional().describe('Only with blocks, for a body built or edited in the CRM: true replaces the whole body and drops the CRM layout.'),
   }),

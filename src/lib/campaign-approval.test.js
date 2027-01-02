@@ -190,10 +190,10 @@ describe('resendSummary', () => {
   it('resendSummary: null when off; "1 hour" singular; falls back to the subject', () => {
     expect(resendSummary(campaign())).toBeNull()
     expect(resendSummary(campaign({ resend_wait_hours: 24, resend_subject: 'X' }))).toBeNull()
-    expect(resendSummary(campaign({ resend_enabled: true, resend_wait_hours: null }))).toBeNull()
-    expect(resendSummary(campaign({ resend_enabled: true, resend_wait_hours: 0 }))).toBeNull()
+    expect(resendSummary(campaign({ resend_enabled: true, resend_wait_hours: null }))).toMatch(/at 11:00 the next day/)
+    expect(resendSummary(campaign({ resend_enabled: true, postmark_stream: 'outbound' }))).toBeNull()
     expect(resendSummary(campaign({ resend_enabled: true, resend_wait_hours: 1, resend_subject: 'Did you miss this?' })))
-      .toBe('Then resends to people who did not open it, 1 hour after it sends, with the subject "Did you miss this?".')
+      .toBe('Then resends to people who did not open it, 1 hour after it sends, with the subject "Did you miss this?". Nobody gets it within 24 hours of their last marketing message.')
     expect(resendSummary(campaign({ resend_enabled: true, resend_wait_hours: 48, resend_subject: null })))
       .toBe('Then resends to people who did not open it, 48 hours after it sends, with the subject "S".')
   })

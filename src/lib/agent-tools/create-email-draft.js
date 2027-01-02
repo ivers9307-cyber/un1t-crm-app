@@ -15,7 +15,7 @@ export default defineTool({
   description: 'Creates a marketing email campaign as a draft at the studio: name, subject, optional preview text, '
     + 'from name and reply-to (on the studio\'s verified domain), the body as blocks (heading, paragraph, list, '
     + 'button, image from list_email_images, divider) and optionally an audience (segment_id or filter; check it '
-    + 'with count_email_audience) a resend to people who did not open it, and a subject A/B test. It never sends: a person releases it from a signed-in page. '
+    + 'with count_email_audience) and a subject A/B test. It resends to people who did not open it at 11:00 the next day unless you pass resend. It never sends: a person releases it from a signed-in page. '
     + 'This writes to the CRM: confirm with the user first.',
   inputSchema: z.object({
     studio_id: uuidLike.optional().describe('A studio id; omit for the default studio.'),
@@ -27,7 +27,7 @@ export default defineTool({
     blocks: EmailBlocksSchema.describe(`The email body, 1 to 60 blocks. ${MERGE_TAG_HELP}`),
     segment_id: uuidLike.optional().describe('A saved segment at this studio, instead of filter.'),
     filter: audienceFilterSchema.describe('An inline audience filter, instead of segment_id.'),
-    resend: ResendSchema.describe('Optional: after_hours (1 to 168) and an optional subject. Resends to people who did not open it. A person approves it with the send.'),
+    resend: ResendSchema.describe('On by default: resends to people who did not open it at 11:00 the next day, never within 24 hours of their last marketing message. Give after_hours (1 to 168) or a subject to change it, or null for no resend. A person approves it with the send.'),
     ab_test: AbTestSchema.describe(`Optional. ${AB_TEST_HELP}`),
   }),
   gate: (user, studioId) => emailGate(user, studioId),

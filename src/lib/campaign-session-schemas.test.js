@@ -10,8 +10,8 @@ describe('resendRefusal', () => {
     expect(resendRefusal({ resend_enabled: true, resend_wait_hours: 48, postmark_stream: 'outbound' }).error).toMatch(/marketing/)
     expect(resendRefusal({ resend_enabled: true, resend_wait_hours: 48 }, { postmark_stream: 'outbound' }).error).toMatch(/marketing/)
   })
-  it('refuses a resend with no wait, from the body or the stored row', () => {
-    expect(resendRefusal({ resend_enabled: true }).error).toMatch(/how long to wait/)
+  it('allows a resend with no wait: 11:00 the next day (RESENDDAY.1)', () => {
+    expect(resendRefusal({ resend_enabled: true })).toEqual({ patch: {} })
     expect(resendRefusal({ resend_enabled: true }, { resend_wait_hours: 24 })).toEqual({ patch: {} })
   })
   it('switches a stored resend off when a save moves the campaign to the utility stream', () => {
