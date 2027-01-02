@@ -126,8 +126,8 @@ function world({ campaign = {}, approval = {}, extraApprovals = [] } = {}) {
 }
 const owner = (over = {}) => ({ id: OWNER, locations: [{ id: LOC_A }], emailAt: [LOC_A], ...over })
 
-const press = (token = TOKEN, headers = {}) => POST(
-  new Request(`http://test.local/api/communications/campaigns/approve/${token}`, { method: 'POST', headers }),
+const press = (token = TOKEN, headers = {}, body = { email_seen: true }) => POST(
+  new Request(`http://test.local/api/communications/campaigns/approve/${token}`, { method: 'POST', headers, body: body && JSON.stringify(body) }),
   { params: Promise.resolve({ token }) },
 )
 const campaign = () => db.tables.campaigns[0]
@@ -145,6 +145,16 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('POST /api/communications/campaigns/approve/[token]', () => {
+  it('APPROVESEE.1: refuses a press that does not say the email was looked at, and touches nothing', async () => {
+    for (const body of [null, {}, { email_seen: false }, { email_seen: 'true' }]) {
+      const res = await press(TOKEN, {}, body)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/Nothing was sent/)
+    }
+    expect(campaignWrites()).toEqual([])
+    expect(approval().used_at ?? null).toBeNull()
+  })
+
   it('releases now when the approval has no send_at, and schedules at send_at when it has one', async () => {
     let res = await press()
     expect(res.status).toBe(200)

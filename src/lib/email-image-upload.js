@@ -1,6 +1,6 @@
 // MCPWRITES.2 — who may add a picture to a studio's email image library from
 // the upload page an agent links to (request_email_image_upload), and where
-// that page lives. One rule for the tool, the page and nothing else: the
+// that page lives. One rule for the tools and the page: the page's
 // upload itself goes through the CRM's existing landing-media route, which
 // applies its own gate, type list and size cap.
 //

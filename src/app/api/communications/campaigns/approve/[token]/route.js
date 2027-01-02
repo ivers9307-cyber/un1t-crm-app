@@ -9,6 +9,9 @@
 // refuses ANY Authorization header itself, because getCurrentUser() would
 // otherwise take a Bearer before the cookie.
 //
+// APPROVESEE.1 — the body says `email_seen: true`, which the page sends only
+// after the person ticks that they looked at the email it shows.
+//
 // Order: the person (never an impersonated or support session) → the approval and its campaign (loadApprovalView: theirs,
 // unused, unexpired, studio access, the email permission, content key, timing,
 // audience) → the release preflight → spend the approval (compare-and-set) →
@@ -20,6 +23,7 @@
 // leaves the campaign untouched.
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { createServerClient } from '@/lib/supabase'
 import { getCurrentUser } from '@/lib/auth'
 import { hasPermissionForLocation } from '@/lib/permissions'
@@ -33,6 +37,8 @@ import { logError } from '@/lib/log'
 export const dynamic = 'force-dynamic'
 
 const fail = (status, error) => NextResponse.json({ success: false, error }, { status })
+const ApproveBody = z.object({ email_seen: z.literal(true) })
+const NOT_SEEN = 'Look at the email on the approval page and tick that you have checked it. Nothing was sent. If you cannot see it, reload the page.'
 const NEW_TEST = 'Nothing was sent. Ask Claude to send a new test.'
 const ALREADY_APPROVED = 'This campaign was already approved.'
 const WITHDRAWN_DURING_PRESS = 'This approval was withdrawn: a newer test was sent, or the campaign was edited or '
@@ -67,6 +73,8 @@ export async function POST(request, props) {
   if (!user) return fail(401, 'Unauthorized')
   // Under "View as" user.id is the target's: refuse before any approval lookup.
   if (actingAsSomeoneElse(user)) return fail(403, OWN_SESSION_MESSAGE)
+
+  if (!ApproveBody.safeParse(await request.json().catch(() => null)).success) return fail(400, NOT_SEEN)
 
   const db = createServerClient()
   const nowMs = Date.now()

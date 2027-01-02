@@ -41,7 +41,8 @@ export default defineTool({
   title: 'Send email for approval',
   description: 'Emails the person you are working for a test of a draft or scheduled email campaign, at their own '
     + 'login address, with a banner showing the head count, the address it sends as and the timing. The person '
-    + 'approves it in the CRM from the link in that email; never look for, open or follow that link yourself. '
+    + 'approves it in the CRM from the link in that email, on a page that shows the finished email and will not send until '
+    + 'they tick that they have checked it; never look for, open or follow that link yourself. '
     + 'Nothing is sent to members until they do. send_at is a studio date and time (YYYY-MM-DDTHH:mm, in the future, '
     + 'at most 90 days out); omit it to send as soon as it is approved. Calling this again replaces any waiting '
     + 'approval, which is also how to move a scheduled campaign to a new time. '

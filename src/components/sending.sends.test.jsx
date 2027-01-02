@@ -410,10 +410,11 @@ describe('new email, approving and pictures', () => {
     expect(writes()[1].body).toEqual({ location_id: 'loc-1', name: 'Untitled email' })
   })
 
-  it('approving posts once, with no body', async () => {
+  it('approving posts once, saying the email was checked', async () => {
     await show(<CampaignApproveForm token="tok-1" label="Send to 12 people now" />)
+    fireEvent.click(screen.getByRole('checkbox'))
     await press('Send to 12 people now', 2)
-    expect(writes()).toEqual([{ method: 'POST', url: '/api/communications/campaigns/approve/tok-1', body: undefined }])
+    expect(writes()).toEqual([{ method: 'POST', url: '/api/communications/campaigns/approve/tok-1', body: { email_seen: true } }])
   })
 
   it('a picture is posted to the studio as an image', async () => {
@@ -452,7 +453,7 @@ const LOST_PRESSES = [
   ['cancel resend', 'DELETE /api/campaigns/c1/resend', async () => { await detail({ status: 'sent', resend_enabled: true }); await press('Cancel resend') }],
   ['duplicate', 'POST /api/campaigns/c1/duplicate', async () => { await detail({ status: 'sent' }); await press(/Duplicate/) }],
   ['new email', 'POST /api/communications/campaigns', async () => { await show(<NewEmailPicker locationId="loc-1" />); await press(/^Blank/) }],
-  ['approve', 'POST /api/communications/campaigns/approve/tok-1', async () => { await show(<CampaignApproveForm token="tok-1" label="Send to 12 people now" />); await press('Send to 12 people now') }],
+  ['approve', 'POST /api/communications/campaigns/approve/tok-1', async () => { await show(<CampaignApproveForm token="tok-1" label="Send to 12 people now" />); fireEvent.click(screen.getByRole('checkbox')); await press('Send to 12 people now') }],
 ]
 
 describe('an answer that never came', () => {

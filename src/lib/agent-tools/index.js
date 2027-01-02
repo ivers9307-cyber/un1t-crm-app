@@ -49,6 +49,8 @@ import decideTimeOff from './decide-time-off.js'
 import listEmailRecipients from './list-email-recipients.js'
 import deleteEmailSegment from './delete-email-segment.js'
 import requestEmailImageUpload from './request-email-image-upload.js'
+import startEmailImageUpload from './start-email-image-upload.js'
+import finishEmailImageUpload from './finish-email-image-upload.js'
 import createEmailTemplate from './create-email-template.js'
 import updateEmailTemplate from './update-email-template.js'
 import listEmailSequences from './list-email-sequences.js'
@@ -123,6 +125,9 @@ export const TOOLS = Object.freeze([
   deleteEmailSegment,
   // MCPWRITES.2 — email gaps, part B.
   requestEmailImageUpload,
+  // MCPPHOTO.1 — the agent uploads the picture itself.
+  startEmailImageUpload,
+  finishEmailImageUpload,
   createEmailTemplate,
   updateEmailTemplate,
   // MCPWRITES.2 — email gaps, part C: sequences, read and drafts only.

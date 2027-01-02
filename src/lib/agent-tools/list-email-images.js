@@ -9,7 +9,8 @@ export default defineTool({
   name: 'list_email_images',
   title: 'Email images',
   description: 'Lists the studio\'s image library (url, name), newest first, up to 50. '
-    + 'Use it to pick the image URLs an email campaign body may contain.',
+    + 'Use it to pick the image URLs an email campaign body may contain. '
+    + 'For a picture that is not here, start_email_image_upload adds one.',
   inputSchema: z.object({
     studio_id: uuidLike.optional().describe('A studio id; omit for the default studio.'),
   }),
