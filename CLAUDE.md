@@ -142,6 +142,7 @@ Guidance for Claude Code working in **un1t-crm**: the staff and admin CRM (Next.
 - A Stripe Checkout Session settles a sale only when Stripe calls it paid (`SETTLED_PAYMENT_STATUSES`); a delayed method is decided by the `async_payment_succeeded`/`_failed` events.
 - A queued webhook event is never marked processed when it recorded nothing.
 - A Postmark hook that exists may have one event type paused: the daily `consent-drift-check` asks `checkServerWebhooks` and turns it back on, or goes stale. It switches off only a person's own unsubscribe on Postmark's list (`ManualSuppression` + `Recipient`, no later opt-in), at that server's studios; everything else there is reported.
+- An automatic open (a mail app's privacy proxy, `isMachineOpen`) is never counted; it is kept only as `campaign_recipients.auto_opened_at`, and every read of who did not open a campaign leaves those people out.
 - A dead-lettered inbound email is given only to a mail account that already existed when it arrived (`mailboxesRegisteredBy`); the invoice reader never sets a Xero supplier or account.
 - A webhook that claims a dedup key before it writes must release it on failure and store idempotently, so a retry can finish the job.
 - An inbound WhatsApp message that could not be saved is parked (`keepUnsavedInbound`) and replayed through the webhook's own handler, saved once; the route answers Meta non-2xx only when the message could not be parked. A replayed message more than 15 minutes old goes to a person, never to Mia, and managers are told when replay gives up.

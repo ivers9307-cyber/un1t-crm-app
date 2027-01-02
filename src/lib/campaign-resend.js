@@ -28,6 +28,9 @@ export const RESEND_MAX_WAIT_HOURS = 168
 // A "non-opener" got the email (or at least Postmark accepted it) and
 // never triggered an Open. bounced/complained/failed/cancelled rows are
 // not resend material; opened/clicked obviously aren't either.
+// RESENDAUTO.1 — nor is a row with `auto_opened_at`: a mail app's privacy proxy
+// (mostly Apple Mail) fetched the email, so whether the person read it cannot be
+// known, and they are not chased. Every non-opener read carries both filters.
 export const NON_OPENER_STATUSES = ['sent', 'delivered']
 
 const PARENT_PAGE_SIZE = 1000 // repo-wide 1k-row cap on PostgREST reads
@@ -95,6 +98,7 @@ export async function loadNonOpenerContactIds(db, parentCampaignId) {
       .select('contact_id')
       .eq('campaign_id', parentCampaignId)
       .is('opened_at', null)
+      .is('auto_opened_at', null)
       .in('status', NON_OPENER_STATUSES)
       .order('id', { ascending: true })
       .range(from, from + PARENT_PAGE_SIZE - 1)
@@ -174,6 +178,7 @@ export async function spawnDueResends(db, { getCapStatus = getEmailCapStatus, no
         .select('id', { count: 'exact', head: true })
         .eq('campaign_id', parent.id)
         .is('opened_at', null)
+        .is('auto_opened_at', null)
         .in('status', NON_OPENER_STATUSES)
       if (countErr) {
         summary.errors.push({ parent_id: parent.id, error: `non-opener count failed: ${countErr.message}` })

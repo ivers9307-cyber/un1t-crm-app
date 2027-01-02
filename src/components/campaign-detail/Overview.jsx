@@ -36,7 +36,7 @@ export default function Overview({ campaign, figures, fromLine, abStats, resendP
               <p className="font-semibold">Resend to non-openers scheduled</p>
               <p className="mt-0.5 break-words">
                 {resendDueAt
-                  ? <>Goes out around {resendDueAt.toLocaleString('en-IE', { dateStyle: 'medium', timeStyle: 'short' })} to everyone who hasn&apos;t opened by then</>
+                  ? <>Goes out around {resendDueAt.toLocaleString('en-IE', { dateStyle: 'medium', timeStyle: 'short' })} to everyone who hasn&apos;t opened by then, leaving out people whose mail app opens every email for them</>
                   : <>Goes out {campaign.resend_wait_hours || '—'}h after this campaign finishes sending</>}
                 {campaign.resend_subject ? <> · subject: “{campaign.resend_subject}”</> : ' · same subject'}
               </p>
