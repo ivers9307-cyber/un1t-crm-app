@@ -10,6 +10,7 @@ import CampaignApproveForm from './CampaignApproveForm'
 const TOKEN = 'tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
 let fetchMock
 
+const tick = () => fireEvent.click(screen.getByRole('checkbox', { name: 'I have checked the email above' }))
 const answer = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
 
 beforeEach(() => {
@@ -27,6 +28,7 @@ describe('CampaignApproveForm', () => {
     fetchMock.mockReturnValue(new Promise((r) => { release = r }))
     render(<CampaignApproveForm token={TOKEN} label="Send to 104 people now" whenLabel={null} />)
     const button = screen.getByRole('button', { name: 'Send to 104 people now' })
+    tick()
     fireEvent.click(button)
     fireEvent.click(button)
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -43,6 +45,7 @@ describe('CampaignApproveForm', () => {
     fetchMock.mockResolvedValue(answer(200, { success: true, data: { status: 'scheduled', scheduled_at: '2026-11-13T09:00:00.000Z' } }))
     render(<CampaignApproveForm token={TOKEN} label="Schedule for Fri 13 Nov 2026, 09:00" whenLabel="Fri 13 Nov 2026, 09:00 (Europe/Dublin)" />)
     const scheduleButton = screen.getByRole('button')
+    tick()
     fireEvent.click(scheduleButton)
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Scheduled for Fri 13 Nov 2026, 09:00 \(Europe\/Dublin\)/))
     expect(scheduleButton.disabled).toBe(true)
@@ -52,6 +55,7 @@ describe('CampaignApproveForm', () => {
     fetchMock.mockResolvedValue(answer(409, { success: false, error: 'This campaign has changed since the test was sent. Ask Claude to send a new test.' }))
     render(<CampaignApproveForm token={TOKEN} label="Send to 104 people now" whenLabel={null} />)
     const button = screen.getByRole('button')
+    tick()
     fireEvent.click(button)
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/changed since the test/))
     expect(button.disabled).toBe(false)
@@ -65,6 +69,7 @@ describe('CampaignApproveForm', () => {
     fetchMock.mockReturnValue(new Promise((r) => { release = r }))
     render(<CampaignApproveForm token={TOKEN} label="Send to 1 person now" whenLabel={null} notice={NOTICE} />)
     expect(screen.getByText(NOTICE)).toBeTruthy()
+    tick()
     fireEvent.click(screen.getByRole('button'))
     expect(screen.getByText(NOTICE)).toBeTruthy()
     release(answer(200, { success: true, data: { status: 'queued', scheduled_at: null } }))
@@ -76,9 +81,23 @@ describe('CampaignApproveForm', () => {
     const NOTICE = 'Nothing has been sent yet. Press the button below to send it.'
     fetchMock.mockResolvedValue(answer(409, { success: false, error: 'Nothing was sent. Ask Claude to send a new test.' }))
     render(<CampaignApproveForm token={TOKEN} label="Send to 1 person now" whenLabel={null} notice={NOTICE} />)
+    tick()
     fireEvent.click(screen.getByRole('button'))
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
     expect(screen.getByText(NOTICE)).toBeTruthy()
+  })
+
+  it('sends nothing until the person ticks that they checked the email, then says so to the server', async () => {
+    fetchMock.mockResolvedValue(answer(200, { success: true, data: { status: 'queued' } }))
+    render(<CampaignApproveForm token={TOKEN} label="Send" />)
+    const button = screen.getByRole('button')
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(fetchMock).not.toHaveBeenCalled()
+    tick()
+    fireEvent.click(button)
+    await waitFor(() => expect(screen.getByRole('status')).toBeTruthy())
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email_seen: true })
   })
 
   it('the button has type="button"', () => {

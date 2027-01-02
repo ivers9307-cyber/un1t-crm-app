@@ -14,7 +14,7 @@ export default defineTool({
   title: 'Create email draft',
   description: 'Creates a marketing email campaign as a draft at the studio: name, subject, optional preview text, '
     + 'from name and reply-to (on the studio\'s verified domain), the body as blocks (heading, paragraph, list, '
-    + 'button, image from list_email_images, divider) and optionally an audience (segment_id or filter; check it '
+    + 'button, image from list_email_images or finish_email_image_upload, divider) and optionally an audience (segment_id or filter; check it '
     + 'with count_email_audience) and a subject A/B test. It resends to people who did not open it at 11:00 the next day unless you pass resend. It never sends: a person releases it from a signed-in page. '
     + 'This writes to the CRM: confirm with the user first.',
   inputSchema: z.object({

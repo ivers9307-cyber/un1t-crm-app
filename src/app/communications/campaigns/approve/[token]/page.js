@@ -6,7 +6,9 @@
 // Signed in only, and deliberately on NO public allowlist: the proxy sends a
 // signed-out visitor to /login?redirect=<this path>, and this page does the
 // same itself. It sits under /communications, whose layout gates the segment.
-// It shows the facts the person tested and the timing the approval carries
+// It shows the facts the person tested, the email itself (APPROVESEE.1: the
+// button stays off until they say they have looked at it, and with no preview
+// there is no button) and the timing the approval carries
 // (the page cannot change either). A refusal is one plain sentence; a
 // not_found shows nothing about any campaign.
 //
@@ -21,6 +23,8 @@ import { resendSummary, abSummary } from '@/lib/campaign-approval'
 import {
   loadApprovalView, approvalRefusalMessage, APPROVABLE_STATUSES, actingAsSomeoneElse, OWN_SESSION_MESSAGE,
 } from '@/lib/campaign-approval-view'
+import { loadApprovalPreview } from '@/lib/campaign-approval-preview'
+import { logError } from '@/lib/log'
 import { zoneOfLocation, formatInZone } from '@/lib/location-time'
 import { PageHeader } from '@/components/ui'
 import { TEXT_LINK } from '@/components/field-classes'
@@ -113,6 +117,12 @@ export default async function CampaignApprovePage({ params }) {
   // The stored subject keeps its merge tags; say so, or it reads as broken.
   const subjectHasTags = /\{\{[^{}]+\}\}/.test(campaign.subject || '')
   const releasable = APPROVABLE_STATUSES.includes(campaign.status)
+  let preview = null
+  try {
+    preview = await loadApprovalPreview(createServerClient(), user, view)
+  } catch (err) {
+    logError('campaign-approve', 'preview failed', { campaign_id: campaign.id, err })
+  }
 
   return (
     <Shell>
@@ -139,7 +149,22 @@ export default async function CampaignApprovePage({ params }) {
         <Fact label="Head count at test">{approval.audience_eligible}</Fact>
         <Fact label="Head count now">{counts.eligible}</Fact>
       </dl>
-      {releasable ? (
+      {preview && (
+        <section aria-labelledby="email-preview" className="space-y-2">
+          <h2 id="email-preview" className="font-semibold text-un1t-text">The email</h2>
+          <p className="text-sm text-un1t-subtle">This is how it looks when sent to you. Names, and any part written for members only, change with who gets it. The unsubscribe and view-in-browser links here are for testing only.</p>
+          {/* sandbox="": no script runs, and nothing in it can reach the CRM. On the white page an inbox gives it. */}
+          <iframe
+            srcDoc={preview.html}
+            title="The email as it will be sent"
+            sandbox=""
+            className="block h-[70vh] min-h-[480px] w-full rounded-xl border border-un1t-border bg-white"
+          />
+        </section>
+      )}
+      {releasable && !preview ? (
+        <p className="text-un1t-text">The email could not be shown, so it cannot be approved from here. Reload the page to try again.</p>
+      ) : releasable ? (
         <CampaignApproveForm token={token} label={label} whenLabel={whenLabel} notice={notice} />
       ) : (
         <p className="text-un1t-text">This campaign is {campaign.status}, so it can no longer be released from an approval.</p>

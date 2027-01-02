@@ -17,6 +17,8 @@ vi.mock('@/lib/campaign-approval-view', async (importOriginal) => ({
   ...(await importOriginal()),
   loadApprovalView: vi.fn(),
 }))
+vi.mock('@/lib/campaign-approval-preview', () => ({ loadApprovalPreview: vi.fn() }))
+vi.mock('@/lib/log', async (importOriginal) => ({ ...(await importOriginal()), logError: vi.fn() }))
 vi.mock('@/components/CampaignApproveForm', () => ({
   default: (props) => <div data-testid="form-props">{JSON.stringify(props)}</div>,
 }))
@@ -25,6 +27,7 @@ import ApprovePage from './page.js'
 import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { loadApprovalView } from '@/lib/campaign-approval-view'
+import { loadApprovalPreview } from '@/lib/campaign-approval-preview'
 
 const TOKEN = 'tok_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
 const CAMPAIGN_ID = 'c0000000-0000-4000-8000-000000000001'
@@ -33,6 +36,7 @@ afterEach(cleanup)
 beforeEach(() => {
   vi.clearAllMocks()
   getCurrentUser.mockResolvedValue({ id: 'u1' })
+  loadApprovalPreview.mockResolvedValue({ subject: 'News', html: '<p>the finished email</p>' })
 })
 
 const view = (over = {}) => ({
@@ -83,6 +87,22 @@ describe('/communications/campaigns/approve/[token]', () => {
     })
     expect(text).not.toContain('secret body')
     expect(container.querySelector(`a[href="/communications/sent/email/${CAMPAIGN_ID}"]`)).not.toBeNull()
+  })
+
+  it('APPROVESEE.1: shows the finished email, in a frame that can run nothing', async () => {
+    loadApprovalView.mockResolvedValue(view())
+    const { container } = await renderPage()
+    const frame = container.querySelector('iframe')
+    expect(frame.getAttribute('srcdoc')).toBe('<p>the finished email</p>')
+    expect(frame.getAttribute('sandbox')).toBe('')
+  })
+
+  it('APPROVESEE.1: an email that cannot be shown cannot be approved', async () => {
+    loadApprovalView.mockResolvedValue(view())
+    loadApprovalPreview.mockRejectedValue(new Error('down'))
+    const { container } = await renderPage()
+    expect(screen.queryByTestId('form-props')).toBeNull()
+    expect(container.textContent).toMatch(/could not be shown, so it cannot be approved/)
   })
 
   it('the approve page shows a Resend fact and labels the button "Send to N people now, then resend"', async () => {

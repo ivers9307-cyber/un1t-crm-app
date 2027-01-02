@@ -120,6 +120,13 @@ const WRITERS = {
 const LIB_WRITERS = {
   'src/lib/event-duplicate.js': { calls: ['copy', 'getPublicUrl'], folder: 'race-hero/' },
 }
+// MCPPHOTO.1 — a lib that stores bytes it has itself drawn again, for a gated
+// agent tool (finish_email_image_upload). It may only upload and resolve the
+// URL on this bucket, inside the studio's own library folder; its upload
+// address is for the PRIVATE photo bucket, never this one.
+const LIB_UPLOADERS = {
+  'src/lib/email-photo-upload.js': { folder: 'landing-page/${studioId}/' },
+}
 // Server files that only READ the bucket (list + public URL), with the scope
 // helper each must call: the media library lists `pages/<id>/` and the legacy
 // studio folder only for pages canViewPage admits (its route,
@@ -503,7 +510,19 @@ describe('every server writer is known, service-role, gated and inside the bucke
     const found = walk(path.join(ROOT, 'src'))
       .filter((f) => !client.has(f) && NAMES_BUCKET.test(codeOfFile(f)))
       .map(rel).sort()
-    expect(found, 'a new server file names the branding bucket: a writer gates on the studio or event the file belongs to and goes in WRITERS; a reader lists and resolves URLs only, scopes what it lists, and goes in READERS; a lib handed the client by gated routes goes in LIB_WRITERS with its one allowed write').toEqual([...Object.keys(WRITERS), ...Object.keys(READERS), ...Object.keys(LIB_WRITERS)].sort())
+    expect(found, 'a new server file names the branding bucket: a writer gates on the studio or event the file belongs to and goes in WRITERS; a reader lists and resolves URLs only, scopes what it lists, and goes in READERS; a lib handed the client by gated routes goes in LIB_WRITERS with its one allowed write').toEqual([...Object.keys(WRITERS), ...Object.keys(READERS), ...Object.keys(LIB_WRITERS), ...Object.keys(LIB_UPLOADERS)].sort())
+  })
+
+  it('each lib uploader only uploads to its own folder, never over a file, and mints no address for the bucket', () => {
+    for (const [f, rule] of Object.entries(LIB_UPLOADERS)) {
+      const code = codeOfFile(path.join(ROOT, f))
+      const froms = [...code.matchAll(FROM_BUCKET)]
+      expect(bucketCallsIn(code).sort(), `${f}: one upload, one public URL`).toEqual(['getPublicUrl', 'upload'])
+      expect(froms.length, `${f}: every .from('branding') must be followed by a call`).toBe(2)
+      expect(code, `${f} takes the client from its caller`).not.toMatch(/\bcreateServerClient\(/)
+      expect(code, `${f} writes outside its folder`).toMatch(new RegExp(String.raw`const path = \`${reEscape(rule.folder)}`))
+      expect(code).toMatch(/\.upload\(path, drawn\.bytes, \{[^}]*upsert: false/)
+    }
   })
 
   it('each lib writer makes only its allowed calls, directly on the bucket, inside its folder', () => {

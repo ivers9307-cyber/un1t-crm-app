@@ -1,7 +1,9 @@
 'use client'
 
 // MCPEMAIL.1 — the approve page's one button. It posts the approval once to
-// the cookie-session route and shows the outcome inline. Every prop is a
+// the cookie-session route and shows the outcome inline. The button is off
+// until the person ticks that they have looked at the email shown above it
+// (APPROVESEE.1); the route refuses a press without it. Every prop is a
 // plain string (the page is a server component).
 
 import { useRef, useState } from 'react'
@@ -14,10 +16,11 @@ const NO_ANSWER = notKnown('this was approved')
 export default function CampaignApproveForm({ token, label, whenLabel = null, notice = null }) {
   const [state, setState] = useState('idle') // idle | posting | done | error
   const [message, setMessage] = useState('')
+  const [seen, setSeen] = useState(false)
   const inFlight = useRef(false)
 
   async function approve() {
-    if (inFlight.current || state === 'done') return
+    if (!seen || inFlight.current || state === 'done') return
     inFlight.current = true
     setState('posting')
     setMessage('')
@@ -25,6 +28,8 @@ export default function CampaignApproveForm({ token, label, whenLabel = null, no
       const res = await fetch(`/api/communications/campaigns/approve/${encodeURIComponent(token)}`, {
         method: 'POST',
         credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email_seen: true }),
       })
       let body = null
       try { body = await res.json() } catch { /* a non-JSON answer: handled below */ }
@@ -52,11 +57,15 @@ export default function CampaignApproveForm({ token, label, whenLabel = null, no
     }
   }
 
-  const disabled = state === 'posting' || state === 'done'
+  const finished = state === 'posting' || state === 'done'
   return (
     <div className="space-y-4">
       {notice && state !== 'done' && <p className="font-semibold text-un1t-text">{notice}</p>}
-      <Button type="button" onClick={approve} disabled={disabled} className="!whitespace-normal max-md:min-h-[44px] max-md:w-full">
+      <label className="flex items-center gap-3 text-un1t-text max-md:min-h-[44px]">
+        <input type="checkbox" className="h-5 w-5 shrink-0" checked={seen} disabled={finished} onChange={(e) => setSeen(e.target.checked)} />
+        I have checked the email above
+      </label>
+      <Button type="button" onClick={approve} disabled={finished || !seen} className="!whitespace-normal max-md:min-h-[44px] max-md:w-full">
         {state === 'posting' ? 'Approving…' : label}
       </Button>
       {state === 'done' && <p role="status" className="rounded-xl bg-tone-mint px-4 py-3 text-sm text-tone-mint-ink">{message}</p>}
