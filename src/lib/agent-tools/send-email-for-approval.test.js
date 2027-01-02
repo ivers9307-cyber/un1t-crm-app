@@ -264,3 +264,41 @@ describe('send_email_for_approval', () => {
     expect(sendEmailForApproval.description).toMatch(/never look for, open or follow/i)
   })
 })
+
+// TPLLOCK.1 — the dates in an approved template, at the time it would go.
+describe('an email made from an approved template', () => {
+  const runMarked = async (brand_template, over = {}, input = {}) => {
+    const row = campaign({ brand_template, ...over })
+    const { db, ops } = makeDb(row)
+    const updates = []
+    const from = db.from
+    db.from = vi.fn((t) => { const b = from(t); b.update = (p) => { updates.push(p); return b }; return b })
+    const r = await runTool(sendEmailForApproval, { campaign_id: CAMP, ...input }, auth(), { db, nowMs: NOW_MS })
+    return { r, updates, ops }
+  }
+  const lastCall = { v: 1, id: 'last-call', ends_at: '2026-11-12T22:00:00.000Z', fields: { big_word: 'tonight' } }
+
+  it('is refused when it would go out after its own end', async () => {
+    const { r } = await runMarked(lastCall, {}, { send_at: '2026-11-13T09:00' })
+    expect(r).toMatchObject({ ok: false, code: 'conflict' })
+    expect(r.message).toMatch(/22:00 on 12 November/)
+    expect(issueApproval).not.toHaveBeenCalled()
+    expect((await runMarked(lastCall)).r.ok).toBe(true)
+  })
+  it('a service message is for the CRM', async () => {
+    const { r } = await runMarked({ v: 1, id: 'need-to-know', fields: {} })
+    expect(r.message).toMatch(/utility/)
+    expect(r.message).toContain(`https://crm.example.test/communications/sent/email/${CAMP}?edit=1`)
+    expect(issueApproval).not.toHaveBeenCalled()
+  })
+  it('an event tomorrow is not resent, and the person is told', async () => {
+    const on = { resend_enabled: true }
+    const { r, updates } = await runMarked({ v: 1, id: 'event', event_on: '2026-11-13', fields: {} }, on)
+    expect(r.data.notes.join(' ')).toMatch(/not.*resen/i)
+    expect(updates).toEqual([{ resend_enabled: false }])
+    expect(issueApproval.mock.calls[0][1].campaign.resend_enabled).toBe(false)
+    const later = await runMarked({ v: 1, id: 'event', event_on: '2026-11-20', fields: {} }, on)
+    expect(later.updates).toEqual([])
+    expect(later.r.data).not.toHaveProperty('notes')
+  })
+})

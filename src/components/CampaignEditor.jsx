@@ -15,6 +15,7 @@ import SendTabs from './communications/SendTabs'
 import { sendTone } from './communications/SendStatusPill'
 import { useOnce } from './communications/use-once'
 import { useAsk } from './use-ask'
+import { askPastDate } from './template-date-ask'
 import NoteStrip from './NoteStrip'
 import { Tag } from '@/components/ui'
 import { neverAnswered, notKnown, readAnswer, SAVE_NOT_KNOWN } from '@/lib/send-answer'
@@ -430,9 +431,14 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
         return
       }
 
-      const { body: result } = await readAnswer(fetch(`/api/campaigns/${savedId}/send`, {
+      const result = await askPastDate(ask, 'Send it anyway', async (body) => (await readAnswer(fetch(`/api/campaigns/${savedId}/send`, {
         method: 'POST',
-      }), notKnown('the campaign was sent'))
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }), notKnown('the campaign was sent'))).body)
+      if (!result) {
+        setSending(false)
+        return
+      }
 
       if (!result.success) throw new Error(result.error)
 
@@ -479,7 +485,9 @@ export default function CampaignEditor({ campaign, locationId, locationTimeZone 
     try {
       const savedId = await handleSave()
       if (!savedId) return
-      const result = await campaignRequest(campaignPath(savedId, 'schedule'), { method: 'POST', body: { scheduled_at: iso } })
+      const result = await askPastDate(ask, 'Schedule it anyway', (more) => (
+        campaignRequest(campaignPath(savedId, 'schedule'), { method: 'POST', body: { scheduled_at: iso, ...more } })))
+      if (!result) return
       if (!result.ok) {
         if (result.data?.status !== undefined) setCampaignStatus(result.data.status)
         throw new Error(neverAnswered(result) ? notKnown('the campaign was scheduled') : result.error)

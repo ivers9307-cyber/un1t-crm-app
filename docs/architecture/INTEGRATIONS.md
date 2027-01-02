@@ -454,6 +454,20 @@ Staff can prepare marketing email campaigns from Claude and cannot send them fro
 
 **Rollout.** Apply mig 830 before the deploy. First use from Claude at Test Studio (draft, count, test, press the link; check `draft -> queued -> sent` and the recipient count), then the negative checks (edit after the test and press the old link: refused; press a used link: refused), then one small real audience at Stillorgan.
 
+### Approved email templates (TPLLOCK.1)
+
+13 on-brand layouts in `src/lib/brand-emails/` (sales, marketing, a monthly round-up, a service message). Offered where the studio's setting (`agent_email_modes`, mig 951) is `try` or `locked`; with no row nothing changes.
+
+| Tool | What it does with them |
+|---|---|
+| `list_email_templates` | adds `brand_templates`: each one's use, photo shape and blanks (label, kind, limit, required, starter) |
+| `create_email_draft_from_template` | `template` + `fields` (+ `member_agreed`) instead of `template_id` |
+| `update_email_draft` | `fields` changes only the blanks given; null clears an optional one; `blocks` is refused |
+| `duplicate_email_campaign`, `get_email_campaign` | keep, and show, the template and its blanks |
+| `send_email_for_approval` | refuses one whose date will have passed, and a service message (sent from the CRM) |
+
+The full rule is in [`docs/rules/data-access.md`](../rules/data-access.md).
+
 ### Email campaigns, round two (MCPEMAIL.2)
 
 Design: `docs/superpowers/specs/2026-11-13-mcp-email-campaigns-2-design.md`. No migration. Still no tool can send.

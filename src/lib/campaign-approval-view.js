@@ -17,6 +17,8 @@ import { emailAudienceCounts } from '@/lib/email-audience-counts'
 import { stripUnsetFilterRows } from '@/lib/audience-filter'
 import { describeFromAddress } from '@/lib/from-address'
 import { hasPermissionForLocation } from '@/lib/permissions'
+import { zoneOfLocation } from '@/lib/location-time'
+import { dateProblem } from '@/lib/brand-emails/release'
 
 // The sixteen content-key fields (APPROVAL_CONTENT_FIELDS) plus what the page and the release need. Named
 // columns; html_content is read for the content key and the preflight only and
@@ -24,7 +26,7 @@ import { hasPermissionForLocation } from '@/lib/permissions'
 export const APPROVAL_CAMPAIGN_COLUMNS = 'id, name, status, scheduled_at, updated_at, '
   + 'location_id, subject, preview_text, from_name, from_email, reply_to, html_content, audience_filter, '
   + 'postmark_stream, ab_subject_b, ab_test_pct, ab_wait_hours, parent_campaign_id, '
-  + 'resend_enabled, resend_wait_hours, resend_subject'
+  + 'resend_enabled, resend_wait_hours, resend_subject, brand_template'
 
 /**
  * True when the session acts as someone other than the person signed in: a
@@ -55,7 +57,7 @@ function holdsStudio(user, locationId) {
  * Resolve and judge an approve link for `user`.
  * @returns {Promise<
  *   { ok: true, approval, campaign, studio, counts, sendsAs } |
- *   { ok: false, reason: 'not_found'|'used'|'expired'|'voided'|'changed'|'blocked'|'send_at_passed'|'audience_grew'|'audience_empty'|'no_permission', campaign?, tested?, now? }
+ *   { ok: false, reason: 'not_found'|'used'|'expired'|'voided'|'changed'|'blocked'|'send_at_passed'|'template_date'|'audience_grew'|'audience_empty'|'no_permission', campaign?, tested?, now? }
  * >}
  * Throws on a read failure (the caller answers 500; never a silent refusal or pass).
  */
@@ -90,6 +92,11 @@ export async function loadApprovalView(db, user, token, nowMs = Date.now()) {
     .maybeSingle()
   if (studioError) throw new Error(`studio read failed: ${studioError.message}`)
   if (!studio) return refuse('not_found')
+  // TPLLOCK.1 — judged again here: a "Tonight" tested at 23:50 is wrong at 00:05.
+  const late = dateProblem(campaign.brand_template, {
+    atMs: approval.send_at ? Date.parse(approval.send_at) : nowMs, zone: zoneOfLocation(studio),
+  })
+  if (late) return refuse('template_date', { ...known, message: late })
 
   const counts = await emailAudienceCounts(db, {
     filter: stripUnsetFilterRows(campaign.audience_filter),
@@ -118,6 +125,7 @@ export function approvalRefusalMessage(view) {
     case 'blocked': return view.message
     case 'changed': return `This campaign has changed since the test was sent. ${NEW_TEST}`
     case 'send_at_passed': return `The time this campaign was to be scheduled for has passed. ${NEW_TEST}`
+    case 'template_date': return `${view.message} ${NEW_TEST}`
     case 'audience_grew': return `The audience has grown from ${view.tested} to ${view.now} since the test. ${NEW_TEST}`
     case 'audience_empty': return 'Nobody in this audience can be emailed any more, so there is nothing to send.'
     case 'no_permission': return 'You no longer have Email Marketing access at this studio, so you cannot release this campaign.'

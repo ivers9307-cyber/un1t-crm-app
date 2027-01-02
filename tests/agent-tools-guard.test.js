@@ -90,7 +90,7 @@ import { stripComments } from './helpers/js-code.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const DIR = path.join(ROOT, 'src/lib/agent-tools')
-const NOT_TOOLS = new Set(['registry.js', 'index.js', '_dates.js', '_staff-report.js', '_contact-scope.js', '_email-campaign.js', '_email-draft.js', '_inbox.js', '_time-off-result.js', '_contact-mask.js', '_email-template.js', '_email-sequence.js', '_class-booking.js', '_whatsapp-broadcast.js'])
+const NOT_TOOLS = new Set(['registry.js', 'index.js', '_dates.js', '_staff-report.js', '_contact-scope.js', '_email-campaign.js', '_email-draft.js', '_brand-email.js', '_inbox.js', '_time-off-result.js', '_contact-mask.js', '_email-template.js', '_email-sequence.js', '_class-booking.js', '_whatsapp-broadcast.js'])
 const rel = (f) => path.relative(ROOT, f).split(path.sep).join('/')
 
 // MCPWRITES.2 — campaign_recipients (who got an email) and the two sequence

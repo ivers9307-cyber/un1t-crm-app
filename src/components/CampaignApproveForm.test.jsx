@@ -104,4 +104,9 @@ describe('CampaignApproveForm', () => {
     render(<CampaignApproveForm token={TOKEN} label="Send to 104 people now" whenLabel={null} />)
     expect(screen.getByRole('button').getAttribute('type')).toBe('button')
   })
+
+  it('a member story’s tick also says the member agreed', () => {
+    render(<CampaignApproveForm token={TOKEN} label="Send" memberStory />)
+    expect(screen.getByRole('checkbox', { name: 'I have checked the email above, and the member agreed to their words and photo being used.' })).toBeTruthy()
+  })
 })

@@ -1,0 +1,425 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`big-offer > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f32 { font-size: 32px !important; }
+    .f122 { font-size: 122px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td bgcolor="#1a1a1a" style="background-color:#1a1a1a;padding:0;font-size:0;line-height:0;"><img src="https://cdn.example.test/cropped.jpg" alt="Members training in a class" width="600" style="display:block;width:100%;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h2 style="margin:0 0 12px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;">14 Day Reset</h2><div class="f122" style="margin:0 0 18px;font-size:170px;line-height:0.95;font-weight:800;letter-spacing:-7px;">€39</div><p style="margin:0 0 18px;font-size:20px;line-height:1.4;">Two full weeks of unlimited coached classes.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:0px 0;"><tr><td align="center" bgcolor="#ffffff" style="background-color:#ffffff;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#000000;text-decoration:none;text-align:center;">Claim my 14 Day Reset</a></td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 18px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">2027 starts now.</h1><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">You don’t need to be fit to start. You need a time, a place and a coach who knows your name.</p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`bring-a-friend > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f15 { font-size: 15px !important; }
+    .f20 { font-size: 20px !important; }
+    .f32 { font-size: 32px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ececea" style="background-color:#ececea;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 18px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">You’ve got a plus one.</h1><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="49%" valign="top" bgcolor="#000000" style="width:49%;background-color:#000000;color:#ffffff;padding:22px 14px 0;font-size:16px;line-height:1.45;"><strong class="f20" style="font-size:26px;line-height:1.3;">You</strong><br>Your usual spot.<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:18px 0;"><tr><td align="center" bgcolor="#ffffff" style="background-color:#ffffff;"><a href="https://un1tdublin.com/start" class="f15" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#000000;text-decoration:none;text-align:center;">Book mine</a></td></tr></table></td><td width="2%" style="width:2%;padding:0;border-left:3px dashed #888888;font-size:0;">&nbsp;</td><td width="49%" valign="top" bgcolor="#ffffff" style="width:49%;background-color:#ffffff;color:#111111;padding:22px 14px 0;font-size:16px;line-height:1.45;"><strong class="f20" style="font-size:26px;line-height:1.3;">Your friend</strong><br>First class free.<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:18px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/friend" class="f15" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Book theirs</a></td></tr></table></td></tr></table></td></tr>
+<tr><td bgcolor="#1a1a1a" style="background-color:#1a1a1a;padding:0;font-size:0;line-height:0;"><img src="https://cdn.example.test/cropped.jpg" alt="Members training in a class" width="600" style="display:block;width:100%;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">You know who it is. Forward them this.</p><p style="margin:0 0 18px;font-size:16px;line-height:1.55;"><strong>Offer ends Sunday.</strong></p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`challenge > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f46 { font-size: 46px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f46" style="margin:0 0 18px;font-size:74px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">12 classes.<br>30 days.</h1><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:10px 0 20px;"><tr class="card-row"><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">1</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">2</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">3</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">4</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">5</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">6</td></tr><tr class="card-row"><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">7</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">8</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">9</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">10</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">11</td><td class="cell" width="16%" height="70" valign="top" style="width:16%;height:70px;border:2px solid #ffffff;padding:6px 8px;font-size:16px;line-height:1.3;font-weight:700;">12</td></tr></table><p style="margin:0 0 0px;font-size:15px;line-height:1.55;color:#bdbdbd;">Screenshot this. Cross one off every time you train.</p></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">How it works</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Train 12 times between 1 and 30 of the month. Any class counts.</p><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">What you get</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Your name on the wall.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">I’m in</a></td></tr></table><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`coach-workout > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f32 { font-size: 32px !important; }
+    .f72 { font-size: 72px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 18px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">Can’t get in today? Do this.</h1><p style="margin:0 0 0px;font-size:16px;line-height:1.55;">No kit, and no more space than a yoga mat.</p></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="42%" valign="middle" style="width:42%;padding:0 8px 22px 0;"><span class="f72" style="font-size:124px;line-height:0.9;font-weight:800;word-break:normal;">12</span><br><strong>minutes</strong></td><td valign="middle" style="padding:0 0 22px;">Go round as many times as you can. Write down your score.</td></tr></table><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="90" valign="top" style="width:90px;border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">10</td><td valign="top" style="border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">Squats</td></tr><tr><td width="90" valign="top" style="width:90px;border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">8</td><td valign="top" style="border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">Press-ups</td></tr><tr><td width="90" valign="top" style="width:90px;border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">12</td><td valign="top" style="border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">Lunges</td></tr><tr><td width="90" valign="top" style="width:90px;border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">20</td><td valign="top" style="border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">Mountain climbers</td></tr><tr><td width="90" valign="top" style="width:90px;border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">30s</td><td valign="top" style="border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">Plank</td></tr><tr><td width="90" valign="top" style="width:90px;border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">5</td><td valign="top" style="border-top:1px solid #555555;padding:12px 8px 12px 0;font-size:24px;line-height:1.25;font-weight:700;">Burpees</td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">Coach’s tip</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Go slower than you want to for the first three minutes.</p><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Reply with your score.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Do the next one with us</a></td></tr></table><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`come-back > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:48px 40px 36px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><p style="margin:0 0 18px;font-size:18px;line-height:1.4;">Hi {{first_name}},</p><p style="margin:0 0 18px;font-size:18px;line-height:1.4;">You used to train with us, and then you stopped. Life does that.<br><br>I’d just like to know: was it us?</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Book a class</a></td></tr></table><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`event > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f26 { font-size: 26px !important; }
+    .f32 { font-size: 32px !important; }
+    .f150 { font-size: 150px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:36px 40px 28px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 18px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">HYROX &amp; TRYKA Sim</h1><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="24%" align="left" valign="bottom" class="f26" style="width:24%;text-align:left;font-size:38px;line-height:1.1;font-weight:800;text-transform:uppercase;">Sat</td><td width="52%" align="center" valign="bottom" class="f150" style="width:52%;text-align:center;font-size:220px;line-height:0.8;font-weight:800;letter-spacing:-10px;word-break:normal;">16</td><td width="24%" align="right" valign="bottom" class="f26" style="width:24%;text-align:right;font-size:38px;line-height:1.1;font-weight:800;text-transform:uppercase;">Jan</td></tr></table></td></tr>
+<tr><td bgcolor="#1a1a1a" style="background-color:#1a1a1a;padding:0;font-size:0;line-height:0;"><img src="https://cdn.example.test/cropped.jpg" alt="Members training in a class" width="600" style="display:block;width:100%;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:0 20px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="42%" valign="top" style="width:42%;padding:18px 8px 18px 20px;border-bottom:1px solid #cccccc;border-right:1px solid #cccccc;font-size:16px;line-height:1.4;"><strong style="font-size:14px;">Where</strong><br>The main studio</td><td width="28%" valign="top" style="width:28%;padding:18px 8px 18px 20px;border-bottom:1px solid #cccccc;border-right:1px solid #cccccc;font-size:16px;line-height:1.4;"><strong style="font-size:14px;">Start</strong><br>09:30</td><td width="30%" valign="top" style="width:30%;padding:18px 8px 18px 20px;border-bottom:1px solid #cccccc;font-size:16px;line-height:1.4;"><strong style="font-size:14px;">Price</strong><br>€25</td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">The full race, in your own gym, with people you know shouting at you.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Get my start time</a></td></tr></table><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Not racing? Come and make noise.</p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`first-week > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f32 { font-size: 32px !important; }
+    .f66 { font-size: 66px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 0px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">Your first week, before you’ve booked it.</h1></td></tr>
+<tr><td bgcolor="#1a1a1a" style="background-color:#1a1a1a;padding:0;font-size:0;line-height:0;"><img src="https://cdn.example.test/cropped.jpg" alt="Members training in a class" width="600" style="display:block;width:100%;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="112" valign="top" style="width:112px;padding:0 0 20px;"><strong style="font-size:14px;line-height:1.6;">Day</strong><br><span class="f66" style="font-size:84px;line-height:0.9;font-weight:800;">1</span></td><td valign="top" style="padding:0 0 20px;"><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">You walk in</h3>A coach meets you, shows you around and sets your weights.</td></tr><tr><td width="112" valign="top" style="width:112px;border-top:1px solid #cccccc;padding:20px 0;"><strong style="font-size:14px;line-height:1.6;">Day</strong><br><span class="f66" style="font-size:84px;line-height:0.9;font-weight:800;">3</span></td><td valign="top" style="border-top:1px solid #cccccc;padding:20px 0;"><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">You know the room</h3>The warm-up makes sense, and somebody remembers your name.</td></tr><tr><td width="112" valign="top" style="width:112px;border-top:1px solid #cccccc;padding:20px 0;"><strong style="font-size:14px;line-height:1.6;">Day</strong><br><span class="f66" style="font-size:84px;line-height:0.9;font-weight:800;">7</span></td><td valign="top" style="border-top:1px solid #cccccc;padding:20px 0;"><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">You’ve got a routine</h3>You’ve found the class time that suits your week. Now keep it.</td></tr></table><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Book day one</a></td></tr></table><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">14 days, €39. Bring water and a towel.</p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`last-call > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f118 { font-size: 118px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:64px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><p style="margin:0 0 18px;font-size:20px;line-height:1.4;">The 14 Day Reset closes</p><div class="f118" style="margin:0 0 40px;font-size:168px;line-height:0.85;font-weight:800;letter-spacing:-7px;">To-<br>night.</div><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="50%" valign="top" style="width:50%;border-top:2px solid #ffffff;color:#ffffff;padding:12px 10px 0 0;font-size:18px;line-height:1.4;"><strong style="font-size:14px;">Until midnight</strong><br>14 days for €39</td><td width="50%" valign="top" style="width:50%;border-top:2px solid #666666;color:#bdbdbd;padding:12px 10px 0 0;font-size:18px;line-height:1.4;"><strong style="font-size:14px;">After that</strong><br>Gone</td></tr></table><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:26px 0;"><tr><td align="center" bgcolor="#ffffff" style="background-color:#ffffff;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#000000;text-decoration:none;text-align:center;">Get in before midnight</a></td></tr></table><p style="margin:0 0 0px;font-size:15px;line-height:1.55;color:#bdbdbd;">Already booked? Ignore this. We’ll see you in class.</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`member-story > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f30 { font-size: 30px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td bgcolor="#1a1a1a" style="background-color:#1a1a1a;padding:0;font-size:0;line-height:0;"><img src="https://cdn.example.test/cropped.jpg" alt="Members training in a class" width="600" style="display:block;width:100%;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><div class="f30" style="margin:0 0 20px;font-size:38px;line-height:1.14;font-weight:800;letter-spacing:-1px;">“I nearly didn’t walk in.”</div><p style="margin:0 0 0px;font-size:15px;line-height:1.55;color:#bdbdbd;">Sam, training since 2025</p></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">Before</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">I hadn’t exercised in years and I was nervous.</p><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">The turning point</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">The coach learned my name on day one.</p><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">Now</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">I train three times a week, and I look forward to it.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:8px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Start your own</a></td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`monthly > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f15 { font-size: 15px !important; }
+    .f64 { font-size: 64px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:30px 40px 26px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f64" style="margin:0 0 12px;font-size:92px;line-height:0.95;font-weight:800;letter-spacing:-3px;text-transform:uppercase;">January</h1><p style="margin:0 0 0px;font-size:18px;line-height:1.4;">Two minutes, then back to your day.</p></td></tr>
+<tr><td bgcolor="#1a1a1a" style="background-color:#1a1a1a;padding:0;font-size:0;line-height:0;"><img src="https://cdn.example.test/cropped.jpg" alt="Members training in a class" width="600" style="display:block;width:100%;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h2 style="margin:0 0 12px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;">The one thing to know</h2><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">We’ve added a 6am class on Tuesdays.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:8px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Read more</a></td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#ececea" style="background-color:#ececea;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h2 style="margin:0 0 12px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;">Three dates</h2><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="124" valign="middle" style="width:124px;border-top:1px solid #aaaaaa;padding:12px 0;font-size:18px;font-weight:700;word-break:normal;"><span style="font-size:44px;line-height:1;font-weight:800;">16</span>&nbsp;Jan</td><td valign="middle" style="border-top:1px solid #aaaaaa;padding:12px 0;font-size:19px;line-height:1.3;font-weight:700;">HYROX &amp; TRYKA Sim</td></tr><tr><td width="124" valign="middle" style="width:124px;border-top:1px solid #aaaaaa;padding:12px 0;font-size:18px;font-weight:700;word-break:normal;"><span style="font-size:44px;line-height:1;font-weight:800;">23</span>&nbsp;Jan</td><td valign="middle" style="border-top:1px solid #aaaaaa;padding:12px 0;font-size:19px;line-height:1.3;font-weight:700;">Mobility workshop</td></tr><tr><td width="124" valign="middle" style="width:124px;border-top:1px solid #aaaaaa;padding:12px 0;font-size:18px;font-weight:700;word-break:normal;"><span style="font-size:44px;line-height:1;font-weight:800;">30</span>&nbsp;Jan</td><td valign="middle" style="border-top:1px solid #aaaaaa;padding:12px 0;font-size:19px;line-height:1.3;font-weight:700;">Open day</td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h2 style="margin:0 0 12px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;">Who impressed us</h2><p style="margin:0 0 0px;font-size:16px;line-height:1.55;">Sam rowed 2k without stopping for the first time.</p></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h2 style="margin:0 0 12px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;">Steal this from a coach</h2><p style="margin:0 0 0px;font-size:16px;line-height:1.55;">Breathe out on the hard part.</p></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h2 style="margin:0 0 12px;font-size:24px;line-height:1.15;font-weight:800;text-transform:uppercase;">One question</h2><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">What should we run more of?</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="50%" valign="top" style="width:50%;padding:0 8px 0 0;"><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:0px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/strength" class="f15" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Strength</a></td></tr></table></td><td width="50%" valign="top" style="width:50%;padding:0 0 0 8px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:0px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/conditioning" class="f15" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Conditioning</a></td></tr></table></td></tr></table><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`need-to-know > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f26 { font-size: 26px !important; }
+    .f32 { font-size: 32px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 18px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">Your Monday class is moving.</h1><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0 30px;"><tr><td width="50%" valign="top" bgcolor="#ececea" style="width:50%;background-color:#ececea;color:#111111;padding:16px 12px;"><strong style="font-size:14px;line-height:1.4;">Now</strong><br><span class="f26" style="font-size:36px;line-height:1.25;font-weight:800;color:#555555;text-decoration:line-through;">18:00</span></td><td width="50%" valign="top" bgcolor="#000000" style="width:50%;background-color:#000000;color:#ffffff;padding:16px 12px;"><strong style="font-size:14px;line-height:1.4;">From Monday 18 January</strong><br><span class="f26" style="font-size:36px;line-height:1.25;font-weight:800;">18:30</span></td></tr></table><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">What you need to do</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">If you’re already booked, we’ve moved your booking.</p><h3 style="margin:0 0 6px;font-size:19px;line-height:1.25;font-weight:700;">Why</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">More of you asked for a later start.</p><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Check my booking</a></td></tr></table><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Any trouble, reply to this email and we’ll sort it.</p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>This is a service message about your bookings at North Studio.</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`straight-answers > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f44 { font-size: 44px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ececea" style="background-color:#ececea;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f44" style="margin:0 0 18px;font-size:60px;line-height:1.05;font-weight:800;letter-spacing:-1px;">“I’m not fit enough.”</h1><p style="margin:0 0 18px;font-size:20px;line-height:1.4;">We hear it every week. Here’s what we say back.</p></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><div style="border-bottom:1px solid #cccccc;margin:0 0 20px;"><h3 style="margin:0 0 6px;font-size:22px;line-height:1.25;font-weight:700;">Will I be the slowest?</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Maybe, for a week. Nobody is watching.</p></div><div style="border-bottom:1px solid #cccccc;margin:0 0 20px;"><h3 style="margin:0 0 6px;font-size:22px;line-height:1.25;font-weight:700;">What if I can’t do a move?</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Your coach gives you another one.</p></div><div style="border-bottom:1px solid #cccccc;margin:0 0 20px;"><h3 style="margin:0 0 6px;font-size:22px;line-height:1.25;font-weight:700;">Do I need to get fit first?</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">No. That’s the bit we do together.</p></div><div style="border-bottom:1px solid #cccccc;margin:0 0 20px;"><h3 style="margin:0 0 6px;font-size:22px;line-height:1.25;font-weight:700;">What if I hate it?</h3><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Tell us. We’d rather know.</p></div><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:22px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Book a first class</a></td></tr></table><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Got a different question? Reply to this email.</p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;
+
+exports[`three-ways > draws the example 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>North Studio</title>
+<style>
+  @media only screen and (max-width: 620px) {
+    .container { width: 100% !important; }
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .f30 { font-size: 30px !important; }
+    .f32 { font-size: 32px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#dcdcda;">
+<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#dcdcda" style="width:100%;background-color:#dcdcda;"><tr><td align="center" style="padding:0;">
+<table role="presentation" class="container" border="0" cellpadding="0" cellspacing="0" width="600" style="width:600px;max-width:600px;table-layout:fixed;">
+<tr><td align="center" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:22px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;line-height:1.3;font-weight:bold;"><img src="https://cdn.example.test/logo.png" alt="North Studio" width="140" style="display:block;margin:0 auto;width:140px;height:auto;border:0;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff;"></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h1 class="f32" style="margin:0 0 0px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-1px;text-transform:uppercase;">Which one sounds like you?</h1></td></tr>
+<tr><td class="px" bgcolor="#dededb" style="background-color:#dededb;color:#111111;padding:28px 40px 8px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h3 style="margin:0 0 12px;font-size:25px;line-height:1.25;font-weight:700;">“I want to try it first.”</h3><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="56%" valign="bottom" style="width:56%;font-size:18px;line-height:1.3;">14 Day Reset</td><td class="f30" width="44%" align="right" valign="bottom" style="width:44%;text-align:right;font-size:38px;line-height:1;font-weight:800;">€39</td></tr></table><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:20px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">Start with 14 days</a></td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#f4f4f2" style="background-color:#f4f4f2;color:#111111;padding:28px 40px 8px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h3 style="margin:0 0 12px;font-size:25px;line-height:1.25;font-weight:700;">“I train when I can.”</h3><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="56%" valign="bottom" style="width:56%;font-size:18px;line-height:1.3;">Class pack</td><td class="f30" width="44%" align="right" valign="bottom" style="width:44%;text-align:right;font-size:38px;line-height:1;font-weight:800;">€150</td></tr></table><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:20px 0;"><tr><td align="center" bgcolor="#000000" style="background-color:#000000;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#ffffff;text-decoration:none;text-align:center;">See class packs</a></td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#000000" style="background-color:#000000;color:#ffffff;padding:28px 40px 8px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><h3 style="margin:0 0 12px;font-size:25px;line-height:1.25;font-weight:700;">“I’m ready to commit.”</h3><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr><td width="56%" valign="bottom" style="width:56%;font-size:18px;line-height:1.3;">Membership</td><td class="f30" width="44%" align="right" valign="bottom" style="width:44%;text-align:right;font-size:38px;line-height:1;font-weight:800;">€189</td></tr></table><table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;margin:20px 0;"><tr><td align="center" bgcolor="#ffffff" style="background-color:#ffffff;"><a href="https://un1tdublin.com/start" style="display:block;padding:17px 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;line-height:1.25;font-weight:800;color:#000000;text-decoration:none;text-align:center;">See memberships</a></td></tr></table></td></tr>
+<tr><td class="px" bgcolor="#ffffff" style="background-color:#ffffff;color:#111111;padding:36px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;word-break:break-word;"><p style="margin:0 0 18px;font-size:16px;line-height:1.55;">Not sure? Reply and tell us how often you’d like to train.</p><p style="margin:26px 0 0;font-size:16px;line-height:1.55;">Alex<br>North Studio</p></td></tr>
+<tr><td class="px" bgcolor="#1a1a1a" style="background-color:#1a1a1a;color:#c4c4c4;padding:24px 40px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.55;word-break:break-word;">Champ Champ Fitness Limited, Dublin, Ireland<br>You’re getting this because you asked to hear from North Studio.<br><a href="{{unsubscribe_url}}" style="color:#c4c4c4;text-decoration:underline;">Unsubscribe</a></td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+"
+`;

@@ -4,7 +4,7 @@
 // the cookie-session route and shows the outcome inline. The button is off
 // until the person ticks that they have looked at the email shown above it
 // (APPROVESEE.1); the route refuses a press without it. Every prop is a
-// plain string (the page is a server component).
+// plain value (the page is a server component).
 
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui'
@@ -13,7 +13,7 @@ import { notKnown } from '@/lib/send-answer'
 
 const NO_ANSWER = notKnown('this was approved')
 
-export default function CampaignApproveForm({ token, label, whenLabel = null, notice = null }) {
+export default function CampaignApproveForm({ token, label, whenLabel = null, notice = null, memberStory = false }) {
   const [state, setState] = useState('idle') // idle | posting | done | error
   const [message, setMessage] = useState('')
   const [seen, setSeen] = useState(false)
@@ -63,7 +63,7 @@ export default function CampaignApproveForm({ token, label, whenLabel = null, no
       {notice && state !== 'done' && <p className="font-semibold text-un1t-text">{notice}</p>}
       <label className="flex items-center gap-3 text-un1t-text max-md:min-h-[44px]">
         <input type="checkbox" className="h-5 w-5 shrink-0" checked={seen} disabled={finished} onChange={(e) => setSeen(e.target.checked)} />
-        I have checked the email above
+        {memberStory ? 'I have checked the email above, and the member agreed to their words and photo being used.' : 'I have checked the email above'}
       </label>
       <Button type="button" onClick={approve} disabled={finished || !seen} className="!whitespace-normal max-md:min-h-[44px] max-md:w-full">
         {state === 'posting' ? 'Approving…' : label}

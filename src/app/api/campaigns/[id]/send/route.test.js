@@ -186,3 +186,26 @@ describe('POST /api/campaigns/[id]/send — compare-and-set', () => {
     expect(body).toEqual({ success: false, error: "The campaign's status changed; reload.", data: { status: 'draft' } })
   })
 })
+
+// TPLLOCK.1 — an email made from an approved template, past its own date.
+describe('a template email past its date', () => {
+  const mark = { v: 1, id: 'last-call', ends_at: '2026-01-05T22:00:00.000Z', fields: {} }
+  const press = async (body) => {
+    const res = await POST(new Request('http://test.local', { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) }), props)
+    return { status: res.status, body: await res.json() }
+  }
+  beforeEach(() => {
+    tables = { campaigns: [{ ...CAMPAIGN, brand_template: mark }], location_plans: [], locations: [{ id: 'loc-1', timezone: 'Europe/Dublin' }] }
+  })
+  it('asks first, and queues nothing', async () => {
+    const r = await press()
+    expect(r).toMatchObject({ status: 409, body: { success: false, code: 'template_date' } })
+    expect(r.body.error).toMatch(/22:00 on 5 January/)
+    expect(updates).toEqual([])
+  })
+  it('sends once the person says yes', async () => {
+    expect((await press({ confirm_template_date: true })).status).toBe(200)
+    expect(updates).toHaveLength(1)
+    expect((await press({ confirm_template_date: 'yes' })).status).toBe(409)
+  })
+})
