@@ -57,15 +57,20 @@ function checkLink(raw, field) {
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.')) return wrong
   const own = isOwnSite(url.hostname)
   if (field.own && !own) return bad(`must be a page on ${OWN_SITES.join(' or ')}.`)
+  // The token says who the person is: only our own booking form may receive it.
+  if (link.includes('{{booking_token}}') && (!own || !/^[^{?#]*\?[^#]*$/.test(link))) {
+    return bad('can use {{booking_token}} only after the ? of a page on our own sites.')
+  }
   return { value: link, outside: own ? null : url.hostname }
 }
 
 function checkPhoto(raw) {
-  if (typeof raw !== 'object' || Array.isArray(raw) || typeof raw.url !== 'string' || !/^https:\/\/\S+$/.test(raw.url)) {
+  if (typeof raw !== 'object' || Array.isArray(raw) || typeof raw.url !== 'string' || !/^https:\/\/[^\s{}]+$/.test(raw.url)) {
     return bad('needs { url, alt, focus }, with a url from list_email_images.')
   }
   const alt = typeof raw.alt === 'string' ? raw.alt.replace(/\s+/g, ' ').trim() : ''
   if (!alt) return bad('needs alt: describe what it shows, for people who cannot see it.')
+  if (alt.includes('{{')) return bad('has a merge tag in its description. Describe the picture in plain words.')
   if ([...alt].length > ALT_MAX) return bad(`has a description over ${ALT_MAX} characters.`)
   const focus = raw.focus ?? 'centre'
   if (!FOCUS.includes(focus)) return bad(`has a focus that is not one of ${FOCUS.join(', ')}.`)

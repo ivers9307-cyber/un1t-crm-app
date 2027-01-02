@@ -76,6 +76,10 @@ describe('links', () => {
     expect(check({ u: 'https://un1tdublin.com.example.test' }).outsideLinks).toHaveLength(1)
     expect(check({ u: 'https://un1tdublin.com@example.test' }).ok).toBe(false)
   })
+  it('never hands a booking token to another site', () => {
+    expect(check({ u: 'https://example.test/?c={{booking_token}}' }).message).toMatch(/booking_token/)
+    expect(check({ u: 'https://{{booking_token}}.un1tdublin.com/' }).ok).toBe(false)
+  })
   it('takes no personal details in an address', () => expect(check({ u: 'https://un1tdublin.com/?e={{email}}' }).ok).toBe(false))
   it('refuses an outside site where only our own will do, and two the same', () => {
     expect(check({ l1: 'https://example.test' }).message).toMatch(/First answer link/)
@@ -112,5 +116,9 @@ describe('a photo', () => {
     expect(check({ pic: { ...pic, alt: '' } }).message).toMatch(/describe/i)
     expect(check({ pic: 'https://cdn.test/a.jpg' }).ok).toBe(false)
     expect(check({ pic: { ...pic, focus: 'left' } }).ok).toBe(false)
+  })
+  it('carries no merge tag in its address or its description', () => {
+    expect(check({ pic: { ...pic, url: 'https://cdn.test/a.jpg?e={{email}}' } }).ok).toBe(false)
+    expect(check({ pic: { ...pic, alt: 'Hi {{email}}' } }).ok).toBe(false)
   })
 })
