@@ -24,6 +24,7 @@
 import { getEmailCapStatus } from './usage-caps.js'
 import { getLocationZone } from './location-time.js'
 import { resendDueMs } from './campaign-resend-time.js'
+import { resendMisses } from './brand-emails/release.js'
 import { MAX_UUIDS_PER_URL } from './audience-filter.js'
 
 export const RESEND_MIN_WAIT_HOURS = 1
@@ -187,8 +188,15 @@ export async function spawnDueResends(db, { getCapStatus = getEmailCapStatus, no
     try {
       // The studio's clock decides 11:00. Unreadable → this parent keeps its
       // flag and the next tick tries again (the catch below).
-      const zone = parent.resend_wait_hours ? undefined : await getLocationZone(db, parent.location_id)
+      const zone = parent.resend_wait_hours && !parent.brand_template ? undefined : await getLocationZone(db, parent.location_id)
       if (!isResendDue(parent, now, zone)) continue
+
+      // TPLLOCK.1 — a last call, a service message, or an event that is on or
+      // over: a second send would be wrong, whatever the row's switch says.
+      if (resendMisses(parent.brand_template, { resendAtMs: now.getTime(), zone })) {
+        await consumeFlag(db, parent.id, summary)
+        continue
+      }
 
       // Org email hard cap — same deferral the scheduled-promote step
       // applies: stay flagged, retry after the cap clears. Fails open

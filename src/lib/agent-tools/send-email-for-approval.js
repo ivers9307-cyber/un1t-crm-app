@@ -20,6 +20,8 @@ import { getAppUrl } from '@/lib/app-url'
 import { maskEmail } from '@/lib/audience-preview'
 import { formatInZone } from '@/lib/location-time'
 import { buildCampaignTestEmail, parseSendAt } from '@/lib/campaign-test-email'
+import { dateProblem, resendMisses } from '@/lib/brand-emails/release'
+import { resendDueMs } from '@/lib/campaign-resend-time'
 import { emailGate, loadCampaignAtStudio, hasFilterRows } from './_email-campaign.js'
 
 const TESTABLE_STATUSES = ['draft', 'scheduled']
@@ -61,10 +63,16 @@ export default defineTool({
       throw new ToolRefusal('conflict', 'Your login has no email address, so there is nowhere to send the test.')
     }
 
-    const campaign = await loadCampaignAtStudio(db, studio, input.campaign_id)
+    let campaign = await loadCampaignAtStudio(db, studio, input.campaign_id)
     if (!TESTABLE_STATUSES.includes(campaign.status)) {
       throw new ToolRefusal('conflict', `This campaign is ${campaign.status}, so it cannot be sent for approval.`
         + (campaign.status === 'failed' ? ' Open it in the CRM.' : ''))
+    }
+    // TPLLOCK.1 — a service message is sent from the CRM, as a utility email.
+    const mark = campaign.brand_template ?? null
+    if (mark?.id === 'need-to-know') {
+      throw new ToolRefusal('conflict', 'This is a service message, so a person sends it from the CRM. Ask them to open it there, set it to utility and send it: '
+        + `${getAppUrl()}/communications/sent/email/${campaign.id}?edit=1`)
     }
     // A resend's own send or a utility stream: the test and the approve page
     // show neither, so the CRM sends those (also re-judged on the approve page).
@@ -80,6 +88,10 @@ export default defineTool({
       if (!parsed.ok) throw new ToolRefusal('invalid_input', parsed.message)
       sendAt = parsed.at
     }
+
+    const goesAtMs = sendAt ? sendAt.getTime() : nowMs
+    const late = dateProblem(mark, { atMs: goesAtMs, zone })
+    if (late) throw new ToolRefusal('conflict', `${late} Change the email or the send time.`)
 
     const preflight = await releasePreflight(db, campaign, { statuses: TESTABLE_STATUSES })
     if (!preflight.ok) throw new ToolRefusal('conflict', preflight.message)
@@ -98,6 +110,20 @@ export default defineTool({
     }
 
     const { sends_as: sendsAs } = await describeFromAddress(db, studio.id, campaign.from_email ?? null)
+
+    // TPLLOCK.1 — an event that is on by the time the resend would go: switch it
+    // off before the approval is bound to the campaign, and say so.
+    const notes = []
+    if (campaign.resend_enabled && mark) {
+      const sent = new Date(goesAtMs).toISOString()
+      const resendAtMs = resendDueMs({ sent_at: sent, send_started_at: sent, resend_wait_hours: campaign.resend_wait_hours }, zone)
+      if (resendMisses(mark, { resendAtMs, zone })) {
+        const { error } = await db.from('campaigns').update({ resend_enabled: false }).eq('id', campaign.id).eq('location_id', studio.id).in('status', TESTABLE_STATUSES)
+        if (error) throw new Error(`The resend could not be switched off: ${error.message}`)
+        campaign = { ...campaign, resend_enabled: false }
+        notes.push('It will not be resent to people who do not open it: by then it would be too late. The resend is switched off.')
+      }
+    }
 
     const issued = await issueApproval(db, {
       campaign, profileId: user.id, audienceEligible: audience.eligible, sendAt, nowMs,
@@ -148,6 +174,7 @@ export default defineTool({
         sends_as: sendsAs,
         timing,
         expires_at: expiresAt,
+        ...(notes.length ? { notes } : {}),
       }
     } catch (e) {
       // The person never got the link, so the approval just issued is withdrawn.

@@ -41,6 +41,8 @@ export const CampaignCreateSchema = CampaignContentSchema.extend({
 
 export const CampaignScheduleSchema = z.object({
   scheduled_at: z.string().datetime({ offset: true }),
+  // TPLLOCK.1 — the person was told the email's own date will have passed.
+  confirm_template_date: z.boolean().optional(),
 })
 
 export const CONTENT_FIELDS = Object.freeze(Object.keys(CampaignContentSchema.shape))

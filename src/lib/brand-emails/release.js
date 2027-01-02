@@ -1,9 +1,10 @@
 // TPLLOCK.1 — whether an email made from a template still makes sense at the
-// moment it goes out. Pure, and asked wherever a campaign is released: before
+// moment it goes out. Asked wherever a campaign is released: before
 // the test, at the approval press, by the CRM's own Send and Schedule, and by
 // the resend. `mark` is campaigns.brand_template; null on any other email.
 
 import { dayStrIn, formatInZone } from '@shared/zoned-time'
+import { getLocationZone } from '@/lib/location-time'
 
 const DAY = { day: 'numeric', month: 'long' }
 const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
@@ -33,4 +34,10 @@ export function dateProblem(mark, { atMs, zone }) {
 export function resendMisses(mark, { resendAtMs, zone }) {
   if (mark?.id === 'last-call' || mark?.id === 'need-to-know') return true
   return Boolean(mark?.id === 'event' && mark.event_on && dayStrIn(new Date(resendAtMs), zone) >= mark.event_on)
+}
+
+/** dateProblem for a campaign row, on its studio's clock. Nothing is read for any other email. */
+export async function templateDateProblem(db, campaign, atMs) {
+  if (!campaign.brand_template) return null
+  return dateProblem(campaign.brand_template, { atMs, zone: await getLocationZone(db, campaign.location_id) })
 }

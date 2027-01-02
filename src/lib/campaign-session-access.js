@@ -32,6 +32,8 @@ export const NOT_FOUND = () => NextResponse.json({ success: false, error: 'Campa
 export const NO_EMAIL = () => NextResponse.json({ success: false, error: 'No email permission at this location' }, { status: 403 })
 export const STATUS_CHANGED = "The campaign's status changed; reload."
 export const serverError = (message) => NextResponse.json({ success: false, error: message || 'Something went wrong' }, { status: 500 })
+/** TPLLOCK.1 — the email names a date that will have passed. A question, not a block: see templateDateProblem. */
+export const templateDateConflict = (error) => NextResponse.json({ success: false, error, code: 'template_date' }, { status: 409 })
 export const conflict = (error, status) => NextResponse.json({ success: false, error, data: { status } }, { status: 409 })
 
 // Postgres check_violation: what campaigns_lock_sent_content and
